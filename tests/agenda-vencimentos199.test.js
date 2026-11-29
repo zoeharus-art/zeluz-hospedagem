@@ -175,29 +175,66 @@ function zelozinhaSimples() {
       agendaIr();
       await new Promise((ok) => setTimeout(ok, 500));
       const raiz = document.getElementById('agendaRoot');
-      const visivel = !!document.querySelector('#v-agendadia.active') && !document.querySelector('#v-agenda.active');
-      const cartoes = [...raiz.querySelectorAll('.ag-cartao')].map((c) => ({ k: c.dataset.ag, txt: c.textContent }));
-      const out = { visivel, cartoes, semCk: (document.getElementById('agSemCk') || {}).textContent || '', topo: raiz.querySelector('.card').textContent,
+      const visivel = !!document.querySelector('#v-hoje.active') && !document.getElementById('hub116-pane-agenda').hidden && !document.getElementById('v-agendadia');
+      const cartoes = [...raiz.querySelectorAll('.ag-cartao')].map((c) => ({ k: c.dataset.ag, txt: c.textContent, resumo: c.querySelector('summary').textContent }));
+      const fechados = [...raiz.querySelectorAll('.ag-cartao')].every((c) => !c.open);
+      const badge = document.querySelector('[data-ag-badge]').textContent.trim();
+      const out = { visivel, cartoes, fechados, badge, semCk: (document.getElementById('agSemCk') || {}).textContent || '', topo: raiz.querySelector('.card').textContent,
         hosp: zelozinhaHospedadosDoDia('2026-11-27'), dEll: d(0), dDois: d(1), dHosp: d(4), dFalta: d(2), dEmdia: d(3), kEll: k(0) };
-      // o toque no cuidado do Teste Um abre o painel rápido e «Feito hoje» grava NA FICHA
-      const chip = [...raiz.querySelectorAll('.ag-cartao[data-ag="' + d(0) + '"] .prev-corrige-chip')][0];
+      return out;
+    });
+    if (process.env.FOTO_AGENDA) await p.screenshot({ path: process.env.FOTO_AGENDA, fullPage: true });
+    const r2 = await p.evaluate(async () => {
+      const raiz = document.getElementById('agendaRoot'), d = (i) => dcKey(PELUDINHOS[i].n, PELUDINHOS[i].tutor), k = (i) => pelKey(PELUDINHOS[i]);
+      const cart = () => raiz.querySelector('.ag-cartao[data-ag="' + d(0) + '"]');
+      const out = {};
+      cart().querySelector('summary').click(); await new Promise((ok) => setTimeout(ok, 150));
+      out.abriu = !!cart().open;
+      agendaRender(); out.continuaAberto = !!cart().open;
+      agendaAbrirTodos(true); out.todosAbertos = [...raiz.querySelectorAll('.ag-cartao')].every((c) => c.open);
+      agendaAbrirTodos(false); out.todosFechados = [...raiz.querySelectorAll('.ag-cartao')].every((c) => !c.open);
+      cart().querySelector('summary').click(); await new Promise((ok) => setTimeout(ok, 150));
+      const chip = cart().querySelector('.prev-corrige-chip');
       out.temChip = !!chip;
       if (chip) {
         chip.click(); await new Promise((ok) => setTimeout(ok, 200));
+        out.abertoComPainel = !!cart().open;
         const sel = [...raiz.querySelectorAll('[id^=prevCorrige_] select')][0];   // o carrapaticida pede o produto (a duração depende dele)
         if (sel) { sel.value = [...sel.options].map((o) => o.value).find((v) => /bravecto/i.test(v)) || sel.options[2].value; sel.dispatchEvent(new Event('change', { bubbles: true })); await new Promise((ok) => setTimeout(ok, 100)); }
         const bt = [...raiz.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Feito hoje');
         out.temFeito = !!bt;
         if (bt) { bt.click(); await new Promise((ok) => setTimeout(ok, 1200)); }
         out.gravouFicha = __grav.filter((g) => g.c.indexOf('daycare/cadastro/') === 0).map((g) => g.c);
-        out.todasGrav = __grav.map((g) => g.op + ' ' + g.c); out.alerta = ((raiz.querySelector('[id^=prevCorrige_]')||{}).innerText||'sem painel') + ' | OK=' + JSON.stringify(PREV_CORRIGE_OK) + ' | AB=' + PREV_CORRIGE_ABERTO;
+        out.todasGrav = __grav.map((g) => g.op + ' ' + g.c);
         out.depois = [...raiz.querySelectorAll('.ag-cartao')].map((c) => c.dataset.ag);
+        out.aviso = raiz.innerText;
       }
+      zelozinha116AbrirFila('resolvido'); await new Promise((ok) => setTimeout(ok, 800));
+      out.abaRes = !document.getElementById('hub116-pane-resolvido').hidden && document.getElementById('hub116-pane-agenda').hidden;
+      out.resolvido = document.getElementById('agendaResolvidoRoot').innerText;
+      out.badgeRes = document.querySelector('[data-ag-res-badge]').textContent.trim();
+      out.kEll = k(0); out.dEll = d(0);
       return out;
     });
+    Object.assign(r, { temChip: r2.temChip, temFeito: r2.temFeito, gravouFicha: r2.gravouFicha, todasGrav: r2.todasGrav, depois: r2.depois, alerta: '' });
     if (process.env.FOTO) await p.screenshot({ path: process.env.FOTO, fullPage: true });   // a foto da tela (dados inventados), para mostrar
     const doK = (kk) => r.cartoes.find((c) => c.k === kk);
-    await prova('o item do menu abre a tela da Agenda do dia (e não a tela antiga «Agenda»)', () => assert.ok(r.visivel));
+    await prova('o item do menu abre a Zelozinha na aba Agenda do dia (a tela separada não existe mais)', () => assert.ok(r.visivel));
+    await prova('os cartões abrem fechados, com o resumo à vista (quantos cuidados e o motivo)', () => {
+      assert.ok(r.fechados, 'todos fechados');
+      const c = r.cartoes.find((x) => x.k === r.dEll); assert.ok(/cuidado/.test(c.resumo) && /Falta o check-in/.test(c.resumo), c.resumo);
+    });
+    await prova('a aba Agenda do dia mostra quantos precisam de ação', () => assert.ok(/^\d+$/.test(r.badge) && Number(r.badge) >= 1, r.badge));
+    await prova('um toque abre o cartão; ele continua aberto quando a tela redesenha', () => { assert.ok(r2.abriu); assert.ok(r2.continuaAberto); });
+    await prova('«Abrir todos» e «Fechar todos» funcionam', () => { assert.ok(r2.todosAbertos); assert.ok(r2.todosFechados); });
+    await prova('com o painel da data aberto, o cartão não fecha sozinho', () => assert.ok(r2.abertoComPainel));
+    await prova('o cuidado gravado aparece na aba Resolvido, com o número na aba', () => {
+      assert.ok(r2.abaRes, 'a aba Resolvido abriu');
+      assert.ok(/Resolvido hoje \(1\)/.test(r2.resolvido) && /Teste Um/.test(r2.resolvido) && /Ectoparasitas|Carrapaticida/i.test(r2.resolvido), r2.resolvido);
+      assert.ok(/Desfazer/.test(r2.resolvido), 'dá para desfazer');
+      assert.strictEqual(r2.badgeRes, '1');
+    });
+    await prova('a agenda avisa que há resolvidos e leva à aba Resolvido', () => assert.ok(/1 cuidado resolvido hoje/.test(r2.aviso) && /Ver na aba Resolvido/.test(r2.aviso), r2.aviso));
     await prova('o FILHOt do Day Care sem check-in aparece, com o carrapaticida vencido (o caso de 27/11)', () => {
       const c = doK(r.dEll); assert.ok(c, JSON.stringify(r.cartoes.map((x) => x.k)));
       assert.ok(/carrapat/i.test(c.txt) && /venceu/.test(c.txt), c.txt);
@@ -230,7 +267,7 @@ function zelozinhaSimples() {
     });
     await prova('ligada à ficha: o toque no cuidado abre o painel e «Feito hoje» grava na ficha do FILHOt', () => {
       assert.ok(r.temChip, 'o cuidado é botão'); assert.ok(r.temFeito, 'o painel abriu na agenda');
-      assert.ok(r.gravouFicha.some((c) => c.indexOf(r.kEll) >= 0), JSON.stringify(r.todasGrav) + ' ALERTA ' + r.alerta);
+      assert.ok(r.gravouFicha.some((c) => c.indexOf(r.kEll) >= 0), JSON.stringify(r.todasGrav));
     });
     await prova('com a ficha em dia, o cartão sai da agenda', () => assert.ok(!r.depois.includes(r.dEll), JSON.stringify(r.depois)));
     await prova('sem erro na página', () => assert.deepStrictEqual(erros, []));
