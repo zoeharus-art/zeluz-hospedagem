@@ -1001,6 +1001,26 @@
     background:var(--z-gold);color:var(--z-blue);border:none;width:100%;
     font-family:inherit;font-size:14px;font-weight:800;padding:11px 14px;min-height:44px;
     cursor:pointer;box-shadow:0 3px 14px rgba(0,0,0,.2)}
+  /* ===== VAI FALTAR (29/nov/2026, o caso de 26/11): ração, comida ou remédio que vai acabar e ninguém
+     resolveu. Fica no topo de toda tela da equipe, logo abaixo da faixa de versão e da barra do celular. */
+  #vaiFaltarFaixa{position:sticky;top:0;z-index:38;margin:0 0 12px;background:#fff;border:2px solid var(--crm-atencao);border-radius:12px;box-shadow:0 3px 14px rgba(0,0,0,.12);overflow:hidden}
+  #vaiFaltarFaixa[data-vf-nivel="vermelho"]{border-color:var(--crm-critico)}
+  #vaiFaltarFaixa.vf-aberta{position:relative}
+  #vaiFaltarFaixa .vf-topo{display:flex;align-items:center;gap:10px;width:100%;min-height:48px;padding:10px 14px;border:none;background:var(--crm-atencao);color:var(--z-blue);font-family:inherit;text-align:left;cursor:pointer}
+  #vaiFaltarFaixa[data-vf-nivel="vermelho"] .vf-topo{background:var(--crm-critico);color:#fff}
+  #vaiFaltarFaixa .vf-rot{font-weight:900;font-size:13px;letter-spacing:.6px;white-space:nowrap}
+  #vaiFaltarFaixa .vf-res{flex:1;font-weight:700;font-size:13.5px;line-height:1.3;overflow-wrap:anywhere}
+  #vaiFaltarFaixa .vf-seta{font-size:20px;font-weight:800;transition:transform .15s}
+  #vaiFaltarFaixa .vf-topo[aria-expanded="true"] .vf-seta{transform:rotate(90deg)}
+  #vaiFaltarFaixa .vf-lista{padding:10px 12px;display:flex;flex-direction:column;gap:8px;max-height:60vh;overflow:auto}
+  #vaiFaltarFaixa .vf-item{display:flex;align-items:center;gap:10px;flex-wrap:wrap;border:1px solid var(--line);border-left:5px solid var(--crm-critico);border-radius:10px;padding:10px 12px;background:var(--z-cream,#FFFDF6)}
+  #vaiFaltarFaixa .vf-txt{flex:1;min-width:200px}
+  #vaiFaltarFaixa .vf-tit{font-weight:800;color:var(--z-blue);font-size:14.5px}
+  #vaiFaltarFaixa .vf-sub{font-size:12.5px;color:var(--muted);font-weight:600;margin-top:2px}
+  #vaiFaltarFaixa .vf-sub strong{color:var(--crm-critico)}
+  #vaiFaltarFaixa .vf-cob{font-size:12px;font-weight:700;color:var(--z-blue);margin-top:4px}
+  #vaiFaltarFaixa .vf-bt{min-height:44px;padding:9px 14px;border:none;border-radius:10px;background:var(--z-blue);color:var(--z-cream,#FFFDF6);font-family:inherit;font-weight:800;font-size:13.5px;cursor:pointer}
+  #vaiFaltarFaixa .vf-pe{font-size:12px;color:var(--muted);font-weight:600}
   /* card de alertas de saude (destaque) */
   .alert-card{background:#fff;border:1px solid var(--line);border-left:5px solid var(--crm-atencao);border-radius:var(--radius);padding:18px 20px;margin-bottom:16px;box-shadow:var(--shadow)}
   .alert-pills{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}
@@ -3048,8 +3068,8 @@
 .z-painel44{--p44-blue:#234d67;--p44-soft:#3a6a85;--p44-cream:#fffdf6;--p44-warm:#faf5e9;--p44-gold:#deb428;--p44-line:#e7e0d2;--p44-muted:#7c8a93;box-sizing:border-box;max-width:1160px;padding:24px 38px 52px;background:var(--p44-cream);color:var(--p44-blue);font-family:Inter,Poppins,system-ui,sans-serif}.z-painel44 *{box-sizing:border-box}.z-painel44 [hidden]{display:none!important}.z-painel44 button{font:inherit}.z-painel44 button:focus-visible{outline:3px solid rgba(222,180,40,.55);outline-offset:3px}.z-painel44__topo{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:18px}.z-painel44__saudacao .pm-saud1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.12;color:var(--p44-blue)}.z-painel44__saudacao .pm-saud2{margin:8px 0 0;font-size:16px;font-weight:600;line-height:1.45;color:var(--p44-blue)}.z-painel44__saudacao .pm-saud2 b{font-size:21px;font-weight:800;color:#a57a00}.z-painel44__saudacao .pm-saud3{max-width:54ch;margin:5px 0 0;color:var(--p44-soft);font-size:15px;font-weight:500;font-style:italic;line-height:1.5}.z-painel44__saudacao .pm-traco{display:block;width:40px;height:3px;margin-top:13px;border-radius:2px;background:linear-gradient(90deg,var(--p44-gold),#a57a00)}.z-painel44__saudacao .pm-data{margin-top:14px;color:var(--p44-muted);font-size:12px;font-weight:600}.z-painel44__selo{flex:0 0 auto;padding:8px 11px;border:1px solid var(--p44-line);border-radius:999px;background:#fff;color:var(--p44-blue);font-size:12px;font-weight:700}.z-painel44__selo:before{content:'•';margin-right:5px;color:var(--p44-gold);font-size:18px}.z-painel44__sticker{display:block;width:62px;max-width:90px;height:68px;max-height:80px;object-fit:contain;margin:4px auto 0}.z-painel44__bem-estar{display:block;width:100%;margin-bottom:18px}.z-painel44__bem-estar>*{width:100%}.z-painel44__abas{display:flex;gap:7px;margin:0 0 16px}.z-painel44__abas button{padding:10px 14px;border:1px solid var(--p44-line);border-radius:10px;background:#fff;color:var(--p44-blue);font-size:14px;font-weight:700;cursor:pointer}.z-painel44__abas button[aria-selected=true]{border-color:var(--p44-blue);background:var(--p44-blue);color:var(--p44-cream)}.z-painel44__intro{display:flex;justify-content:space-between;gap:16px;align-items:end;margin:12px 0}.z-painel44__intro h2,.z-painel44__equipe h2{margin:0;font-size:20px}.z-painel44__intro p,.z-painel44__equipe>p{margin:5px 0 0;color:var(--p44-muted);font-size:13px}.z-painel44__contagem{color:var(--p44-muted);font-size:12px;font-weight:700}.z-painel44__temas{display:grid;gap:9px}.z-painel44__tema{overflow:hidden;border:1px solid var(--p44-line);border-radius:14px;background:#fff;box-shadow:0 4px 18px rgba(35,77,103,.08)}.z-painel44__tema-cabeca{display:grid;grid-template-columns:36px 1fr auto 20px;align-items:center;gap:10px;width:100%;padding:14px 15px;border:0;background:transparent;color:var(--p44-blue);text-align:left;cursor:pointer}.z-painel44__tema-icone{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--p44-warm);font-size:17px}.z-painel44__tema-titulo,.z-painel44__tema-passo{display:block}.z-painel44__tema-titulo{font-size:15px;font-weight:800}.z-painel44__tema-passo{margin-top:3px;color:var(--p44-muted);font-size:12px}.z-painel44__pill{padding:4px 8px;border-radius:999px;background:#e9f5f7;color:#226477;font-size:11px;font-weight:800}.z-painel44__seta{color:var(--p44-soft);font-size:18px;transition:transform .16s}.z-painel44__tema.aberto .z-painel44__seta{transform:rotate(90deg)}.z-painel44__tema-corpo{margin:0 12px 12px;padding:14px 15px;border-top:1px solid var(--p44-line);background:var(--p44-warm)}.z-painel44__equipe{padding:18px;border:1px solid var(--p44-line);border-radius:14px;background:#fff;box-shadow:0 4px 18px rgba(35,77,103,.08)}.z-painel44__pessoas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:15px}.z-painel44__pessoa{display:flex;align-items:center;gap:11px;width:100%;padding:13px;border:1px solid var(--p44-line);border-radius:12px;background:#fff;color:var(--p44-blue);text-align:left;cursor:pointer}.z-painel44__avatar{display:grid;place-items:center;width:39px;height:39px;flex:0 0 auto;border-radius:50%;background:var(--p44-blue);color:var(--p44-cream);font-size:12px;font-weight:800}.z-painel44__pessoa-info{min-width:0}.z-painel44__pessoa strong,.z-painel44__pessoa small{display:block}.z-painel44__pessoa strong{font-size:14px}.z-painel44__pessoa small{overflow:hidden;margin-top:3px;color:var(--p44-muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}.z-painel44__pessoa-seta{margin-left:auto;color:#a57a00;font-size:18px}.z-painel44__pessoa-detalhe{margin-top:15px}.z-painel44__pessoa-conteudo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}.z-painel44__pessoa-secao h3{margin:0;font-size:14px}.z-painel44__pessoa-secao ul{margin:8px 0 0;padding-left:18px;color:var(--p44-soft);font-size:13px;line-height:1.5}.z-painel44__vazio{margin:15px 0 0;color:var(--p44-muted);font-size:13px}.z-painel44__zelozinha{display:block;width:100%;margin-top:16px;padding:12px;border:1px dashed var(--p44-gold);border-radius:11px;background:var(--p44-warm);color:#805d00;text-align:left;cursor:pointer}.z-painel44__zelozinha-titulo{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800}.z-painel44__canal{padding:3px 7px;border-radius:999px;background:#fff;color:var(--p44-muted);font-size:11px}.z-painel44__zelozinha-aviso{display:block;margin-top:7px;font-size:12px;line-height:1.45}.z-painel44__perfil{margin-top:15px}.z-painel44__voltar{margin-bottom:12px;padding:8px 11px;border:1px solid var(--p44-line);border-radius:9px;background:#fff;color:var(--p44-blue);font-size:13px;font-weight:700;cursor:pointer}.z-painel44__perfil-subtitulo{margin:4px 0 0;color:var(--p44-muted);font-size:13px}.z-painel44__perfil-conteudo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}.z-painel44__perfil-secao h3{margin:0;font-size:14px}.z-painel44__perfil-secao ul{margin:8px 0 0;padding-left:18px;color:var(--p44-soft);font-size:13px;line-height:1.5}@media(max-width:760px){.z-painel44{padding:18px}.z-painel44__topo,.z-painel44__intro{display:block}.z-painel44__selo{display:inline-block;margin-top:13px}.z-painel44__contagem{display:block;margin-top:8px}.z-painel44__tema-cabeca{grid-template-columns:32px 1fr auto 16px;padding:12px}.z-painel44__tema-corpo{margin:0 8px 8px;padding:12px}.z-painel44__pessoas,.z-painel44__perfil-conteudo,.z-painel44__pessoa-conteudo{grid-template-columns:1fr}}
 
 </style>
-<link rel="stylesheet" href="marcia129/painel.css?v=2026-11-29-01">
-<link rel="stylesheet" href="agenda-marcia/painel.css?v=2026-11-29-01">
+<link rel="stylesheet" href="marcia129/painel.css?v=2026-11-29-02">
+<link rel="stylesheet" href="agenda-marcia/painel.css?v=2026-11-29-02">
 </head>
 <body data-role="gestao">
 <!-- ===== AVISO DE VERSÃO NOVA (Adriana, 13/ago/2026) =============================
@@ -3473,6 +3493,9 @@
     </div>
     <div class="av">AD</div>
   </div>
+
+  <!-- VAI FALTAR (29/nov/2026): ração, comida ou remédio que vai acabar — em toda tela da equipe -->
+  <div id="vaiFaltarFaixa" hidden aria-live="polite"></div>
 
   <!-- ===== INÍCIO ===== -->
   <div id="despBanho" class="desp-banho" style="display:none"></div>
@@ -5888,13 +5911,13 @@
 <script src="autoria-logica.js?v=2026-10-15-02"></script>
 <script src="navegacao-inicio.js?v=2026-10-15-02"></script>
 <script src="hospedes-atividades.js?v=2026-10-16-01"></script>
-<script src="alimentacao-hospede.js?v=2026-11-29-01"></script>
-<script src="cafe-operacional.js?v=2026-11-29-01"></script>
-<script src="plantao-turno.js?v=2026-11-29-01"></script>
-<script src="refeicoes-do-dia.js?v=2026-11-29-01"></script>
-<script src="mudar-saida.js?v=2026-11-29-01"></script>
-<script src="mudar-banho.js?v=2026-11-29-01"></script>
-<script src="calendario-vagas.js?v=2026-11-29-01"></script>
+<script src="alimentacao-hospede.js?v=2026-11-29-02"></script>
+<script src="cafe-operacional.js?v=2026-11-29-02"></script>
+<script src="plantao-turno.js?v=2026-11-29-02"></script>
+<script src="refeicoes-do-dia.js?v=2026-11-29-02"></script>
+<script src="mudar-saida.js?v=2026-11-29-02"></script>
+<script src="mudar-banho.js?v=2026-11-29-02"></script>
+<script src="calendario-vagas.js?v=2026-11-29-02"></script>
 <script src="cafe-aluno-logica.js?v=2026-10-16-06"></script>
 <script src="presenca-logica.js?v=2026-10-16-02"></script>
 <script src="historico-checkins.js?v=2026-10-15-02"></script>
@@ -8674,6 +8697,7 @@ return { criar };
       zDesdeDias(DB.ref('auaulandia/manuais'), 8).on('value', ()=>{ try{ const ls=document.getElementById('loginScreen'); if(ls && ls.style.display==='none' && typeof hospRecarregarAgendar==='function') hospRecarregarAgendar(); }catch(e){} /* silencioso de propósito: função opcional, pode não existir nesta tela */ });
       // Onda 2 — avisos de estoque de medicação (Recepção), em tempo real em todos os aparelhos.
       DB.ref('auaulandia/avisos-estoque').on('value', s=>{ AVISOS_ESTOQUE_CACHE=s.val()||{};
+        try{ vaiFaltarRender(); vaiFaltarLigarRelogio(); }catch(e){} /* silencioso de propósito: a faixa VAI FALTAR é aviso — falhar não pode derrubar o ouvinte */
         try{ if(typeof atualizarBadgeRecepcao==='function') atualizarBadgeRecepcao(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
         try{ const v=document.getElementById('v-recepcao'); if(v&&v.classList.contains('active')&&typeof renderAvisosEstoque==='function') renderAvisosEstoque(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
         try{ if(currentHosp&&typeof renderMedAgendaHoje==='function'){ const fv=document.getElementById('v-hospedagem'); if(fv&&fv.classList.contains('active')) renderMedAgendaHoje(); } }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
@@ -8718,6 +8742,7 @@ return { criar };
       zMapaVivo('auaulandia/estadias','_est', v=>{ if(typeof _cfIndexarEstadias==='function') _cfIndexarEstadias(Object.assign({},v)); });
       // Onda 4 — avisos de ração (Recepção), em tempo real em todos os aparelhos.
       DB.ref('auaulandia/avisos-racao').on('value', s=>{ AVISOS_RACAO_CACHE=s.val()||{};
+        try{ vaiFaltarRender(); vaiFaltarLigarRelogio(); }catch(e){} /* silencioso de propósito: a faixa VAI FALTAR é aviso — falhar não pode derrubar o ouvinte */
         try{ if(typeof atualizarBadgeRecepcao==='function') atualizarBadgeRecepcao(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
         try{ const v=document.getElementById('v-recepcao'); if(v&&v.classList.contains('active')&&typeof renderAvisosRacao==='function') renderAvisosRacao(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
       });
@@ -8949,6 +8974,7 @@ return { criar };
   // Orçamento (a Temporada aparecia sem os botões). Agora é UMA lista só: os dois caminhos
   // passam por aqui. Tela nova = uma linha, num lugar só.
   function aoAbrirView(v){
+    try{ if(typeof vaiFaltarRender==='function') vaiFaltarRender(); }catch(e){} /* silencioso de propósito: a faixa VAI FALTAR é aviso */
     if(v!=='agendamarcia'){ if(typeof agendaMarciaOcultar==='function') agendaMarciaOcultar(); else if(typeof agendaMarciaFechar==='function') agendaMarciaFechar(); }
     if(v==='agendamarcia' && typeof agendaMarciaAbrir==='function') agendaMarciaAbrir();
     if(v!=='gestaomarcia' && typeof marcia129Fechar==='function') marcia129Fechar();
@@ -9065,6 +9091,10 @@ return { criar };
     'mudar-comida-remedio':     ['gestao','supervisor','diretoria','vet','consultora'],
     'desfazer-hospedagem':      ['gestao','supervisor','diretoria'],
     'recebe-alarme':            ['monitor','plantonista'],
+    // VAI FALTAR (29/nov/2026, o caso de 26/11): a faixa aparece para toda a equipe da casa; quem resolve é a
+    // Recepção e a chefia (o botão «Resolver»); monitor, plantonista e aprendiz cobram («Cobrei a recepção»).
+    'vai-faltar-ver':           ['consultora','supervisor','gestao','diretoria','monitor','plantonista','aprendiz'],
+    'vai-faltar-resolver':      ['consultora','supervisor','gestao','diretoria'],
     'alterar-vet':              ['vet','gestao','supervisor','diretoria'],
     'ver-por-dia':              ['gestao','supervisor','diretoria'],
     // A consultora ENTRA: é ela quem faz e corrige cadastro na recepção (Adriana, 03/ago
@@ -23314,6 +23344,141 @@ return { criar };
     if(typeof audit==='function') audit('racao-aviso-resolvido',id,{quem:quemSou(),assinou:assina,motivo:acao});
   }
   // REABRIR — com motivo, com rastro na trilha e na auditoria.
+  // ===== VAI FALTAR — ração, comida e remédio que vão acabar (Adriana, 29/nov/2026) =====
+  // O caso de 26/11: na quinta (26/11) o check-in pesou a ração e o app abriu o aviso
+  // «faltam 135 g» para a Recepção. O aviso ficou lá, pendente, até domingo — ninguém
+  // falou com o tutor, e a ração não ia dar. Adriana: «precisa aparecer como pendente para
+  // quem fez o check-in, precisa de um alarme, algo que diga: vai faltar ração ou vai faltar
+  // medicamento e ninguém resolveu. A resolução passa pela recepção, mas cabe aos monitores
+  // cobrarem.» Por isso a FAIXA abaixo: ela não depende de abrir a Recepção (aviso que
+  // depende de abrir a tela não é aviso) e aparece em TODAS as telas da equipe.
+  // A fonte é a MESMA dos avisos que já existem (auaulandia/avisos-racao e avisos-estoque):
+  // nada de lugar novo para o mesmo trabalho. Só entra hóspede que ainda está na casa.
+  // Regra do relógio: aviso aberto há VF_HORAS_SEM_PROVIDENCIA sem nenhuma providência fica
+  // VERMELHO. A providência da Recepção (falou com o tutor, ele traz amanhã) segura o
+  // vermelho por VF_HORAS_PROVIDENCIA_VALE; passou disso sem encerrar, volta a ficar vermelho.
+  // A cobrança do monitor («Cobrei a recepção») fica gravada no próprio aviso, com nome e
+  // hora, em `cobrancas` — fora da trilha (entries), que decide o encerramento.
+  var VF_HORAS_SEM_PROVIDENCIA=4, VF_HORAS_PROVIDENCIA_VALE=24;
+  var VF_ABERTA=false, __vfTimer=null;
+  function vfHojeISO(){ try{ return (typeof zHojeISO==='function')?zHojeISO():new Date().toISOString().slice(0,10); }catch(e){ return ''; } }
+  function vfChaveMed(base){ return String(base||'').toLowerCase().replace(/[.#$\[\]\/]/g,'-'); }
+  function vfEstadiaAtiva(id){
+    var T=(typeof EST_TODAS!=='undefined'&&EST_TODAS)?EST_TODAS:{}, e=T[id];
+    if(!e||typeof ZeluzHospedesAtividades==='undefined') return null;
+    return ZeluzHospedesAtividades.estadiaCobreDia(e, vfHojeISO())?e:null;
+  }
+  function vfEstadiaDaChave(key){
+    var T=(typeof EST_TODAS!=='undefined'&&EST_TODAS)?EST_TODAS:{}, hoje=vfHojeISO(), achou=null;
+    if(!key||typeof ZeluzHospedesAtividades==='undefined') return null;
+    Object.keys(T).forEach(function(id){ var e=T[id]||{};
+      if(achou||!ZeluzHospedesAtividades.estadiaCobreDia(e, hoje)) return;
+      if((e.refKey&&vfChaveMed(e.refKey)===key)||vfChaveMed((e.nome||'')+'__'+(e.tutor||''))===key) achou=e; });
+    return achou;
+  }
+  function vfDataCurta(iso){ var m=/^(\d{4})-(\d{2})-(\d{2})/.exec(iso||''); return m?(m[3]+'/'+m[2]):''; }
+  // Quando a ração acaba: a pesagem do check-in guarda o que veio, o mínimo da estadia e os dias.
+  function vfAcabaRacao(e){
+    try{
+      var c=(e&&e.conferencia&&e.conferencia.racao)||{};
+      var nec=Number(c.minimoNecessario), dias=Number(c.dias), veio=Number(c.pesoTrazido);
+      if(!(nec>0)||!(dias>0)||!(veio>=0)||!/^\d{4}-\d{2}-\d{2}$/.test(e.entrada||'')) return '';
+      var cobre=Math.floor(veio/(nec/dias)), p=e.entrada.split('-').map(Number);
+      var d=new Date(p[0],p[1]-1,p[2]+cobre), z=function(x){ return String(x).padStart(2,'0'); };
+      return d.getFullYear()+'-'+z(d.getMonth()+1)+'-'+z(d.getDate());
+    }catch(e2){ return ''; } /* silencioso de propósito: sem a conta, a linha sai sem a data */
+  }
+  function vfDuracao(ms){ var h=Math.floor(ms/3600000); if(h<1) return 'há menos de 1 hora'; if(h<24) return 'há '+h+(h===1?' hora':' horas'); var d=Math.floor(h/24); return 'há '+d+(d===1?' dia':' dias'); }
+  function vfUltimaProvidencia(a){ var u=null; ((a&&a.entries)||[]).forEach(function(x){ if(x&&!x.resolucao&&(!u||(x.ts||0)>=(u.ts||0))) u=x; }); return u; }
+  function vfCobrancas(a){ var c=(a&&a.cobrancas)||{}; return Object.keys(c).map(function(k){ return c[k]||{}; }).sort(function(x,y){ return (x.ts||0)-(y.ts||0); }); }
+  // A lista do que vai faltar, já com o nível de cada um. Função sem tela: o teste a chama direto.
+  function vaiFaltarItens(agora){
+    agora=agora||Date.now(); var out=[];
+    if(typeof CF_ESTADIAS_LIDO==='undefined'||CF_ESTADIAS_LIDO!==true) return out;
+    function nivel(a){
+      var prov=vfUltimaProvidencia(a), desde=Number(a._ts||0);
+      if(prov&&prov.ts&&(agora-prov.ts)<VF_HORAS_PROVIDENCIA_VALE*3600000) return {nivel:'andamento', prov:prov};
+      if(prov&&prov.ts) return {nivel:'vermelho', prov:prov};
+      return {nivel:(desde&&(agora-desde)>=VF_HORAS_SEM_PROVIDENCIA*3600000)?'vermelho':'novo', prov:null};
+    }
+    var R=(typeof AVISOS_RACAO_CACHE!=='undefined'&&AVISOS_RACAO_CACHE)||{};
+    Object.keys(R).forEach(function(id){ var a=R[id]||{};
+      if(typeof avisoEncerrado==='function'&&avisoEncerrado(a)) return;
+      var e=vfEstadiaAtiva(a.estadiaId); if(!e) return;
+      var tipo=String(a.tipo||'racao'), med=/medica/.test(tipo), n=nivel(a);
+      var falta=(typeof a.deficit==='number')?('faltam '+a.deficit+' '+(a.unidade||'g')):'quantidade a conferir';
+      out.push({col:'racao', id:id, pet:a.hospNome||e.nome||'', oque:med?('remédio '+(a.itemNome||'')):(String(a.itemNome||'ração').toLowerCase()),
+        remedio:med, falta:falta, acaba:med?'':vfAcabaRacao(e), desde:Number(a._ts||0), quem:a.criado_por||'',
+        nivel:n.nivel, prov:n.prov, cobrancas:vfCobrancas(a)});
+    });
+    var E=(typeof AVISOS_ESTOQUE_CACHE!=='undefined'&&AVISOS_ESTOQUE_CACHE)||{};
+    Object.keys(E).forEach(function(id){ var a=E[id]||{};
+      if(typeof avisoEncerrado==='function'&&avisoEncerrado(a)) return;
+      var e=vfEstadiaDaChave(a.key); if(!e) return;
+      var n=nivel(a), r=(typeof a.restante==='number')?a.restante:null;
+      out.push({col:'estoque', id:id, pet:a.hospNome||e.nome||'', oque:'remédio '+(a.medNome||''), remedio:true,
+        falta:(r!=null)?('restavam '+r+' '+(((r!==1)&&typeof MED_PLURAL!=='undefined'&&MED_PLURAL[a.unidade])?MED_PLURAL[a.unidade]:(a.unidade||'unidades'))+' no aviso'):'estoque acabando', acaba:'',
+        desde:Number(a._ts||0), quem:a.criado_por||'', nivel:n.nivel, prov:n.prov, cobrancas:vfCobrancas(a)});
+    });
+    var peso={vermelho:0, novo:1, andamento:2};
+    out.sort(function(x,y){ return (peso[x.nivel]-peso[y.nivel])||(x.desde-y.desde); });
+    return out;
+  }
+  function vfLinhaHTML(it, agora, resolve){
+    var cor=it.nivel==='vermelho'?'var(--crm-critico)':(it.nivel==='andamento'?'var(--z-gold)':'var(--crm-atencao)');
+    var hoje=vfHojeISO(), acaba='';
+    if(it.acaba) acaba=(it.acaba<=hoje)?' · <strong>acaba hoje</strong>':(' · acaba por volta de <strong>'+vfDataCurta(it.acaba)+'</strong>');
+    var estado;
+    if(it.nivel==='andamento') estado='Recepção: '+escAttr(String(it.prov.acao||'').slice(0,90))+' ('+escAttr(it.prov.assinatura||'')+', '+escAttr(it.prov.quando||'')+')';
+    else if(it.nivel==='vermelho'&&it.prov) estado='A providência de '+escAttr(it.prov.quando||'')+' venceu e o aviso não foi encerrado';
+    else estado=(it.nivel==='vermelho'?'<strong>Ninguém resolveu</strong> — aberto ':'Aberto ')+vfDuracao(agora-it.desde)+(it.quem?(' por '+escAttr(it.quem)):'');
+    var ult=it.cobrancas.length?it.cobrancas[it.cobrancas.length-1]:null;
+    var cob=ult?('<div class="vf-cob">Cobrado '+it.cobrancas.length+'x — o último por '+escAttr(ult.quem||'')+', '+escAttr(ult.quando||'')+'</div>'):'';
+    var arg="'"+it.col+"','"+String(it.id).replace(/[^A-Za-z0-9_-]/g,'')+"'";
+    var botao=resolve?('<button type="button" class="vf-bt" onclick="vaiFaltarResolver('+arg+')">Resolver</button>')
+                     :('<button type="button" class="vf-bt" onclick="vaiFaltarCobrar('+arg+')">Cobrei a recepção</button>');
+    return '<div class="vf-item" data-vf-nivel="'+it.nivel+'" style="border-left-color:'+cor+'">'
+      +'<div class="vf-txt"><div class="vf-tit">'+escAttr(it.pet)+' — vai faltar '+escAttr(it.oque)+'</div>'
+      +'<div class="vf-sub">'+escAttr(it.falta)+acaba+'</div><div class="vf-sub">'+estado+'</div>'+cob+'</div>'+botao+'</div>';
+  }
+  function vaiFaltarRender(){
+    try{
+      var el=document.getElementById('vaiFaltarFaixa'); if(!el) return;
+      var ls=document.getElementById('loginScreen'), logado=!(ls&&ls.style.display!=='none');
+      var itens=(logado&&typeof podePapel==='function'&&podePapel('vai-faltar-ver'))?vaiFaltarItens():[];
+      if(!itens.length){ el.hidden=true; el.innerHTML=''; return; }
+      var agora=Date.now(), resolve=podePapel('vai-faltar-resolver');
+      var verm=itens.filter(function(x){ return x.nivel==='vermelho'; }).length;
+      var nomes=itens.map(function(x){ return x.pet; }).filter(function(n,i,a){ return a.indexOf(n)===i; }).join(', ');
+      el.dataset.vfNivel=verm?'vermelho':'aviso';
+      el.classList.toggle('vf-aberta', !!VF_ABERTA);   // aberta, a lista não fica presa no topo: a tela rola por baixo
+      el.innerHTML='<button type="button" class="vf-topo" aria-expanded="'+(VF_ABERTA?'true':'false')+'" onclick="vaiFaltarAlternar()">'
+        +'<span class="vf-rot">VAI FALTAR</span><span class="vf-res">'+itens.length+(itens.length===1?' item':' itens')+(verm?(' · '+verm+' sem solução'):'')+' — '+escAttr(nomes)+'</span>'
+        +'<span class="vf-seta" aria-hidden="true">›</span></button>'
+        +(VF_ABERTA?('<div class="vf-lista">'+itens.map(function(it){ return vfLinhaHTML(it, agora, resolve); }).join('')
+          +'<div class="vf-pe">'+(resolve?'Resolver leva ao aviso na Recepção: registre o que combinou com o tutor ou encerre.':'Quem resolve é a Recepção. Se o aviso continua aqui, cobre e toque em «Cobrei a recepção».')+'</div></div>'):'');
+      el.hidden=false;
+      var mt=document.querySelector('.mobtop'), h=(mt&&getComputedStyle(mt).display!=='none')?mt.offsetHeight:0;
+      el.style.top='calc(var(--z-faixa-topo-h, 0px) + '+h+'px)';
+    }catch(e){} /* silencioso de propósito: a faixa é aviso — falhar ao desenhá-la não pode derrubar a tela */
+  }
+  function vaiFaltarAlternar(){ VF_ABERTA=!VF_ABERTA; vaiFaltarRender(); }
+  function vaiFaltarResolver(col, id){
+    VF_ABERTA=false; vaiFaltarRender();
+    var sec=(col==='estoque')?'rcp-estoque':'rcp-racao';
+    if(typeof irParaView==='function') irParaView('recepcao');
+    setTimeout(function(){ try{ var s=document.getElementById('prevSec_'+sec); if(s){ s.open=true; s.scrollIntoView({block:'start'}); } }catch(e){} /* silencioso de propósito: só rola a tela */ }, 250);
+  }
+  function vaiFaltarCobrar(col, id){
+    if(!DB) return;
+    var cam=((col==='estoque')?'auaulandia/avisos-estoque/':'auaulandia/avisos-racao/')+id;
+    var reg={quem:(typeof quemSou==='function'?quemSou():'-'), papel:(typeof papelDoCorpo==='function'?papelDoCorpo():''), quando:agoraBR(), ts:Date.now()};
+    return DB.ref(cam+'/cobrancas').push(reg).then(function(){
+      if(typeof audit==='function') audit('vai-faltar-cobranca', col+' '+id, {quem:reg.quem});
+    }).catch(function(e){ _logFalhaGrav(cam+' (vaiFaltarCobrar)', e); alert('Não consegui gravar a cobrança. Confira a internet e toque de novo.'); });
+  }
+  // O relógio: o «há 4 horas» vira vermelho sem ninguém tocar em nada.
+  function vaiFaltarLigarRelogio(){ if(__vfTimer) return; __vfTimer=setInterval(vaiFaltarRender, 60000); }
   function avisoRacaoReabrir(id){ return avisoReabrirAbrir('racao', id); }   // 6.66 (AC12.4)
   async function avisoRacaoReabrirGravar(id, reg){
     if(!avisoPodeRecepcao()) return corrBarrar('reabrir um aviso da Recepção', corrQuemPode(AVISO_CAP), {aviso:id});
@@ -32806,7 +32971,7 @@ return { criar };
   // inteira DEPOIS de a correção estar publicada — o aviso apareceu, ninguém tocou.
   // Agora o aparelho PARADO recarrega sozinho: trancado, com a aba escondida, na porta de
   // entrada ou 3 minutos sem ninguém tocar nele. Mão na tela = nunca recarrega.
-  const APP_VERSAO='2026-11-29-01';
+  const APP_VERSAO='2026-11-29-02';
   var RECARGA_PARADO_MS=3*60*1000, __versaoPublicada=null, __recargaTimer=null;
   function vigiarVersao(){
     if(!DB) return;
@@ -88709,6 +88874,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function _cfIndexarEstadias(v){
     CF_ESTADIAS_LIDO=true;
     CF_ESTADIAS={};
+    try{ setTimeout(function(){ if(typeof vaiFaltarRender==='function') vaiFaltarRender(); },0); }catch(e){} /* silencioso de propósito: a faixa VAI FALTAR depende de saber quem está na casa */
     EST_TODAS=v||{};   // guarda TODAS (a aba Peludinhos Hóspedes precisa do histórico, não só da última)
     Promise.resolve().then(function(){ var tela=document.getElementById("v-daycare"); if(tela&&tela.classList.contains("active")&&typeof dcRedesenharAtividade==="function") dcRedesenharAtividade(); }).catch(function(e){ if(typeof _logLeituraFalhou==="function") _logLeituraFalhou("hóspedes nas atividades",e); });
     if(typeof histCiReceberEstadias==='function') histCiReceberEstadias(EST_TODAS);
@@ -105188,14 +105354,14 @@ root.CUIDADO57_SOL_INSTANCIA=cuidado57InstalarBase16();
   if(root.document&&root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',tentar,{once:true});else tentar();
 }(typeof globalThis!=='undefined'?globalThis:this));
 </script>
-<script src="agenda-marcia/dados.js?v=2026-11-29-01"></script>
-<script src="agenda-marcia/entrevistas.js?v=2026-11-29-01"></script>
-<script src="agenda-marcia/composta.js?v=2026-11-29-01"></script>
-<script src="agenda-marcia/painel.js?v=2026-11-29-01"></script>
-<script src="marcia129/painel.js?v=2026-11-29-01"></script>
-<script src="marcia129/dados.js?v=2026-11-29-01"></script>
-<script src="marcia129/app.js?v=2026-11-29-01"></script>
-<script src="agenda-marcia/app.js?v=2026-11-29-01"></script>
+<script src="agenda-marcia/dados.js?v=2026-11-29-02"></script>
+<script src="agenda-marcia/entrevistas.js?v=2026-11-29-02"></script>
+<script src="agenda-marcia/composta.js?v=2026-11-29-02"></script>
+<script src="agenda-marcia/painel.js?v=2026-11-29-02"></script>
+<script src="marcia129/painel.js?v=2026-11-29-02"></script>
+<script src="marcia129/dados.js?v=2026-11-29-02"></script>
+<script src="marcia129/app.js?v=2026-11-29-02"></script>
+<script src="agenda-marcia/app.js?v=2026-11-29-02"></script>
 <script id="menu-contadores171">'use strict';
 /* 30/out/2026 — contadores vermelhos no menu (maquete aprovada pela Adriana).
    «Márcia Gestão»: cuidados das avaliações de HOJE ainda não revisados + alertas de reação ainda sem «Tutor avisado».
