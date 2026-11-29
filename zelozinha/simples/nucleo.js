@@ -8,7 +8,7 @@
 const FILA = 'daycare/zelozinha-fila';
 const SAUDE = 'daycare/zelozinha-saude/vps';
 const CONTROLE = 'daycare/zelozinha-controle/estado';
-const VERSAO = 'simples-7';
+const VERSAO = 'simples-8';
 const SUFIXO_PLANO = '~plano';
 /* COBRANÇA DO «VAI FAZER EM CASA» (Adriana, 17/11/2026; textos aprovados em 19/11/2026): mora em {dcKey}~cobranca, sai sozinha
    (nunca junto com irmãos nem com a pergunta do dia) e o texto é remontado aqui com cobranca-casa.js. */
@@ -129,6 +129,20 @@ function entradaConfirmada(v) {
   return /^\d{10,13}$/.test(s) ? Number(s) > 0 : !!s && Number.isFinite(Date.parse(s));
 }
 
+/* HOSPEDADO SEM O CHECK-IN DO DIA (Adriana, 28/11/2026): «Se eles estão hospedados conosco, mesmo que não passem pelo check-in, tem que
+   entrar em contato com o tutor se tiver vencendo algo deles. Eles terão o check-in feito no dia de entrada na hospedagem.»
+   O app põe na fila, junto do item, a estadia que cobre o dia (presenca: {tipo:'hospedagem', estadia, entrada, saida}). A identidade do
+   serviço não lê auaulandia/estadias, então a conferência é a da própria estadia: entrada até o dia do item e saída do dia em diante ou
+   em aberto. Telefone, ficha e texto continuam conferidos com o banco, como sempre. */
+function hospedagemConfirmada(item) {
+  const p = objeto(item) && objeto(item.presenca) ? item.presenca : null, dia = texto(item && item.dia), iso = /^\d{4}-\d{2}-\d{2}$/;
+  if (!p || p.tipo !== 'hospedagem' || !texto(p.estadia) || !iso.test(dia)) return false;
+  const ent = texto(p.entrada), sai = texto(p.saida);
+  if (!iso.test(ent) || ent > dia) return false;
+  if (sai && (!iso.test(sai) || sai < dia)) return false;
+  return true;
+}
+
 /* As chaves do app: pelKey = (nome+'__'+tutor) minúsculo com .#$[]/ trocados por '-';
    dcKey = a mesma dupla normalizada (sem acento, espaços juntos) e espaço também vira '-'.
    Por isso a dcKey sai da pelKey (é a dcKeyDoPelKey do familia92). */
@@ -162,7 +176,7 @@ function primeiroNome(nome) { const s = texto(nome); return s.split(/[\s\/,]+/)[
 function conferirItem({ item, cadastro, checkin, gerar, gerarPlano, doseDoDia, gerarCobranca }) {
   const recusa = (motivo) => ({ ok: false, motivo });
   if (!texto(item.pelKey) || dcKeyDoPelKey(item.pelKey) !== texto(item.dcKey)) return recusa('A ficha não corresponde ao FILHOt da fila; nada foi enviado.');
-  if (!entradaConfirmada(checkin)) return recusa('Não achei o check-in de hoje deste FILHOt; nada foi enviado.');
+  if (!entradaConfirmada(checkin) && !hospedagemConfirmada(item)) return recusa('Não achei o check-in de hoje deste FILHOt nem a hospedagem dele hoje; nada foi enviado.');
   if (!objeto(cadastro) || cadastro.excluido === true) return recusa('A ficha do FILHOt não foi encontrada; nada foi enviado.');
   const r = responsavel(cadastro, texto(item.tutor));
   if (!r.ok || r.telefone !== texto(item.para)) return recusa('O telefone não confere com o tutor principal da ficha; nada foi enviado.');
@@ -220,4 +234,4 @@ function interpretarEnvio(r, jid) {
 }
 
 module.exports = { FILA, SAUDE, CONTROLE, VERSAO, SUFIXO_PLANO, SUFIXO_COBRANCA, PADRAO, itensNaChave, lerConfig, partesSP, diaSP, naJanela, proximoIntervalo, digitandoMs,
-  escolherProximo, jaEsperou, irmaos, abandonados, saidaConfirmada, entradaConfirmada, dcKeyDoPelKey, telefone, responsavel, primeiroNome, conferirItem, interpretarNumero, interpretarEnvio };
+  escolherProximo, jaEsperou, irmaos, abandonados, saidaConfirmada, entradaConfirmada, hospedagemConfirmada, dcKeyDoPelKey, telefone, responsavel, primeiroNome, conferirItem, interpretarNumero, interpretarEnvio };
