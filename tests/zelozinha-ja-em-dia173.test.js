@@ -133,7 +133,8 @@ function telaDeMentira(ctx, itensDaLista) {
   const classif = { paraResolver: Object.keys(itensDaLista).map((k) => ({ dcKey: k, contato: { dcKey: k } })), emAndamento: [] };
   const sandbox = Object.assign({}, ctx, { estado, window: ctx, classificacao117: () => classif, petHTML: (c) => `<article data-lista="${c.dcKey}"></article>`, topoTexto: () => 'N para resolver', diaAtual: () => DIA, esc: (v) => String(v) });
   vm.createContext(sandbox);
-  vm.runInContext(funcaoDaPagina('emDiaHoje') + '\n' + funcaoDaPagina('montarMarkup') + '\nthis.montarMarkup=montarMarkup;', sandbox);
+  // 02/12/2026: montarMarkup também chama «Falta completar as escolhas» (esc57HTML); sem linhas lidas, ela não mostra nada
+  vm.runInContext(funcaoDaPagina('emDiaHoje') + '\n' + funcaoDaPagina('esc57HTML') + '\n' + funcaoDaPagina('montarMarkup') + '\nthis.montarMarkup=montarMarkup;', sandbox);
   return { montarMarkup: sandbox.montarMarkup, estado, classif };
 }
 
@@ -168,8 +169,8 @@ prova('a tela: o estado aberto/fechado e a rolagem seguem o mesmo mecanismo do r
   assert.match(html, /\.zs-emdia\{/); assert.match(html, /\.zs-emdia\[open\]/);
 });
 
-prova('regras da casa: sem alert/confirm/prompt novos, sem vocabulário proibido no texto novo; versão 2026-11-30-01 em todos os arquivos versionados', () => {
-  assert.match(html, /const APP_VERSAO='2026-11-30-01';/);
+prova('regras da casa: sem alert/confirm/prompt novos, sem vocabulário proibido no texto novo; versão 2026-12-02-01 em todos os arquivos versionados', () => {
+  assert.match(html, /const APP_VERSAO='2026-12-02-01';/);
   assert.ok(!/2026-11-02-01/.test(html), 'nenhum ?v= ficou na versão antiga');
   const ini = html.indexOf('/* JÁ EM DIA HOJE'), fim = html.indexOf('/* fim JÁ EM DIA HOJE */');
   assert.ok(ini > 0 && fim > ini, 'o bloco novo está marcado no código');

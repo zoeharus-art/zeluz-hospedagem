@@ -157,31 +157,32 @@ async function prova(nome, fn) {
       verm: ler('daycare/prev-ficha/' + dia + '/vermifugo/v1') === undefined ? 'saiu' : 'ficou',
       vermFicha: ficha.verm_t, ecto: (ler('daycare/prev-ficha/' + dia + '/carrapaticida/e1') || {}).estado, ectoFicha: ficha.ecto_t === dia,
       velha: (ler('daycare/prev-ficha/' + dia + '/carrapaticida/e2') || {}).estado, velhaMemoria: !!(DASH_DADOS.carrapaticida.e2.det || {}).passa,
-      gravacoes: gravou.length, avisos,
+      gravacoes: gravou.length, avisos, dia,
       linha: dashPrevFichaLinhaHTML('vermifugo', 'v1', DASH_DADOS.vermifugo.v1),
     };
   });
 
   console.log('Carrapaticida: escolhas antes da ficha e «Corrigir»');
-  await prova('a ficha que recebeu a data sem as escolhas volta sozinha; a completa fica como está', async () => {
-    assert.strictEqual(auto.verm, 'saiu');
-    assert.strictEqual(auto.vermFicha, '2026-08-20');
+  // 02/12/2026 (Adriana: «colocar na zelozinha atualiza a ficha»): as escolhas não seguram mais a ficha; a que já recebeu
+  // a data fica como está (a volta automática de 26/11 saiu) e as escolhas que chegarem depois a regravam (autorizou-ficha202).
+  await prova('a ficha que já recebeu a data fica como está, com ou sem as escolhas', async () => {
+    assert.strictEqual(auto.verm, 'ficou');
+    assert.strictEqual(auto.vermFicha, auto.dia);
     assert.strictEqual(auto.ecto, 'aplicado');
     assert.strictEqual(auto.ectoFicha, true);
-    assert.strictEqual(auto.gravacoes, 1);
+    assert.strictEqual(auto.gravacoes, 0);
     assert.deepStrictEqual(auto.avisos, []);
-    assert.ok(/Ficha: falta escolher na Zelozinha/.test(auto.linha), auto.linha);
+    assert.ok(!/falta escolher/i.test(auto.linha), auto.linha);
   });
   await prova('tela aberta desde cedo (linha velha na memória) não reabre a ficha que já está certa no banco', async () => {
     assert.strictEqual(auto.velha, 'aplicado');
-    assert.strictEqual(auto.velhaMemoria, true);
   });
-  await prova('sem nome, quanto e onde vai passar, a ficha espera; completas, grava; em correção, espera', async () => {
-    assert.deepStrictEqual(r.eleg, [false, true, false]);
-    assert.deepStrictEqual(r.espera, ['escolhas', '', 'corrigindo']);
+  await prova('sem as escolhas a ficha já grava (02/12); completas, grava; em correção, espera', async () => {
+    assert.deepStrictEqual(r.eleg, [true, true, false]);
+    assert.deepStrictEqual(r.espera, ['', '', 'corrigindo']);
   });
-  await prova('a linha do dia diz por que a ficha ainda não mudou', async () => {
-    assert.ok(/Ficha: falta escolher na Zelozinha/.test(r.linhaInc), r.linhaInc);
+  await prova('a linha do dia só segura a ficha na correção', async () => {
+    assert.ok(!/falta escolher/i.test(r.linhaInc), r.linhaInc);
     assert.ok(/Ficha: em correção na Zelozinha/.test(r.linhaCor), r.linhaCor);
   });
   await prova('o nome escolhido vai para a ficha junto com a data', async () => {
