@@ -133,7 +133,8 @@ function telaDeMentira(ctx, itensDaLista) {
   const classif = { paraResolver: Object.keys(itensDaLista).map((k) => ({ dcKey: k, contato: { dcKey: k } })), emAndamento: [] };
   const sandbox = Object.assign({}, ctx, { estado, window: ctx, classificacao117: () => classif, petHTML: (c) => `<article data-lista="${c.dcKey}"></article>`, topoTexto: () => 'N para resolver', diaAtual: () => DIA, esc: (v) => String(v) });
   vm.createContext(sandbox);
-  vm.runInContext(funcaoDaPagina('emDiaHoje') + '\n' + funcaoDaPagina('montarMarkup') + '\nthis.montarMarkup=montarMarkup;', sandbox);
+  // 02/12/2026: montarMarkup também chama «Falta completar as escolhas» (esc57HTML); sem linhas lidas, ela não mostra nada
+  vm.runInContext(funcaoDaPagina('emDiaHoje') + '\n' + funcaoDaPagina('esc57HTML') + '\n' + funcaoDaPagina('montarMarkup') + '\nthis.montarMarkup=montarMarkup;', sandbox);
   return { montarMarkup: sandbox.montarMarkup, estado, classif };
 }
 
