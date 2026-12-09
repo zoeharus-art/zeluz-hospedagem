@@ -36,13 +36,15 @@
   function feita(m){ return !!(m&&m.estado!=='naochegou'); }
   // Faixa do cartão. Vermelha só quando falta a refeição da vez (ou uma anterior a ela) ou alguém não comeu;
   // verde com as três feitas; dourada no resto (o jantar das 14h ainda não é falta).
-  function faixa(r,turno){
-    r=r||{};
-    var partes=[['cafe','café'],['almoco','almoço'],['jantar','jantar']].map(function(x){ var m=r[x[0]]; return x[1]+' '+(m?CURTO[m.estado]:'falta'); });
+  // dispensa (09/dez/2026): as refeições que o check-in disse que ele não faz hoje (o jantar do dia da saída) não contam como falta.
+  function faixa(r,turno,dispensa){
+    r=r||{}; var d=dispensa||{};
+    function ok(k){ return feita(r[k])||(!r[k]&&!!d[k]); }
+    var partes=[['cafe','café'],['almoco','almoço'],['jantar','jantar']].map(function(x){ var m=r[x[0]]; return x[1]+' '+(m?CURTO[m.estado]:(d[x[0]]?'não tem hoje':'falta')); });
     var daVez=(turno==='noturno')?['cafe','almoco','jantar']:['cafe','almoco'];
-    var falta=daVez.some(function(k){ return !feita(r[k]); });
+    var falta=daVez.some(function(k){ return !ok(k); });
     var naoComeu=['cafe','almoco','jantar'].some(function(k){ return r[k]&&r[k].estado==='nao'; });
-    var todas=['cafe','almoco','jantar'].every(function(k){ return feita(r[k]); });
+    var todas=['cafe','almoco','jantar'].every(ok);
     return {texto:'HOJE: '+partes.join(' · '), classe:(falta||naoComeu)?'falta':(todas?'ok':'')};
   }
   function texto(m){ return m?TXT[m.estado]:'Ainda não marcado'; }
