@@ -180,8 +180,8 @@ prova('a página: a ponte usa a fila simples, o controle antigo saiu e a versão
   assert.match(html, /data-zs-estado/); assert.match(html, /data-zs-faixa/); assert.match(html, /data-zs-pausa/);
   assert.match(html, /window\.ZelozinhaSimples\.statusDoCiclo\(c,cy\)/);
   assert.match(html, /window\.ZelozinhaSimples\.ligar\(DB,diaAtual\(\)\)/);
-  assert.match(html, /const APP_VERSAO='2026-11-11-01';/);
-  assert.equal(html.split('2026-11-11-01').length - 1, 12);
+  assert.match(html, /const APP_VERSAO='2026-12-10-02';/);
+  assert.equal(html.split('2026-12-10-02').length - 1, 18);
 });
 
 /* ---------- o serviço da VPS ---------- */
@@ -195,7 +195,7 @@ prova('configuração: lê o arquivo que já existe na VPS e acusa o que falta',
   assert.equal(N.PADRAO.esperaIrmaosMs, 10 * 60000); assert.equal(CFG.cfg.esperaIrmaosMs, 10 * 60000);
   const ajustada = N.lerConfig({ banco: { firebaseUrl: 'https://banco-ficticio.invalid', serviceUid: 'uid-ficticio' }, automatico: { evolution: { baseUrl: 'https://canal-ficticio.invalid', apiKey: 'valor-ficticio', instanceName: 'instancia' } }, simples: { esperaIrmaosMs: 120000 } });
   assert.equal(ajustada.cfg.esperaIrmaosMs, 120000);
-  assert.equal(N.VERSAO, 'simples-7', 'o cuidado já em dia na ficha não sai (11/11/2026): versão nova');
+  assert.equal(N.VERSAO, 'simples-9', 'o cuidado já em dia na ficha não sai (11/11/2026): versão nova');
 });
 
 prova('horário: segunda a sexta, das 7h às 13h de São Paulo', () => {
