@@ -120,7 +120,7 @@ prova('a cópia do app é idêntica à do serviço; o texto da mensagem do dia (
   assert.equal(script('cobranca-casa').replace(/\s+$/, ''), fs.readFileSync(path.resolve(__dirname, '../zelozinha/simples/cobranca-casa.js'), 'utf8').replace(/\s+$/, ''));
   const m = MU.gerarMensagem({ nomeTutor: 'Dora', nomePeludo: 'Mingau', sexo: 'M', dia: '2026-11-02', presencaConfirmada: true, cuidados: [{ itemK: 'verm_p', vence: '2026-11-02' }], veterinariaConfirmada: false });
   assert.match(m.texto, /^Bom dia, Dora! Como você está\? 💛/);
-  assert.equal(N.VERSAO, 'simples-8');
+  assert.equal(N.VERSAO, 'simples-9');
 });
 
 /* ================= B. o serviço da VPS ================= */
@@ -285,7 +285,7 @@ prova('a página: o texto aprovado vem antes de quem o usa; a ligação dispara 
   assert.match(lig, /zMapaVivo\(cob\.caminho,VAGA_COB/); assert.match(lig, /aindaVence\(c\.dia,c\.dc,c\.itemK,c\.vence\)!==true/, 'na dúvida sobre a ficha, não cobra');
   assert.match(lig, /v\.pronto!==true\|\|v\.erro/, 'sem a lista completa, não cancela nem cobra');
   assert.ok(!/\b(alert|confirm|prompt)\(/.test(lig));
-  const n = (html.match(/2026-12-10-01/g) || []).length; assert.equal(n, 18, 'versão 2026-12-10-01 em todos os lugares');
+  const n = (html.match(/2026-12-10-02/g) || []).length; assert.equal(n, 18, 'versão 2026-12-10-02 em todos os lugares');
 });
 
 (async () => {

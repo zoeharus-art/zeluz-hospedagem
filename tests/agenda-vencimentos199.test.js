@@ -117,7 +117,7 @@ function zelozinhaSimples() {
     assert.strictEqual(conferir(item({ presenca: { tipo: 'hospedagem', estadia: 'e1', entrada: '2026-11-28', saida: '' } })).ok, false);
   });
   await prova('a estadia não dispensa as outras conferências (telefone do tutor principal)', () => assert.strictEqual(conferir(item({ para: '5531988887777' })).ok, false));
-  await prova('o serviço está na versão simples-8', () => assert.strictEqual(N.VERSAO, 'simples-8'));
+  await prova('o serviço está na versão simples-9', () => assert.strictEqual(N.VERSAO, 'simples-9'));
 
   // ---------- 4) a tela, no app real ----------
   console.log('A Agenda do dia no app');
