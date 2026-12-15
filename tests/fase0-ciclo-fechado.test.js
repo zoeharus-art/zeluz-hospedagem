@@ -38485,8 +38485,11 @@ provaAsync('6.61 P18 (AC6.3) — a troca cancelada fica riscada no dia, com quem
     run('renderTrocas()');
     h = String(run('__el657.trocaWrap.innerHTML'));
     assert.ok(txt660(h).indexOf('Dia lotado: ao reabrir, o app pergunta se é isso mesmo.') >= 0 && /trocaReabrirAbrir\('2026-10-14'/.test(h), txt660(h).slice(0, 800));
-    run(`__al657=[]; __esc657=[]; trocaReabrirAbrir('2026-10-14', '${KB661}')`); await espera657();
-    igual([al661(), run('CORR_ATUAL'), J630('__esc657').length], [[], null, 1], 'a pergunta «É isso mesmo?» abre; nada é gravado antes da resposta');
+    run(`__al657=[]; __zpL=[]; __zpBk=zPergunta; zPergunta=function(tt){ __zpL.push(tt); return Promise.resolve(false); }; trocaReabrirAbrir('2026-10-14', '${KB661}')`); await espera657();
+    igual([al661(), run('CORR_ATUAL'), J630('__zpL')], [[], null, ['O dia 14/10/2026 está lotado (5 de 5)']], 'a pergunta «É isso mesmo?» abre; «Voltar» não grava nem abre o cartaz');
+    run(`zPergunta=function(tt){ __zpL.push(tt); return Promise.resolve(true); }; trocaReabrirAbrir('2026-10-14', '${KB661}')`); await espera657();
+    igual([al661(), op660('botao')], [[], 'Reabrir a troca'], 'com o «sim», o cartaz de reabrir abre');
+    run('zPergunta=__zpBk;'); await fecha660();
   } finally { solta661(); }
 });
 provaAsync('6.61 P19 (AC6.5) — trocaCancelar e trocaReabrirAbrir pelo console, por quem não lança reposição (o Encãotador): «BARROU», sem cartaz e sem gravar; trocaDecidir continua barrando quem não decide', async () => {
