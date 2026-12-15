@@ -18716,7 +18716,8 @@ async function main() {
         vm.runInContext("DASH_DADOS = {}; DASH_DIA_SEL = '2026-10-01';"
           + 'vagasDoDia = function(d){ return { dia: d, limite: 5, usadas: 5, livres: 0, cheio: true,'
           + '  lido: true, reposicao: [], avulso: [], troca: [] }; };'
-          + 'vagasPodeEncaixar = function(){ return false; };', ctx);
+          + 'vagasPodeEncaixar = function(){ return false; };'
+          + 'var __conf39 = []; zPergunta = function(t, l, o){ __conf39.push([t].concat(l || []).concat([o && o.sim]).join(" | ")); return Promise.resolve(false); };', ctx);
         ctx.dashForaAbrir('avulso');
         ctx.dashSetDetTexto('avulso', 'nome', 'Mel');
         ctx.dashSetDetTexto('avulso', 'raca', 'Poodle');
@@ -18724,10 +18725,25 @@ async function main() {
         ctx.dashForaDeclarar('avulso', true);
         ctx.dashForaLancarSel('avulso');
         await drenar(6);
-        check('v-39 · dia lotado e sem a Márcia: NÃO lança, e nenhum pré-cadastro nasce de um dia que não houve',
+        check('v-39 · dia lotado e a pessoa cancelou o aviso: NÃO lança, e nenhum pré-cadastro nasce de um dia que não houve',
           !((((dbV39.__store.daycare || {}).dashboard || {})['2026-10-01'] || {}).avulso)
           && !((dbV39.__store.daycare || {})['pre-cadastro'] || {})['mel__joana-prado'],
           JSON.stringify(Object.keys((dbV39.__store.daycare || {})['pre-cadastro'] || {})));
+        check('v-39 · o aviso do dia lotado pergunta «É isso mesmo?» e não manda falar com a Márcia antes',
+          vm.runInContext('__conf39.length', ctx) === 1 && /está lotado \(5 de 5\)/.test(vm.runInContext('__conf39[0]', ctx))
+          && /É isso mesmo\?/.test(vm.runInContext('__conf39[0]', ctx)) && /Lançar mesmo assim/.test(vm.runInContext('__conf39[0]', ctx)) && !/fale com a Márcia antes de lançar/.test(vm.runInContext('__conf39[0]', ctx)),
+          vm.runInContext('JSON.stringify(__conf39)', ctx));
+        // AVISA, NÃO TRAVA (Adriana, 15/dez/2026): quem confirma lança, com o nome registrado.
+        vm.runInContext('zPergunta = function(t){ __conf39.push(t); return Promise.resolve(true); };', ctx);
+        ctx.dashForaLancarSel('avulso');
+        await drenar(6);
+        const lot39 = ((((dbV39.__store.daycare || {}).dashboard || {})['2026-10-01'] || {}).avulso || {});
+        const regLot39 = lot39[Object.keys(lot39)[0]] || {};
+        check('v-39 · dia lotado e confirmado: lança, com quem passou do limite e quantas vagas o dia tinha',
+          Object.keys(lot39).length === 1 && !!regLot39.det && !!regLot39.det.autorizacao
+          && regLot39.det.autorizacao.acima_do_limite === true && regLot39.det.autorizacao.usadas === 5
+          && regLot39.det.autorizacao.limite === 5 && !!regLot39.det.autorizacao.quem,
+          JSON.stringify(regLot39.det && regLot39.det.autorizacao));
 
         // ---- o inativo que voltou por um dia ----------------------------------------
         vm.runInContext("DASH_DADOS = {}; DASH_DIA_SEL = '2026-10-02'; DASH_FORA = {}; DASH_DET = {};"
