@@ -111,6 +111,65 @@ prova('nenhuma janelinha nativa nesta função', () => {
   assert.ok(!/\b(confirm|prompt)\s*\(/.test(semComentario));
 });
 
+// ---------------------------------------------------- 2. a caixa de vagas, a falta e a troca
+function trecho(de, ate) {
+  const i = html.indexOf(de); assert.ok(i > 0, 'não achei: ' + de);
+  const j = html.indexOf(ate, i + de.length); assert.ok(j > i, 'não achei o fim depois de: ' + de);
+  return html.slice(i, j);
+}
+const AVISO = trecho('  function vagasAvisoHTML(dia, acaoPedir){', '\n\n  /* ---- A CONFIRMAÇÃO');
+const ROTULO = trecho('  function repBotaoRotulo(){', '\n  // "Avisar a Márcia": lança a falta');
+const VAGA_TROCA = trecho('  function trocaReabrirVaga(dataISO, t, aceitaLotado){', '\n  // A transação do reabrir');
+
+function caixa(gestao) {
+  const ctx = {
+    esc: (s) => String(s), vagasDetalheFrase: () => '5 de avulso', vagasNomesFrase: () => 'Teste 01, Teste 02',
+    vagasFrase: () => '', vagasPodeEncaixar: () => gestao,
+    vagasDoDia: (d) => ({ dia: d, lido: true, cheio: true, usadas: 5, limite: 5, livres: 0 }),
+  };
+  vm.createContext(ctx); vm.runInContext(AVISO, ctx); return ctx;
+}
+console.log('\nA caixa de vagas, a falta e a troca');
+prova('a caixa do dia lotado avisa e diz que dá para lançar; «Avisar a Márcia» fica como escolha', () => {
+  const h = caixa(false).vagasAvisoHTML('2026-12-16', 'dxPedir()');
+  assert.match(h, /Dia lotado \(5 de 5\)/);
+  assert.match(h, /Dá para lançar mesmo assim: o app pergunta «É isso mesmo\?» e registra o seu nome\./);
+  assert.match(h, />Avisar a Márcia</);
+  assert.ok(!/Peça à Márcia\.<\/strong>|Só com autorização da Márcia|disabled/.test(h), h);
+});
+prova('no Lançamentos do dia (sem pedido), a caixa avisa sem botão apagado', () => {
+  const h = caixa(false).vagasAvisoHTML('2026-12-16');
+  assert.ok(!/<button/.test(h), h);
+});
+prova('a Gestão continua vendo «Márcia autorizou»', () => {
+  assert.match(caixa(true).vagasAvisoHTML('2026-12-16', 'dxPedir()'), /«Márcia autorizou»/);
+});
+prova('o botão da falta com o dia de repor lotado diz «Lançar reposição» (o dia de repor entra)', () => {
+  const ctx = {
+    document: { getElementById: () => ({ value: '2026-12-16' }) }, repFeriadoNome: () => '',
+    vagasDoDia: () => ({ lido: true, cheio: true }), repEhDiaDele: () => false, repPelSel: null, REP_DIA_DELE_BOTAO: 'x',
+    vagasPodeEncaixar: () => false,
+  };
+  vm.createContext(ctx); vm.runInContext(ROTULO, ctx);
+  assert.strictEqual(ctx.repBotaoRotulo(), 'Lançar reposição');
+});
+prova('a troca cancelada reabre no dia lotado depois do «sim»; se lotou com o cartaz aberto, volta para perguntar', () => {
+  const ctx = {
+    vagasDoDia: () => ({ lido: true, livres: 0, ocupantes: [] }), fmtBR: () => '16/12/2026',
+    vagasNomeChave: (s) => s.toLowerCase(), VAGAS_TIPO_ROTULO: {},
+  };
+  vm.createContext(ctx); vm.runInContext(VAGA_TROCA, ctx);
+  assert.strictEqual(ctx.trocaReabrirVaga('2026-12-16', { nome: 'Teste 01' }, true), '');
+  assert.match(ctx.trocaReabrirVaga('2026-12-16', { nome: 'Teste 01' }, false), /lotou enquanto o cartaz estava aberto/);
+});
+prova('o Dia extra pergunta antes de lançar o avulso no dia lotado e não apaga o botão', () => {
+  const dx = trecho('  async function dxConfirmar(){', '\n  function dxPedir(){');
+  assert.match(dx, /await zPergunta\('O dia '\+repBRdata\(dia\)\+' está lotado/);
+  assert.match(dx, /aut\.acima_do_limite=true/);
+  assert.ok(!/só ela abre o encaixe da diária avulsa/.test(dx));
+  assert.ok(!/bt\.disabled=!!\(v\.ok && v\.tipo==='avulso' && cheio/.test(html), 'o botão do Dia extra não fica mais apagado');
+});
+
 fila.then(() => {
   console.log('\n' + ok + ' provas passaram' + (falhas.length ? ', ' + falhas.length + ' falharam' : ''));
   if (falhas.length) process.exit(1);

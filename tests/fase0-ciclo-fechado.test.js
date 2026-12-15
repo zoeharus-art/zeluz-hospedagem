@@ -38479,14 +38479,17 @@ provaAsync('6.61 P18 (AC6.3) — a troca cancelada fica riscada no dia, com quem
     assert.ok(cartaz660().indexOf('Enquanto o cartaz estava aberto, a troca foi cancelada de novo (por Amanda Supervisora Teste). Nada foi reaberto. Atualize a tela e confira.') >= 0, cartaz660());
     igual([J630(`__get657('${NT661}')`).status, aud660('troca-reaberta').length], ['cancelada', 1]);
     await fecha660();
-    // sem vaga no dia: a frase, sem «Reabrir»; pelo console, a mesma frase e nada gravado
+    // sem vaga no dia (15/dez/2026, avisa e não trava): «Reabrir» com a frase do aviso; o toque pergunta antes
     poe661(NT661, CANCELADA);
     vagas661('2026-10-14', 5);
     run('renderTrocas()');
     h = String(run('__el657.trocaWrap.innerHTML'));
-    assert.ok(txt660(h).indexOf('O dia está lotado: use «+ Marcar troca», que pede o encaixe à Márcia.') >= 0 && !/trocaReabrirAbrir\('2026-10-14'/.test(h), txt660(h).slice(0, 800));
-    run(`__al657=[]; __esc657=[]; trocaReabrirAbrir('2026-10-14', '${KB661}')`); await espera657();
-    igual([al661(), run('CORR_ATUAL'), J630('__esc657').length], [['O dia está lotado: use «+ Marcar troca», que pede o encaixe à Márcia. Nada foi reaberto.'], null, 0]);
+    assert.ok(txt660(h).indexOf('Dia lotado: ao reabrir, o app pergunta se é isso mesmo.') >= 0 && /trocaReabrirAbrir\('2026-10-14'/.test(h), txt660(h).slice(0, 800));
+    run(`__al657=[]; __zpL=[]; __zpBk=zPergunta; zPergunta=function(tt){ __zpL.push(tt); return Promise.resolve(false); }; trocaReabrirAbrir('2026-10-14', '${KB661}')`); await espera657();
+    igual([al661(), run('CORR_ATUAL'), J630('__zpL')], [[], null, ['O dia 14/10/2026 está lotado (5 de 5)']], 'a pergunta «É isso mesmo?» abre; «Voltar» não grava nem abre o cartaz');
+    run(`zPergunta=function(tt){ __zpL.push(tt); return Promise.resolve(true); }; trocaReabrirAbrir('2026-10-14', '${KB661}')`); await espera657();
+    igual([al661(), op660('botao')], [[], 'Reabrir a troca'], 'com o «sim», o cartaz de reabrir abre');
+    run('zPergunta=__zpBk;'); await fecha660();
   } finally { solta661(); }
 });
 provaAsync('6.61 P19 (AC6.5) — trocaCancelar e trocaReabrirAbrir pelo console, por quem não lança reposição (o Encãotador): «BARROU», sem cartaz e sem gravar; trocaDecidir continua barrando quem não decide', async () => {
@@ -39124,7 +39127,7 @@ provaAsync('6.61 QA661-04 q11/q12/q13 — reabrir a troca: o FILHOt que já ocup
     igual(op660('botao'), 'Reabrir a troca');
     run(`REP_PLAN_CACHE['2026-10-14'].avulso.x9={valor:'Outro9 Teste'};`);
     const r = await assina660('s-bia', 'o tutor quer a troca de volta');
-    igual([r[0], cartaz660().indexOf('NADA FOI GRAVADO O dia está lotado: use «+ Marcar troca», que pede o encaixe à Márcia. Nada foi reaberto.') >= 0, J630(`__get657('${NT661}')`).status],
+    igual([r[0], cartaz660().indexOf('NADA FOI GRAVADO O dia 14/10/2026 lotou enquanto o cartaz estava aberto: toque em «Reabrir» de novo, e o app pergunta se é isso mesmo. Nada foi reaberto.') >= 0, J630(`__get657('${NT661}')`).status],
       ['falhou', true, 'cancelada'], cartaz660());
     await fecha660();
     // q13: as vagas de 14/10 ainda não conferidas

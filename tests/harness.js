@@ -17251,10 +17251,10 @@ async function main() {
             check('v-33 · a consultora NÃO abre vaga acima do limite',
               ctx.vagasPodeEncaixar() === false);
             const avisoCons = ctx.vagasAvisoHTML(DEPOIS33, 'dxPedir()');
-            check('v-33 · para ela o dia lotado é faixa vermelha, "Peça à Márcia" e o botão de autorizar DESABILITADO',
-              avisoCons.indexOf('Dia lotado (6 de 5)') > 0 && avisoCons.indexOf('Peça à Márcia') > 0
+            check('v-33 · para ela o dia lotado é faixa vermelha que AVISA e não trava (15/dez/2026): pode lançar, ou avisar a Márcia',
+              avisoCons.indexOf('Dia lotado (6 de 5)') > 0 && avisoCons.indexOf('Dá para lançar mesmo assim') > 0
               && avisoCons.indexOf('>Avisar a Márcia<') > 0
-              && /<button type="button" class="vg-bt" disabled[^>]*>Márcia autorizou<\/button>/.test(avisoCons),
+              && !/disabled[^>]*>Márcia autorizou</.test(avisoCons),
               avisoCons.slice(0, 300));
             const pedido = await ctx.vagasPedir(DEPOIS33, ctx.PELUDINHOS[2], 'avulso', { valor_cent: 17000, matriculado: false });
             await drenar(4);
