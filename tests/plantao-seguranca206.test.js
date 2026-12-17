@@ -204,7 +204,7 @@ prova('L1', 'as decisões mais novas continuam: remédio e refeição travados n
 // L2: o código novo da ficha (não existe no master).
 const NOVAS = ['fichaPor', 'fichaHoraTxt', 'fichaListaTxt', 'fichaDiaCurto', 'fichaPorHora', 'fichaMedResumo', 'fichaMedAutoZerar', 'fichaMedAutoAbrir',
   'fichaTextoContido', 'fichaRestrAlmoco', 'fichaNaoPodeLista', 'fichaTarjasExtraHTML', 'fichaTarjasExtraPintar', 'fichaAlimTopoHTML', 'fichaAlimTopoPintar',
-  'fichaAlimResumoPrefixo', 'fichaOntemFaixaPintar', 'fichaItensHojeDe', 'fichaDosesHojeDe', 'fichaDosesHoje', 'fichaLogHoje', 'fichaLogHojeLigar',
+  'fichaAlimResumoPrefixo', 'fichaOntemFaixaPintar', 'fichaItensHojeDe', 'fichaDosesHojeDe', 'fichaDosesHoje', 'fichaLogHoje',
   'fichaMedHojeProximas', 'fichaMedHojeTxt', 'fichaDoseHojeChegou', 'fichaEmUso', 'fichaVirarParaHoje', 'fichaMagDesatualizada', 'fichaMagOcupada',
   'fichaMagRefazer', 'fichaRelogioTick'];
 // jantaSlotRender do master b95d180, com a linha da observação do SEM RAÇÃO de volta ao texto de lá: o resto da função não mudou.
@@ -221,8 +221,9 @@ prova('L2', 'o código novo da ficha não grava no banco, não guarda nada no ap
   });
   assert.deepStrictEqual(NOVAS.filter((nm) => /fichaHoje\(|fichaMudaDia\(|goToToday\(|changeDate\(/.test(funcao(nm))), ['fichaVirarParaHoje'], 'só a passagem para hoje troca o dia');
   assert.ok(/\n    fichaHoje\(\);\n/.test(funcao('fichaVirarParaHoje')), 'pelo fichaHoje() de sempre');
-  assert.deepStrictEqual(NOVAS.filter((nm) => /zMapaVivo\(|zMapaUma\(/.test(funcao(nm))), ['fichaLogHojeLigar'], 'só fichaLogHojeLigar abre o retrato');
-  assert.ok(/var p='auaulandia\/medicacao-log\/'\+zHojeISO\(\)/.test(funcao('fichaLogHojeLigar')), 'o registro de hoje, e só ele');
+  assert.deepStrictEqual(NOVAS.filter((nm) => /zMapaVivo\(|zMapaUma\(/.test(funcao(nm))), ['fichaLogHoje'], 'só fichaLogHoje abre o retrato');
+  assert.ok(/var p='auaulandia\/medicacao-log\/'\+zHojeISO\(\)/.test(funcao('fichaLogHoje')) && /return medLogSemAnuladas\(m\.mapa\);/.test(funcao('fichaLogHoje')), 'o registro de hoje, e só ele, pelo filtro da anulada');
+  assert.deepStrictEqual(NOVAS.filter((nm) => nm !== 'fichaLogHoje' && /fichaLogHoje\(true\)/.test(funcao(nm))), ['fichaRelogioTick'], 'só o relógio da ficha liga o registro');
   assert.ok(/if\(it\.suspenso \|\| medItemAnulado\(it\) \|\| !medVigenteEm\(it, hoje\)\) return;/.test(funcao('fichaDosesHojeDe')), 'a regra do alarme no dia de hoje');
   assert.deepStrictEqual(NOVAS.filter((nm) => /MED_AGENDA_TODOS/.test(funcao(nm))), [], 'nenhuma usa a fila do alarme montada para o dia da tela');
   assert.deepStrictEqual(NOVAS.filter((nm) => /bipDespertador\(|AudioContext|position:\s*sticky/.test(funcao(nm))), [], 'sem bip e sem faixa grudada (item 8 do pedido 68 fica de fora)');

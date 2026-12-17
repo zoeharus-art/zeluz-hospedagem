@@ -19626,7 +19626,7 @@ return { criar };
   // dar na próxima hora; alergia e restrição nunca ficam escondidas. Resposta 88 (17/12): refazer, sobre o app de hoje, o que o
   // pedido 68 fez. As decisões mais novas dela continuam: o remédio e a refeição TRAVADOS NO TURNO (24/11: «às 8h não aparece a
   // medicação da noite»), o Relatório da Noite único (27/11) e a refeição marcada só na ficha (refHojeFicha). Nada aqui grava no
-  // banco. A única leitura nova é o registro das doses de HOJE com a ficha segurada em ontem (fichaLogHojeLigar): a dose dada em
+  // banco. A única leitura nova é o registro das doses de HOJE com a ficha segurada em ontem (fichaLogHoje): a dose dada em
   // outro aparelho cala o aviso, sem dose dupla. O resto vem do que a abertura da ficha já trouxe (MAG_RESUMO, MED_AGENDA_ITENS,
   // CF_ESTADIAS, o cadastro, o almoço e a agenda da casa em memória).
   // Escreve só quando muda: o redesenho não apaga o que a pessoa está lendo e não entra em laço.
@@ -19840,20 +19840,17 @@ return { criar };
   // O REGISTRO DAS DOSES DE HOJE (sem dose dupla): o mesmo retrato vivo que o alarme lê com a tela em hoje (medLogHoje:
   // auaulandia/medicacao-log/<dia>, por zMapaUma/zMapaVivo); quando a ficha passa para hoje, o alarme usa este mesmo retrato, sem
   // baixar de novo. Só o relógio da ficha o liga, com a ficha segurada em ontem e remédio de hoje até 60 minutos à frente ou já na
-  // hora. Antes de ele chegar, nenhuma dose conta como dada (erra para mais: a faixa avisa e a ficha passa para hoje, onde o alarme
-  // confere o registro antes de tocar).
-  function fichaLogHoje(){
-    var m=null; try{ m=(typeof Z_MAPAS!=='undefined' && Z_MAPAS)?Z_MAPAS['auaulandia/medicacao-log/'+zHojeISO()]:null; }catch(e){ m=null; } /* silencioso de propósito: sem o retrato, nada conta como dado */
+  // hora (ligar). Antes de ele chegar, nenhuma dose conta como dada (erra para mais: a faixa avisa e a ficha passa para hoje, onde o
+  // alarme confere o registro antes de tocar). A leitura passa pelo filtro da anulada (medLogSemAnuladas): a dose anulada não cala.
+  function fichaLogHoje(ligar){
+    var p='auaulandia/medicacao-log/'+zHojeISO(), m=null;
+    try{ m=(typeof Z_MAPAS!=='undefined' && Z_MAPAS)?Z_MAPAS[p]:null; }catch(e){ m=null; } /* silencioso de propósito: sem o retrato, nada conta como dado */
+    if(ligar && !(m && m.slots && m.slots._fichaDoseHoje) && typeof zMapaVivo==='function'){
+      // Chegou uma dose registrada (aqui ou em outro aparelho): a faixa e o resumo se acertam na hora.
+      m=zMapaVivo(p, '_fichaDoseHoje', function(){ try{ if(fichaAberta() && !fichaEhHoje()) fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: o relógio da ficha acerta em 30 s */ });
+    }
     if(!m || !m.pronto) return null;
     return medLogSemAnuladas(m.mapa);
-  }
-  function fichaLogHojeLigar(){
-    var p='auaulandia/medicacao-log/'+zHojeISO(), m=(typeof Z_MAPAS!=='undefined' && Z_MAPAS)?Z_MAPAS[p]:null;
-    if(m && m.slots && m.slots._fichaDoseHoje) return 'ligado';
-    if(typeof zMapaVivo!=='function') return '';
-    // Chegou uma dose registrada (aqui ou em outro aparelho): a faixa e o resumo se acertam na hora.
-    zMapaVivo(p, '_fichaDoseHoje', function(){ try{ if(fichaAberta() && !fichaEhHoje()) fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: o relógio da ficha acerta em 30 s */ });
-    return 'ligou';
   }
   // As doses de HOJE deste FILHOt até 60 minutos à frente, ou já na hora, sem as já registradas hoje (a mesma conta da passagem).
   function fichaMedHojeProximas(){
@@ -19944,7 +19941,7 @@ return { criar };
   // PRÓXIMA DOSE) e os resumos acompanham a hora. Fora a passagem e o registro de hoje (acima), não lê nem grava.
   function fichaRelogioTick(){
     if(!fichaAberta() || !currentHosp) return '';
-    try{ if(medDiaVelhoAuto() && !fichaEhHoje() && fichaDosesHoje(60, null).length) fichaLogHojeLigar(); }catch(e){} /* silencioso de propósito: sem o registro, nenhuma dose conta como dada e a faixa avisa */
+    try{ if(medDiaVelhoAuto() && !fichaEhHoje() && fichaDosesHoje(60, null).length) fichaLogHoje(true); }catch(e){} /* silencioso de propósito: sem o registro, nenhuma dose conta como dada e a faixa avisa */
     var vira=''; try{ vira=fichaVirarParaHoje(Date.now()); }catch(e){ vira=''; } /* silencioso de propósito: tenta de novo na próxima batida; a faixa avisa */
     if(vira==='virou') return 'virou';
     try{ var fl=document.getElementById('hf-datelabel'); if(fl && fl.innerHTML!==dateLabelHTML()) updateDateLabel(); }catch(e){} /* silencioso de propósito: o rótulo se acerta na próxima batida */
