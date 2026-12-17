@@ -31586,7 +31586,10 @@ const LEITURA658 = {
   medDoseCompletarCopias: 'anulada',
   medDoseCorrigirAbrir: 'anulada', medDoseCorrigirGravar: 'anulada',
   registrarDoseAvulsa: 'escrita',
-  hospLerDadosDaTroca: 'S6', hospTrocaAplicar: 'S6', hospLerProvasExcluir: 'S6' };
+  hospLerDadosDaTroca: 'S6', hospTrocaAplicar: 'S6', hospLerProvasExcluir: 'S6',
+  // 6.127 (17/12/2026): a ficha segurada em ontem lê o registro das doses de HOJE (o mesmo retrato do alarme), pelo filtro, para a
+  // dose dada em outro aparelho calar o aviso do remédio de hoje (sem dose dupla); a anulada não cala
+  fichaLogHoje: 'filtro' };
 prova('6.58 P17 (AC1.5, risco 1) — a varredura: toda leitura de auaulandia/medicacao-log no app está na lista fechada; as de filtro passam pelo filtro; a memória da ficha é desenhada pelo filtro', () => {
   const linhas = extractMainScript(fs.readFileSync(APP, 'utf8')).split('\n'); let fn = '(topo)'; const vistos = {};
   linhas.forEach((l) => {
@@ -31606,7 +31609,7 @@ prova('6.58 P17 (AC1.5, risco 1) — a varredura: toda leitura de auaulandia/med
   const semAnulada = Object.keys(LEITURA658).filter((f) => LEITURA658[f] === 'anulada' && !/\.anulada\b/.test(corpo(f)));
   igual(semAnulada, [], 'diz ler a anulada e não a trata: ' + semAnulada.join(', '));
   ['renderMedAgendaHoje', 'renderRelMedConfirm'].forEach((f) => assert.ok(/medDoseValendo\(/.test(corpo(f)), f + ' desenha a memória pelo filtro'));
-  igual(Object.keys(vistos).length, 24);
+  igual(Object.keys(vistos).length, 25);
 });
 // ---- AC4 — o remédio da agenda ---------------------------------------------------------------------------------------
 const FICHA658 = (extra) => `pelAtual={n:'Biscoito', tutor:'Rita Teste'}; FMED_KEY='${K658}'; FMED_ITENS=medDedupe(__get657('${AG658}/itens')||{}).itens; FMED_CARREGOU=true; FMED_TS_LIDO=__get657('${AG658}/_ts'); ${extra || ''}`;
