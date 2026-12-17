@@ -10549,9 +10549,10 @@ return { criar };
       if(vistos[d]){ if(repetidas.indexOf(d)<0) repetidas.push(d); return; }
       vistos[d]=true;
       if(!dataPlausivel(d)){ fora.push({iso:d, porque:'a data está fora do calendário do app'}); return; }
-      // Feriado num dia de semana (6.43): a Zêluz não abre — vale mais que "não é dia dele".
+      // Feriado num dia de semana (6.43): a Zêluz não abre — vale mais que "não é dia dele". O recesso
+      // (6.126) é reposto: segue a conta de um dia comum.
       var _w=-1; try{ _w=new Date(d+'T12:00:00').getDay(); }catch(e){ _w=-1; } /* silencioso de propósito: sem o dia da semana, segue a conta de sempre */
-      var _fer=(_w>0 && _w<6)?repFeriadoNome(d):'';
+      var _fer=(_w>0 && _w<6)?repFeriadoSemReposicao(d):'';
       if(_fer){ fora.push({iso:d, porque:repFeriadoPorque(_fer)}); return; }
       if(!repDiasQueViria(p, d, d).length){ fora.push({iso:d, porque:repPorQueNaoVem(p, d)}); return; }
       if(repCreditoVivoNaData(p, d)){ fora.push({iso:d, porque:REP_JA_LANCADA}); return; }
@@ -10569,10 +10570,40 @@ return { criar };
     catch(e){ return ''; } /* silencioso de propósito: sem a lista de feriados, vale a conta de sempre */
   }
   function repFeriadoPorque(nome){ return 'é feriado ('+nome+'). A Zêluz não abre e o dia não é reposto'; }
-  // O dia de repor (e o dia novo da troca) num feriado: ninguém repõe com a casa fechada.
+  // O RECESSO É REPOSTO (Story 6.126 — Adriana, 17/dez/2026): "Feriado a gente não repõe, mas os dias que nós
+  // fechamos, nós repomos, dia 24 e 31. Todo mundo desses dias que pedir tem direito à reposição." O recesso
+  // (24/12 e 31/12, enquanto a Gestão não o tirou daquele ano) continua casa fechada — ninguém repõe, troca
+  // para ou marca dia extra nele (repFeriadoNome) —, mas no dia de ORIGEM ele não é feriado: a falta avisada
+  // desse dia vira crédito para quem pede, e a troca que sai dele vale. Pela data, não pelo nome: a Gestão
+  // pode ter gravado o 24/12 com outro nome; outra data que ela acrescenta continua feriado.
+  function repRecessoNome(iso){
+    var s=String(iso||'').slice(0,10);
+    try{ if(typeof orcRecessoDe!=='function' || !orcRecessoDe(s)) return ''; }
+    catch(e){ return ''; } /* silencioso de propósito: sem a regra do recesso, vale a do feriado */
+    return repFeriadoNome(s);
+  }
+  // O dia de ORIGEM (o dia em que ele deixa de vir): o nome do dia fechado que faz a falta avisada não virar
+  // crédito. '' = dia comum ou recesso num dia de semana. O recesso que cai no sábado ou no domingo continua
+  // de fora, como antes: nesse dia não há Day Care, não há o que repor.
+  function repFeriadoSemReposicao(iso){
+    var n=repFeriadoNome(iso);
+    if(!n || !repRecessoNome(iso)) return n;
+    var w=-1; try{ w=new Date(String(iso).slice(0,10)+'T12:00:00').getDay(); }catch(e){ w=-1; } /* silencioso de propósito: sem o dia da semana, o recesso fica de fora, como antes */
+    return (w>0 && w<6)?'':n;
+  }
+  // O porquê de a falta do dia de origem não virar crédito (só quando repFeriadoSemReposicao diz um nome).
+  function repOrigemFechadaPorque(iso){
+    var n=repFeriadoSemReposicao(iso); if(!n) return '';
+    if(!repRecessoNome(iso)) return repFeriadoPorque(n);
+    var w=-1; try{ w=new Date(String(iso).slice(0,10)+'T12:00:00').getDay(); }catch(e){ w=-1; } /* silencioso de propósito: sem o dia da semana, vale a frase geral */
+    return 'é '+n+(w===6?' num sábado':(w===0?' num domingo':''))+', dia sem Day Care, e não há o que repor';
+  }
+  // «é feriado (Natal)» ou «é Recesso de Natal»: o recesso não é feriado.
+  function repEhFechadoFrase(iso, nome){ return repRecessoNome(iso)?('é '+nome):('é feriado ('+nome+')'); }
+  // O dia de repor (e o dia novo da troca) num feriado ou no recesso: ninguém repõe com a casa fechada.
   function repFeriadoDiaRepor(iso){
     var n=repFeriadoNome(iso);
-    return n?(repBRdata(iso)+' é feriado ('+n+'): a Zêluz não abre. Escolha outro dia.'):'';
+    return n?(repBRdata(iso)+' '+repEhFechadoFrase(iso, n)+': a Zêluz não abre. Escolha outro dia.'):'';
   }
   // A lista de feriados com o recesso da Gestão: buscada uma vez por sessão (orcFeriadosGarantir,
   // a mesma da falta automática) e, quando chega, a tela refaz a prévia.
@@ -10592,12 +10623,12 @@ return { criar };
     }catch(e){ fim(); } /* silencioso de propósito: sem a busca, vale a lista do código */
   }
   // Os dias do período que viram crédito: os dias dele, menos os feriados e os que já têm falta
-  // avisada viva.
+  // avisada viva. O recesso (6.126) é reposto: entra como um dia comum.
   function repPeriodoAnalise(p, de, ate){
     var dias=repDiasQueViria(p, de, ate), entram=[], ja=[], feriados=[];
     dias.forEach(function(d){
-      var n=repFeriadoNome(d);
-      if(n) feriados.push({iso:d, porque:repFeriadoPorque(n)});
+      var n=repFeriadoSemReposicao(d);
+      if(n) feriados.push({iso:d, porque:repOrigemFechadaPorque(d)});
       else if(repCreditoVivoNaData(p, d)) ja.push(d);
       else entram.push(d);
     });
@@ -10884,8 +10915,9 @@ return { criar };
       const d=(document.getElementById('repData').value||'').trim();
       if(!d){ w.textContent='Informe o dia em que ele não vem.'; soltar(); return; }
       // Feriado (6.43, Adriana): "não tem funcionamento no dia e é perdido" — não vira crédito.
-      const ferD=repFeriadoNome(d);
-      if(ferD){ w.textContent=repBRdata(d)+' é feriado ('+ferD+'). A Zêluz não abre e o dia não é reposto: nada foi lançado.'; soltar(); return; }
+      // O recesso (6.126) é reposto: a falta avisada dele vira crédito, como num dia comum.
+      const ferD=repFeriadoSemReposicao(d);
+      if(ferD){ w.textContent=repBRdata(d)+' '+repOrigemFechadaPorque(d)+': nada foi lançado.'; soltar(); return; }
       if(repCreditoVivoNaData(p, d)){ w.textContent=repFaltaJaLancadaTexto(p, d); soltar(); return; }
       regs=[{tipo:'credito', data:d, motivo:repMotivoAtual, obs:obs, volta:voltaEfetiva||''}];
       // As mesmas regras da "Marcar troca" (QA27): o dia que sai é dia dele, o dia novo não é,
@@ -11350,11 +11382,11 @@ return { criar };
     if(cm.modo==='casa-fechada'){
       var fer=repFeriadoNome(dia);
       if(!await zPergunta('Desmarcar '+(cm.troca?'a troca':'a reposição')+' de '+nome+' '+repNoDia(dia)+'?',
-        [repBRdata(dia)+' é feriado ('+fer+'): a Zêluz não abre. Desmarcar não conta como usada'+(cm.troca?': a troca vira reposição.':'.')],
+        [repBRdata(dia)+' '+repEhFechadoFrase(dia, fer)+': a Zêluz não abre. Desmarcar não conta como usada'+(cm.troca?': a troca vira reposição.':'.')],
         {sim:'Desmarcar', nao:'Manter o dia'})) return;
       var livCF=repLivresParaMarcar(p, -1);
       return tirarDia(Object.assign({casa_fechada:true, motivo:'a Zêluz não abriu ('+fer+')'}, cm.troca?{virou_reposicao:true}:{})).then(function(){
-        rastro(nome+' — '+repBRdata(dia)+' desmarcado: feriado ('+fer+'), não conta');
+        rastro(nome+' — '+repBRdata(dia)+' desmarcado: '+(repRecessoNome(dia)?fer:('feriado ('+fer+')'))+', não conta');
         repMsgModal('✅ Reposição desmarcada', [nome+' não vem '+repNoDia(dia)+': a Zêluz não abre ('+fer+'). Não conta como usada.'],
           repMensagem(p,'desmarcada',{volta:dia, livres:livCF}), repTelDe(p));
         depois();
@@ -11992,8 +12024,8 @@ return { criar };
     if(est.corrigidoPara) return 'Este estorno é de uma correção de data. Para voltar a data, use «Corrigir» na nova reposição.';
     var ja=repEstornoDesfeitoPor(L, est._id), jr=ja?(ja.corr||{}):null;
     if(ja) return 'Este estorno já foi desfeito'+repPorQuando(jr.por||repQuemDe(ja), jr.quando||repQuandoDe(ja.ts))+'. Nada foi gravado de novo.';
-    var fer=repFeriadoNome(cred.data);
-    if(fer) return repBRdata(cred.data)+' é feriado ('+fer+'). A Zêluz não abre e o dia não é reposto: nada foi lançado.';
+    var fer=repFeriadoSemReposicao(cred.data);   // o recesso (6.126) é reposto
+    if(fer) return repBRdata(cred.data)+' '+repOrigemFechadaPorque(cred.data)+': nada foi lançado.';
     var outro=repCreditoVivoOutro(L, String(cred.data||''), cred._id);
     if(outro) return 'A falta de '+repDataCurta(cred.data)+' já foi lançada de novo (por '+(repQuemDe(outro)||'sem nome')+', em '+(repQuandoDe(outro.ts)||'hora sem registro')+'). Desfazer este estorno daria duas reposições para o mesmo dia. Nada foi gravado.';
     return '';
@@ -12143,8 +12175,8 @@ return { criar };
     if(u) return 'Esta reposição já foi usada em '+repDataCurta(u.data)+': a data não muda. O motivo e a observação podem mudar.';
     var ped=repPedidoQueUsa(p, cred._id);
     if(ped) return 'O pedido de encaixe de '+repDataCurta(ped.dia)+' usa esta falta: decida ou retire o pedido antes de mudar a data.';
-    var fer=repFeriadoNome(iso);
-    if(fer) return repBRdata(iso)+' é feriado ('+fer+'). A Zêluz não abre e o dia não é reposto: nada foi lançado.';
+    var fer=repFeriadoSemReposicao(iso);   // o recesso (6.126) é reposto
+    if(fer) return repBRdata(iso)+' '+repOrigemFechadaPorque(iso)+': nada foi lançado.';
     var outro=repCreditoVivoOutro(L, iso, cred._id);
     if(outro) return 'A falta avisada de '+repDataCurta(iso)+' já foi lançada (por '+(repQuemDe(outro)||'sem nome')+', em '+(repQuandoDe(outro.ts)||'hora sem registro')+'). Nada foi gravado.';
     return '';
@@ -12496,6 +12528,9 @@ return { criar };
     hoje=hoje||repHojeISO();
     var de=String(((cred||{}).troca||{}).de||(cred||{}).data||'');
     var nasceu=!!(cred && (cred.motivo==='troca' || cred.nasceu_troca));   // nasceu_troca: troca lançada pela tela de Reposição (QA27)
+    // A troca que sai do recesso (6.126): ninguém volta a vir num dia em que a Zêluz não abre — a falta fica.
+    var rec=(nasceu && de>=hoje)?repRecessoNome(de):'';
+    if(rec) return {estorna:false, texto:repBRdata(de)+' é '+rec+': a Zêluz não abre. A falta avisada fica e vira reposição sem dia.'};
     if(nasceu && de>=hoje) return {estorna:true, texto:'Volta a vir '+repNoDia(de)+': a falta avisada sai.'};
     if(nasceu) return {estorna:false, texto:'O dia '+repBRdata(de)+' já passou: a falta avisada fica e vira reposição sem dia.'};
     return {estorna:false, texto:'A falta de '+repBRdata(de)+', que o tutor já tinha avisado, continua.'};
@@ -12877,8 +12912,10 @@ return { criar };
     var dia=String((cred&&cred.volta)||''), troca=repTrocaViva(cred);
     var de=troca?String(((cred.troca||{}).de)||cred.data||''):'';
     var nasceu=!!(cred && (cred.motivo==='troca' || cred.nasceu_troca));
+    // A troca que sai do recesso (6.126): ninguém «volta a vir» num dia em que a Zêluz não abre — desfazer
+    // vira reposição (o crédito do dia fica).
     var out={dia:dia, troca:troca, de:de, regra:repNaRegra(cred), passou:dia<hoje, dentro:!!(hojeServ && hojeServ<dia),
-             origemPorVir:!!(troca && nasceu && de>=hoje), opcoes:[], modo:''};
+             origemPorVir:!!(troca && nasceu && de>=hoje && !repRecessoNome(de)), opcoes:[], modo:''};
     if(repDiaTemUso(L, dia)){ out.modo='so-tira'; out.opcoes=['so-tira']; return out; }
     if(repFeriadoNome(dia)){ out.modo='casa-fechada'; out.opcoes=['casa-fechada']; return out; }
     if(out.passou){
@@ -13005,7 +13042,7 @@ return { criar };
       return Promise.all([ler('daycare/chamada/'+o.dia+'/'+dk), ler('daycare/checkin-corpo/'+o.dia+'/'+dk+'/fim'), ler('daycare/falta-automatica/'+o.dia)]).then(function(r){
         var t=r[2];
         REP_CONF_SABE[k]=(r[0]?('chamada «'+r[0]+'»'):'sem chamada')+', '+(r[1]?'check-in feito':'sem check-in')+', '
-          +(!t?'o dia não foi fechado no app':(t.feriado?('feriado ('+t.feriado+')'):'o dia foi fechado ao meio-dia'));
+          +(!t?'o dia não foi fechado no app':(t.feriado?(repRecessoNome(o.dia)?String(t.feriado):('feriado ('+t.feriado+')')):'o dia foi fechado ao meio-dia'));
       }, function(e){ delete REP_CONF_LENDO[k]; _logLeituraFalhou('o que o app sabe do dia '+o.dia+' de '+pelNome(o.p)+' (reposições para conferir)', e); });
     })).then(function(){ try{ if(document.getElementById('repLista')) renderReposicao(); }catch(e){ /* a tela pode já ter sido fechada */ } });
   }
@@ -16676,9 +16713,11 @@ return { criar };
     if(!/^\d{4}-\d{2}-\d{2}$/.test(de)){ out.motivo='Diga também em que dia '+ele+' NÃO vem — é esse o dia que sai na troca.'; return out; }
     if(hoje && de<hoje && !(troca && troca.faltaJaLancada)){ out.motivo='O dia '+repBRdata(de)+' já passou. Para uma falta que já aconteceu, use «+ Falta».'; return out; }
     if(de===dia){ out.motivo='Os dois dias são o mesmo. Escolha o dia em que '+ele+' vem e o dia em que não vem.'; return out; }
-    // O dia que sai é feriado (6.43): ele é perdido e não gera reposição — não há o que trocar.
-    var ferDe=repFeriadoNome(de);
-    if(ferDe){ out.motivo=repBRdata(de)+' é feriado ('+ferDe+'): a Zêluz não abre e o dia não é reposto. Não há dia para trocar.'; return out; }
+    // O dia que sai é feriado (6.43): ele é perdido e não gera reposição — não há o que trocar. O dia que
+    // sai no recesso (6.126) é reposto, e a troca é o jeito de repor esse dia: ela vale.
+    var ferDe=repFeriadoSemReposicao(de);
+    if(ferDe){ out.motivo=repBRdata(de)+(repRecessoNome(de)?(' '+repOrigemFechadaPorque(de)+'.')
+      :(' é feriado ('+ferDe+'): a Zêluz não abre e o dia não é reposto.'))+' Não há dia para trocar.'; return out; }
     // Cada dia pela SUA data (6.30): o dia que sai é dela no mês do plano dele; o dia novo, no seu.
     var dias=[]; try{ dias=pelDias(p, de)||[]; }catch(e){ dias=[]; }
     var diasPara=[]; try{ diasPara=pelDias(p, dia)||[]; }catch(e){ diasPara=[]; }
