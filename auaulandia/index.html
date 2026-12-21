@@ -11090,6 +11090,10 @@ return { criar };
         vagasAvisarAcima(voltaEfetiva, p, _troca?'troca':'reposicao', vgAntes);
         _este.linhas.push(vagasAcimaLinha(voltaEfetiva, vgAntes));
       }
+      // O dia ainda não lido na hora de gravar (QA da 6.129, A4): confere depois, sem segurar ninguém.
+      else if(voltaEfetiva && vgAntes && !vgAntes.lido && !vagasPodeEncaixar()){
+        vagasAvisarAcimaDepois(voltaEfetiva, p, _troca?'troca':'reposicao');
+      }
       if(!_mesmo()) repMsgModal('✅ Reposição lançada', _este.linhas, repMensagem(p, _este.modo, _este.info), _este.tel);
       else { REP_ACUM.push(_este); if(_seguir){ repPelSel=REP_FILA.shift(); repFilaProximo(); } else repFilaMostrar(); }
       setTimeout(renderReposicao, 400);
@@ -14826,23 +14830,59 @@ return { criar };
       var rot=(tipo==='avulso')?'avulso (diária a mais)':((tipo==='troca')?'troca de dia':'reposição');
       var D=(typeof repBRdata==='function')?repBRdata(dia):String(dia||'');
       if(!op.semAudit){
-        try{ if(typeof audit==='function') audit('vaga-acima-do-limite', rot+' de '+nome+' marcada em '+D+' com o dia lotado ('+us+' de '+lim+'), por '+marcou+'; a Márcia foi avisada', {dia:dia, pet:nome, assinou:marcou}); }
+        try{ if(typeof audit==='function') audit('vaga-acima-do-limite', rot+' de '+nome+' marcada em '+D+' com o dia lotado ('+us+' de '+lim+'), por '+marcou+'; o app manda o aviso à Márcia no grupo da Gestão', {dia:dia, pet:nome, assinou:marcou}); }
         catch(e){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho */
       }
-      if(typeof tgAvisar!=='function' || typeof tgGrupoNaPonte!=='function') return Promise.resolve(false);
+      // O aviso que não saiu também fica no rastro (QA da 6.129, A5): ninguém lê «avisada» sem ter sido.
+      var naoSaiu=function(){
+        try{ if(typeof audit==='function') audit('vaga-acima-aviso-falhou', 'o aviso à Márcia do dia lotado '+D+' ('+nome+', '+rot+') não saiu no grupo da Gestão', {dia:dia, pet:nome, assinou:marcou}); }
+        catch(e){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho */
+        return false;
+      };
+      if(typeof tgAvisar!=='function' || typeof tgGrupoNaPonte!=='function') return Promise.resolve(naoSaiu());
       return tgGrupoNaPonte('gestao').then(function(tem){
-        if(!tem) return false;
+        if(!tem) return naoSaiu();
         var txt='Aviso para a Márcia: dia lotado em '+D+' ('+us+' de '+lim+' antes desta marcação)'
           +'\n'+nome+': '+rot+', já marcado.'
           +'\nQuem marcou: '+marcou;
-        return tgAvisar({grupo:'gestao', texto:txt}).then(function(r){ return !!(r&&r.ok); });
-      }).catch(function(){ return false; });
+        return tgAvisar({grupo:'gestao', texto:txt}).then(function(r){ return (r&&r.ok)?true:naoSaiu(); });
+      }).catch(naoSaiu);
     }catch(e){ return Promise.resolve(false); } /* silencioso de propósito: o aviso nunca impede a marcação */
   }
   // A frase da tela depois de marcar no dia lotado: diz que ficou marcado e que a Márcia é avisada.
   function vagasAcimaLinha(dia, vg){
     var D=(typeof repBRdata==='function')?repBRdata(dia):String(dia||'');
     return 'O dia '+D+' estava lotado ('+Number((vg&&vg.usadas)||0)+' de '+Number((vg&&vg.limite)||0)+'): ficou marcado mesmo assim, e a Márcia recebe um aviso no grupo da Gestão.';
+  }
+  // Este FILHOt já ocupa uma vaga do dia? Então marcar de novo nele não passa do limite (QA da 6.129, A7:
+  // a troca que converte a reposição já marcada no mesmo dia não avisa a Márcia à toa).
+  function vagasJaOcupa(vg, p){
+    try{
+      if(!vg || !p) return false;
+      var ch=(typeof pelKey==='function')?String(pelKey(p)||''):'';
+      var nm=(typeof pelNome==='function')?pelNome(p):String((p&&p.n)||'');
+      var nmCh=(typeof vagasNomeChave==='function')?vagasNomeChave((typeof pendBase==='function')?pendBase(nm):nm):'';
+      return (vg.ocupantes||[]).some(function(o){ return !!o && ((ch && o.chave===ch) || (nmCh && o.chave===nmCh)); });
+    }catch(e){ return false; } /* silencioso de propósito: na dúvida, avisa */
+  }
+  // O dia de repor ainda não lido na hora de gravar (QA da 6.129, A4): confere DEPOIS de marcar, sem
+  // segurar ninguém. Se o dia já estava lotado sem este FILHOt, a Márcia recebe o aviso do mesmo jeito.
+  function vagasAvisarAcimaDepois(dia, p, tipo, tentativa){
+    try{
+      if(typeof vagasPodeEncaixar==='function' && vagasPodeEncaixar()) return Promise.resolve(false);
+      var conferir=function(){
+        var vd=vagasDoDia(dia);
+        if(!vd || !vd.lido){
+          if((tentativa||0)>=1) return false;
+          return new Promise(function(ok){ setTimeout(ok, 3000); }).then(function(){ return vagasAvisarAcimaDepois(dia, p, tipo, 1); });
+        }
+        var outros=(vd.ocupantes||[]).filter(function(o){ return !vagasJaOcupa({ocupantes:[o]}, p); }).length;
+        if(outros<vd.limite) return false;
+        return vagasAvisarAcima(dia, p, tipo, {usadas:outros, limite:vd.limite});
+      };
+      var ler=(typeof vagasGarantirDias==='function')?vagasGarantirDias([dia]):false;
+      return Promise.resolve(ler).then(conferir, conferir).catch(function(){ return false; });
+    }catch(e){ return Promise.resolve(false); } /* silencioso de propósito: o aviso nunca impede a marcação */
   }
   // Põe o `volta` num crédito que já existe. Não apaga nada: o crédito guarda a data da
   // falta, o motivo e quem lançou; o que entra é o dia combinado, com quem combinou.
@@ -16307,15 +16347,15 @@ return { criar };
     if(vg){ alert(vg); return Promise.resolve(null); }
     var vdia=vagasDoDia(dataISO);
     var lotadoAntes=(vdia.livres<=0)?zPergunta('O dia '+fmtBR(dataISO)+' está lotado ('+vdia.usadas+' de '+vdia.limite+')',
-      ['É isso mesmo? Por exemplo: a Márcia liberou.', 'Reabrir a troca coloca '+String(t.nome||'')+' acima do limite, com o seu nome registrado.'],
+      ['É isso mesmo? Por exemplo: a Márcia liberou.', 'Reabrir a troca coloca '+String(t.nome||'')+' acima do limite, com o seu nome registrado'+(vagasPodeEncaixar()?'.':', e a Márcia recebe um aviso.')],
       {sim:'Reabrir mesmo assim', nao:'Voltar'}):Promise.resolve(true);
     return lotadoAntes.then(function(segue){
       if(!segue) return null;
       if(vdia.livres<=0){ try{ if(typeof audit==='function') audit('vaga-acima-do-limite', 'troca de '+String(t.nome||'')+' reaberta com o dia lotado ('+vdia.usadas+' de '+vdia.limite+')', {dia:dataISO}); }catch(e){} /* silencioso de propósito: o rastro do reabrir já registra */ }
-      return trocaReabrirCartaz(dataISO, k, t, vdia.livres<=0);
+      return trocaReabrirCartaz(dataISO, k, t, vdia.livres<=0, vdia);
     });
   }
-  function trocaReabrirCartaz(dataISO, k, t, lotadoOk){
+  function trocaReabrirCartaz(dataISO, k, t, lotadoOk, vAntes){
     var nome=String(t.nome||''), D=fmtBR(dataISO).slice(0,5), c=t.cancelada||{}, q=vagasQuemDe(c.por||t.canceladaQuem), qd=c.quando||repQuandoDe(t.canceladaTs);
     return corrAbrir({acao:'reabrir', nivel:'propria', capacidade:'lancar-reposicao', titulo:'Reabrir a troca de '+nome+' em '+D, botao:'Reabrir a troca', tituloOk:'Troca reaberta',
       oque:'a troca de '+nome+' para '+fmtBR(dataISO)+' (lista de troca)', original:{caminho:'daycare/trocas/'+dataISO+'/'+k, id:String(k)},
@@ -16327,7 +16367,7 @@ return { criar };
       }}).then(function(r){
         if(r && r.ok){ try{ renderReposicao(); }catch(e){ /* silencioso de propósito: a tela de Reposições pode não estar aberta */ } }
         // 21/dez/2026: reaberta acima do limite → a Márcia recebe o aviso (o rastro já foi gravado antes).
-        if(r && r.ok && lotadoOk && !vagasPodeEncaixar()) vagasAvisarAcima(dataISO, nome, 'troca', vagasDoDia(dataISO), {semAudit:true});
+        if(r && r.ok && lotadoOk && !vagasPodeEncaixar()) vagasAvisarAcima(dataISO, nome, 'troca', vAntes||vagasDoDia(dataISO), {semAudit:true});   // as vagas de ANTES (QA da 6.129, A3)
         return r;
       });
   }
@@ -17104,7 +17144,7 @@ return { criar };
     }
     var aut=(v.tipo==='avulso'&&vg.cheio)?{quem:(typeof pessoaDoTurno==='function')?pessoaDoTurno():quemSou(), ts:Date.now()}:null;
     // 21/dez/2026: no dia lotado, quem não abre encaixe marca e a Márcia recebe o aviso (não trava).
-    var avisaMarcia=!!(vg.cheio && !vagasPodeEncaixar());
+    var avisaMarcia=!!(vg.cheio && !vagasPodeEncaixar() && !vagasJaOcupa(vg, p));
     if(aut && acima){
       aut.acima_do_limite=true; aut.usadas=vg.usadas; aut.limite=vg.limite;
       try{ if(typeof audit==='function') audit('vaga-acima-do-limite', 'avulso (Dia extra) lançado com o dia lotado ('+vg.usadas+' de '+vg.limite+'), confirmado por '+aut.quem, {dia:dia}); }catch(e){} /* silencioso de propósito: o registro já vai no próprio lançamento */
@@ -67133,7 +67173,7 @@ return '<div class="card" data-dash-card="'+escAttr(it.k)+'">'
     if(avisarAcimaDash && typeof vagasAvisarAcima==='function'){
       var _av=avisarAcimaDash;
       Promise.resolve(_lancou).then(function(r){
-        if(r===false) return;   // não lançou: não há o que avisar
+        if(r!==true) return;   // não lançou (recusa, «já está lançado», sem banco): não há o que avisar
         vagasAvisarAcima(_av.dia, String(valor||'').split('(')[0].trim(), 'avulso', _av.vg, {semAudit:true});   // o rastro já foi gravado acima
       }).catch(function(){}); /* silencioso de propósito: o aviso nunca desfaz o lançamento */
     }

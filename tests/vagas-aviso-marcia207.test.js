@@ -86,7 +86,7 @@ function aviso(op) {
     pessoaDoTurno: () => 'Consultora Teste', quemSou: () => 'login-teste',
     audit: (tipo, txt, extra) => s.audit.push({ tipo, txt, extra }),
     tgGrupoNaPonte: () => (op.semGrupo ? Promise.resolve(false) : Promise.resolve(true)),
-    tgAvisar: (o) => { if (op.tgQuebra) throw new Error('rede caiu'); s.tg.push(o); return Promise.resolve({ ok: true }); },
+    tgAvisar: (o) => { if (op.tgQuebra) throw new Error('rede caiu'); s.tg.push(o); return Promise.resolve({ ok: !op.tgRecusa }); },
   };
   if (op.semTelegram) { delete ctx.tgAvisar; }
   vm.createContext(ctx); vm.runInContext(ACIMA, ctx); return { s, ctx };
@@ -105,7 +105,8 @@ prova('o rastro vai para a auditoria como «vaga-acima-do-limite», com quem mar
   await ctx.vagasAvisarAcima('2026-12-22', { n: 'Teste 01' }, 'troca', { usadas: 6, limite: 5 });
   assert.strictEqual(s.audit.length, 1);
   assert.strictEqual(s.audit[0].tipo, 'vaga-acima-do-limite');
-  assert.match(s.audit[0].txt, /troca de dia de Teste 01 marcada em 22\/12\/2026 com o dia lotado \(6 de 5\), por Consultora Teste; a Márcia foi avisada/);
+  assert.match(s.audit[0].txt, /troca de dia de Teste 01 marcada em 22\/12\/2026 com o dia lotado \(6 de 5\), por Consultora Teste; o app manda o aviso à Márcia no grupo da Gestão$/);
+  assert.ok(!/foi avisada/.test(s.audit[0].txt), 'o rastro não afirma o aviso antes de ele sair');
   assert.deepStrictEqual(JSON.parse(JSON.stringify(s.audit[0].extra)), { dia: '2026-12-22', pet: 'Teste 01', assinou: 'Consultora Teste' });
 });
 prova('«semAudit» (o rastro já gravado antes) só manda o aviso; o nome pode vir como texto', async () => {
@@ -115,12 +116,23 @@ prova('«semAudit» (o rastro já gravado antes) só manda o aviso; o nome pode 
   assert.match(s.tg[0].texto, /Teste 02: avulso \(diária a mais\), já marcado\./);
 });
 prova('o aviso que falha nunca lança erro (a marcação não é desfeita nem travada)', async () => {
-  for (const op of [{ tgQuebra: true }, { semGrupo: true }, { semTelegram: true }]) {
+  for (const op of [{ tgQuebra: true }, { semGrupo: true }, { semTelegram: true }, { tgRecusa: true }]) {
     const { ctx } = aviso(op);
     let r;
     assert.doesNotThrow(() => { r = ctx.vagasAvisarAcima('2026-12-22', { n: 'Teste 01' }, 'reposicao', { usadas: 5, limite: 5 }); });
     assert.strictEqual(await r, false, JSON.stringify(op));
   }
+});
+prova('o aviso que não saiu fica no rastro (QA da 6.129, A5); o que saiu não grava falha', async () => {
+  for (const op of [{ tgQuebra: true }, { semGrupo: true }, { semTelegram: true }, { tgRecusa: true }]) {
+    const { s, ctx } = aviso(op);
+    await ctx.vagasAvisarAcima('2026-12-22', { n: 'Teste 01' }, 'avulso', { usadas: 5, limite: 5 }, { semAudit: true });
+    assert.deepStrictEqual(s.audit.map((a) => a.tipo), ['vaga-acima-aviso-falhou'], JSON.stringify(op));
+    assert.match(s.audit[0].txt, /o aviso à Márcia do dia lotado 22\/12\/2026 \(Teste 01, avulso \(diária a mais\)\) não saiu no grupo da Gestão/);
+  }
+  const { s, ctx } = aviso();
+  await ctx.vagasAvisarAcima('2026-12-22', { n: 'Teste 01' }, 'avulso', { usadas: 5, limite: 5 }, { semAudit: true });
+  assert.strictEqual(s.audit.length, 0);
 });
 
 // ---- 3. O Dia extra (Marcar reposição, troca, mudar o dia, avulso) --------------------------------
@@ -150,7 +162,7 @@ function dx(op) {
     repMensagem: () => '', repTelDe: () => '', pelNome: (p) => p.n, fmtBR: (d) => d, fmtCent: (c) => 'R$ ' + c,
     dxLancarAvulso: () => { s.avulso.push(1); return Promise.resolve(true); },
     vagasAvisarAcima: (dia, quem, tipo, v, o) => { s.avisos.push({ dia, quem: (quem && quem.n) || quem, tipo, usadas: v.usadas, semAudit: !!(o && o.semAudit) }); return Promise.resolve(true); },
-    vagasAcimaLinha: () => 'LINHA-ACIMA', Date,
+    vagasAcimaLinha: () => 'LINHA-ACIMA', vagasJaOcupa: () => !!op.jaOcupa, Date,
   };
   vm.createContext(ctx); vm.runInContext(DX, ctx);
   return { s, el, rodar: async () => { await ctx.dxConfirmar(); await esperaTudo(); } };
@@ -200,6 +212,14 @@ prova('dia com vaga: nada de aviso nem linha a mais', async () => {
     assert.ok(!JSON.stringify(s.modais).includes('LINHA-ACIMA'), tipo);
   }
 });
+prova('a troca que converte a reposição já marcada no mesmo dia não avisa à toa (o FILHOt já ocupava a vaga, A7)', async () => {
+  for (const tipo of ['troca', 'reposicao']) {
+    const { s, rodar } = dx({ tipo, cheio: true, jaOcupa: true });
+    await rodar();
+    assert.strictEqual(s.avisos.length, 0, tipo);
+    assert.ok(!JSON.stringify(s.modais).includes('LINHA-ACIMA'), tipo);
+  }
+});
 prova('a Gestão marca no dia lotado sem mandar aviso a si mesma', async () => {
   const { s, rodar } = dx({ tipo: 'reposicao', cheio: true, gestao: true });
   await rodar();
@@ -224,7 +244,7 @@ function dash(op) {
     vagasDoDia: (d) => ({ dia: d, limite: 5, usadas: op.cheio ? 5 : 2, cheio: op.cheio, lido: true }),
     vagasPodeEncaixar: () => !!op.gestao, vagasNomesFrase: () => '', pessoaDoTurno: () => 'Consultora Teste',
     dashDet: (k) => (s.det[k] = s.det[k] || {}),
-    dashLancar: (k, valor) => { s.lancados.push(valor); return op.falha ? false : undefined; },
+    dashLancar: (k, valor) => { s.lancados.push(valor); return op.falha ? false : (op.jaLancado ? undefined : Promise.resolve(true)); },
     audit: () => {}, renderDash: () => {}, vagasGarantirDias: () => {},
     vagasAvisarAcima: (dia, quem, tipo, v, o) => { s.avisos.push({ dia, quem, tipo, semAudit: !!(o && o.semAudit) }); return Promise.resolve(true); },
   };
@@ -239,7 +259,7 @@ prova('avulso no dia lotado: lança e avisa a Márcia com o nome de quem chegou'
   assert.deepStrictEqual(s.avisos, [{ dia: '2026-12-22', quem: 'Teste 03/SRD', tipo: 'avulso', semAudit: true }]);
 });
 prova('dia com vaga, a Gestão, o «não» e a gravação que falha: sem aviso', async () => {
-  for (const op of [{ cheio: false }, { cheio: true, gestao: true }, { cheio: true, resposta: false }, { cheio: true, falha: true }]) {
+  for (const op of [{ cheio: false }, { cheio: true, gestao: true }, { cheio: true, resposta: false }, { cheio: true, falha: true }, { cheio: true, jaLancado: true }]) {
     const { s, rodar } = dash(op);
     await rodar();
     assert.strictEqual(s.avisos.length, 0, JSON.stringify(op));
@@ -266,9 +286,12 @@ prova('a frase da tela depois de marcar no dia lotado', () => {
   assert.strictEqual(ctx.vagasAcimaLinha('2026-12-22', { usadas: 5, limite: 5 }),
     'O dia 22/12/2026 estava lotado (5 de 5): ficou marcado mesmo assim, e a Márcia recebe um aviso no grupo da Gestão.');
 });
-prova('a troca reaberta no dia lotado avisa a Márcia depois de reabrir', () => {
-  const T = trecho('  function trocaReabrirCartaz(dataISO, k, t, lotadoOk){', '\n  // A vaga para reabrir');
-  assert.match(T, /if\(r && r\.ok && lotadoOk && !vagasPodeEncaixar\(\)\) vagasAvisarAcima\(dataISO, nome, 'troca', vagasDoDia\(dataISO\), \{semAudit:true\}\);/);
+prova('a troca reaberta no dia lotado avisa a Márcia depois de reabrir, com as vagas de ANTES (A3)', () => {
+  const T = trecho('  function trocaReabrirCartaz(dataISO, k, t, lotadoOk, vAntes){', '\n  // A vaga para reabrir');
+  assert.match(T, /if\(r && r\.ok && lotadoOk && !vagasPodeEncaixar\(\)\) vagasAvisarAcima\(dataISO, nome, 'troca', vAntes\|\|vagasDoDia\(dataISO\), \{semAudit:true\}\);/);
+  const A = trecho('  function trocaReabrirAbrir(dataISO, k){', '\n  function trocaReabrirCartaz(');
+  assert.match(A, /return trocaReabrirCartaz\(dataISO, k, t, vdia\.livres<=0, vdia\);/);
+  assert.match(A, /com o seu nome registrado'\+\(vagasPodeEncaixar\(\)\?'\.':', e a Márcia recebe um aviso\.'\)/);
 });
 prova('nenhum texto da tela manda pedir licença à Márcia para as 5 vagas do dia', () => {
   assert.ok(!html.includes('Acima de 5 vagas no dia, precisa da autorização da Márcia.'));
@@ -280,6 +303,132 @@ prova('regras da casa nos textos novos: sem cão/cachorro/dono/funcionário e se
   const novos = [AVISO, ACIMA, 'Acima de 5 vagas no dia: pode marcar. Atenção: avise a Márcia (o app manda o aviso).'].join('\n');
   assert.ok(!/\b(cão|cães|cachorro|dono|funcionário)\b/i.test(novos));
   assert.ok(!/[\u{1F300}-\u{1FAFF}]/u.test(ACIMA + AVISO));
+});
+
+// ---- 6. O dia ainda não lido e o FILHOt que já ocupa o dia (QA da 6.129, A4 e A7) -------------------
+function depois(op) {
+  const s = { avisos: [], leituras: 0 };
+  let leu = 0;
+  const ocup = (op.outros || []).map((n, i) => ({ nome: n, chave: 'k' + i })).concat(op.comEle ? [{ nome: 'Teste 01', chave: 'chave-teste-01' }] : []);
+  const ctx = {
+    pelKey: () => 'chave-teste-01', pelNome: (p) => p.n, pendBase: (n) => n, vagasNomeChave: (n) => String(n).toLowerCase(),
+    vagasPodeEncaixar: () => !!op.gestao,
+    vagasGarantirDias: () => { s.leituras++; leu++; return Promise.resolve(true); },
+    vagasDoDia: (d) => ({ dia: d, limite: 5, lido: op.nuncaLe ? false : (leu >= (op.leAposLeituras || 1)), ocupantes: ocup }),
+    vagasAvisarAcima: (dia, p, tipo, vg) => { s.avisos.push({ dia, tipo, usadas: vg.usadas, limite: vg.limite }); return Promise.resolve(true); },
+    setTimeout: (f) => setTimeout(f, 0), Promise,
+  };
+  vm.createContext(ctx);
+  vm.runInContext(trecho('  function vagasJaOcupa(vg, p){', '\n  // Põe o `volta`'), ctx);
+  return { s, ctx };
+}
+console.log('\nO dia ainda não lido e quem já ocupa o dia');
+prova('dia não lido na hora de gravar: lê depois e, com 5 outros no dia, avisa a Márcia (5 de 5 antes)', async () => {
+  const { s, ctx } = depois({ outros: ['A', 'B', 'C', 'D', 'E'], comEle: true });
+  await ctx.vagasAvisarAcimaDepois('2026-12-22', { n: 'Teste 01' }, 'reposicao');
+  assert.deepStrictEqual(s.avisos, [{ dia: '2026-12-22', tipo: 'reposicao', usadas: 5, limite: 5 }]);
+});
+prova('dia não lido: com 4 outros (ele é o 5º), não avisa', async () => {
+  const { s, ctx } = depois({ outros: ['A', 'B', 'C', 'D'], comEle: true });
+  await ctx.vagasAvisarAcimaDepois('2026-12-22', { n: 'Teste 01' }, 'reposicao');
+  assert.strictEqual(s.avisos.length, 0);
+});
+prova('dia não lido: a primeira leitura não chegou, tenta mais uma vez e avisa; nunca chega, não avisa e não quebra', async () => {
+  const a = depois({ outros: ['A', 'B', 'C', 'D', 'E', 'F'], leAposLeituras: 2 });
+  await a.ctx.vagasAvisarAcimaDepois('2026-12-22', { n: 'Teste 01' }, 'troca');
+  assert.deepStrictEqual(a.s.avisos.map((x) => [x.tipo, x.usadas]), [['troca', 6]]);
+  assert.strictEqual(a.s.leituras, 2);
+  const b = depois({ outros: ['A', 'B', 'C', 'D', 'E'], nuncaLe: true });
+  assert.strictEqual(await b.ctx.vagasAvisarAcimaDepois('2026-12-22', { n: 'Teste 01' }, 'reposicao'), false);
+  assert.strictEqual(b.s.avisos.length, 0);
+  assert.strictEqual(b.s.leituras, 2, 'tenta no máximo duas vezes');
+});
+prova('dia não lido: a Gestão não manda aviso a si mesma', async () => {
+  const { s, ctx } = depois({ outros: ['A', 'B', 'C', 'D', 'E'], gestao: true });
+  await ctx.vagasAvisarAcimaDepois('2026-12-22', { n: 'Teste 01' }, 'reposicao');
+  assert.strictEqual(s.avisos.length, 0);
+});
+prova('«já ocupa o dia»: pela chave da ficha ou pelo nome; outro FILHOt não conta', () => {
+  const { ctx } = depois({});
+  assert.strictEqual(ctx.vagasJaOcupa({ ocupantes: [{ chave: 'chave-teste-01' }] }, { n: 'Teste 01' }), true);
+  assert.strictEqual(ctx.vagasJaOcupa({ ocupantes: [{ chave: 'teste 01' }] }, { n: 'Teste 01' }), true);
+  assert.strictEqual(ctx.vagasJaOcupa({ ocupantes: [{ chave: 'k1' }, { chave: 'teste 02' }] }, { n: 'Teste 01' }), false);
+  assert.strictEqual(ctx.vagasJaOcupa(null, { n: 'Teste 01' }), false);
+});
+
+// ---- 7. A porta principal: «+ Falta» com o dia de repor (repConfirmar), rodando de verdade (A2) ------
+function rep(op) {
+  op = op || {};
+  const s = { gravados: [], avisos: [], depois: [], pedidos: [], modais: [] };
+  const el = {
+    repWarn: { textContent: '' }, repObs: { value: '' }, repVolta: { value: '2026-12-22' }, repData: { value: '2026-12-18' },
+  };
+  const btn = { disabled: false, textContent: '' };
+  const vg = { dia: '2026-12-22', limite: 5, usadas: op.cheio ? 5 : 2, cheio: !!op.cheio, lido: op.lido !== false, ocupantes: [] };
+  const ctx = {
+    document: { getElementById: (id) => el[id] || null, querySelector: () => btn },
+    repPelSel: { n: 'Teste 01', tutor: 'Tutor Teste' }, repMotivoAtual: 'doente', repModoAtual: 'dia', repAlgunsDatas: [],
+    REP_FER_LENDO: false, REP_FER_ESPERA: '', REPO_LIDO: true, repExtratoEsperaTexto: () => '',
+    repHojeISO: () => '2026-12-18', repFeriadoDiaRepor: () => '', repFeriadoSemReposicao: () => '',
+    vagasDoDia: () => vg, repVoltaOcupada: () => null, repVoltaOcupadaTexto: () => '',
+    REP_FILA: [], REP_ACUM: [], REP_PRINCIPAL: null, repIrmaosMarcados: () => [], repIrmaoBarreira: () => '',
+    REP_LANCANDO: false, REP_LANC_GER: 1, repBotaoRotulo: () => 'Lançar reposição', REP_CORRIGE_LOTE: null,
+    repBRdata: (d) => d, repOrigemFechadaPorque: () => '', repCreditoVivoNaData: () => false, repFaltaJaLancadaTexto: () => '',
+    repTrocaCabe: () => !!op.troca, pessoaDoTurno: () => 'Consultora Teste', quemSou: () => 'x',
+    repSaldoReposicao: () => 1, repLancamentos: () => [], repFaltaChave: (d) => 'fa-' + d,
+    repGravar: (p, r) => { s.gravados.push(r); return Promise.resolve({ committed: true, key: 'fa-' + r.data }); },
+    repRecusasConferir: () => Promise.resolve(), repVoltaRecusadaTexto: () => '', repJaLancadaTexto: () => '',
+    zAlertao: (t, l) => s.modais.push({ t, l }), repFilaFalhou: () => {}, audit: () => {}, pelNome: (p) => p.n,
+    REP_MOTIVOS: { doente: 'doente' }, repAuditDiaDele: () => {}, repFechar: () => {}, banhoFaltaAgendar: () => {},
+    dcDataKey: () => '2026-12-18', pendFaltaAvisadaVarrer: () => {}, dcKey: () => 'k', _logFalhaGrav: () => {},
+    vagasPedir: () => { s.pedidos.push(1); return Promise.resolve(); }, zErroFrase: (x) => String(x), zErroMotivo: () => '',
+    repTelDe: () => '', repEhFemea: () => false, repPrazoLinha: () => 'prazo', repParteJaLancadaTexto: () => '', repDataComSemana: (d) => d,
+    vagasPodeEncaixar: () => !!op.gestao,
+    vagasAvisarAcima: (dia, p, tipo, v) => { s.avisos.push({ dia, tipo, usadas: v.usadas }); return Promise.resolve(true); },
+    vagasAvisarAcimaDepois: (dia, p, tipo) => { s.depois.push({ dia, tipo }); return Promise.resolve(false); },
+    vagasAcimaLinha: () => 'LINHA-ACIMA',
+    repMsgModal: (t, l) => s.modais.push({ t, l }), repMensagem: () => '', repFilaProximo: () => {}, repFilaMostrar: () => {},
+    renderReposicao: () => {}, setTimeout: () => 0, repConexaoCaiu: () => false, zErroGrav: () => '', zErroTipo: () => '',
+    Date, Promise,
+  };
+  vm.createContext(ctx); vm.runInContext(REPC, ctx);
+  return { s, el, ctx, rodar: async () => { ctx.repConfirmar({}); await esperaTudo(); } };
+}
+console.log('\nA porta principal: «+ Falta» com o dia de repor');
+prova('dia de repor lotado (5 de 5): GRAVA com o dia marcado, avisa a Márcia UMA vez e a tela não manda pedir licença', async () => {
+  const { s, el, ctx, rodar } = rep({ cheio: true });
+  await rodar();
+  assert.strictEqual(s.gravados.length, 1, 'gravou: ' + el.repWarn.textContent);
+  assert.strictEqual(s.gravados[0].volta, '2026-12-22', 'o dia de repor entrou');
+  assert.deepStrictEqual(s.avisos, [{ dia: '2026-12-22', tipo: 'reposicao', usadas: 5 }]);
+  assert.strictEqual(s.pedidos.length, 0, 'não fica pedido de encaixe parado esperando a Márcia');
+  assert.strictEqual(el.repWarn.textContent, '');
+  const linhas = (ctx.REP_ACUM[0] || {}).linhas || [];
+  assert.ok(linhas.includes('LINHA-ACIMA'), JSON.stringify(linhas));
+  assert.ok(!/peça|LOTADO, então ele NÃO ficou agendado|pedido de encaixe/i.test(linhas.join(' ')), JSON.stringify(linhas));
+});
+prova('troca (o dia que sai é dele) para um dia lotado: grava a troca e avisa como troca', async () => {
+  const { s, rodar } = rep({ cheio: true, troca: true });
+  await rodar();
+  assert.strictEqual(s.gravados.length, 1);
+  assert.ok(s.gravados[0].troca && s.gravados[0].troca.para === '2026-12-22');
+  assert.deepStrictEqual(s.avisos.map((a) => a.tipo), ['troca']);
+});
+prova('dia com vaga e a Gestão no dia lotado: grava, sem aviso', async () => {
+  for (const op of [{ cheio: false }, { cheio: true, gestao: true }]) {
+    const { s, rodar } = rep(op);
+    await rodar();
+    assert.strictEqual(s.gravados.length, 1, JSON.stringify(op));
+    assert.strictEqual(s.avisos.length + s.depois.length, 0, JSON.stringify(op));
+  }
+});
+prova('dia de repor ainda não lido: grava na hora e confere as vagas depois (sem segurar ninguém)', async () => {
+  const { s, el, rodar } = rep({ cheio: true, lido: false });
+  await rodar();
+  assert.strictEqual(s.gravados.length, 1, el.repWarn.textContent);
+  assert.strictEqual(s.gravados[0].volta, '2026-12-22');
+  assert.strictEqual(s.avisos.length, 0, 'sem a leitura, não afirma que estava lotado');
+  assert.deepStrictEqual(s.depois, [{ dia: '2026-12-22', tipo: 'reposicao' }]);
 });
 
 fila.then(() => {
