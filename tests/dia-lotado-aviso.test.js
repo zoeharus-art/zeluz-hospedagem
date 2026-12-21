@@ -130,11 +130,14 @@ function caixa(gestao) {
   vm.createContext(ctx); vm.runInContext(AVISO, ctx); return ctx;
 }
 console.log('\nA caixa de vagas, a falta e a troca');
-prova('a caixa do dia lotado avisa e diz que dá para lançar; «Avisar a Márcia» fica como escolha', () => {
+// 21/dez/2026 (Adriana): «apenas dado como atenção: avisar a Márcia! Mas pode marcar». O botão «Avisar a
+// Márcia», que só pedia licença e não marcava, saiu; o aviso vai sozinho depois de marcar
+// (tests/vagas-aviso-marcia207.test.js).
+prova('a caixa do dia lotado avisa e diz que dá para marcar; a Márcia é avisada sozinha', () => {
   const h = caixa(false).vagasAvisoHTML('2026-12-16', 'dxPedir()');
-  assert.match(h, /Dia lotado \(5 de 5\)/);
-  assert.match(h, /Dá para lançar mesmo assim: o app pergunta «É isso mesmo\?» e registra o seu nome\./);
-  assert.match(h, />Avisar a Márcia</);
+  assert.match(h, /Dia lotado \(5 de 5\)\. Atenção: avise a Márcia\./);
+  assert.match(h, /Pode marcar mesmo assim: ao gravar, a Márcia recebe um aviso no grupo da Gestão, com o seu nome\./);
+  assert.ok(!/<button/.test(h), h);
   assert.ok(!/Peça à Márcia\.<\/strong>|Só com autorização da Márcia|disabled/.test(h), h);
 });
 prova('no Lançamentos do dia (sem pedido), a caixa avisa sem botão apagado', () => {
