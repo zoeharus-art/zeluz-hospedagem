@@ -1418,6 +1418,15 @@
   .tp-comeu .seg button{font-size:15px;min-height:44px}
   body[data-role="plantonista"] #tp-cad{display:none !important}
   @media (prefers-reduced-motion:reduce){ .tp-pisca{animation:none;border-width:5px !important} }
+  /* ===== 6.127 (17/12/2026) — A SEGURANÇA DA FICHA DO PLANTÃO =====
+     Adriana, 22/10: «Clicou no hóspede, abre a ficha com os dados que as plantonistas precisam [...] fica rolando a tela e não
+     acha a informação.» O atrasado e o NÃO PODE em vermelho no resumo; o que ele não pode comer no alto da Alimentação; a faixa
+     da ficha que ficou em ontem. Tudo com #hosp-ficha na frente e só as cores do app. */
+  #hosp-ficha .tp-sub-critico{color:var(--crm-critico);font-weight:800}
+  #hosp-ficha .tp-sub:empty{display:none}
+  #hosp-ficha .hf-naopode{font-size:16px;font-weight:800;color:var(--crm-critico);background:var(--z-white);border-left:5px solid var(--crm-critico);border-radius:10px;padding:10px 12px;margin:0 0 10px;line-height:1.35}
+  #hosp-ficha #hf-alim-topo .alert-pills{margin:0 0 12px}
+  #hosp-ficha .hf-ontem-faixa{width:100%;min-height:48px;margin:0 0 12px;padding:10px 14px;border:none;border-radius:12px;background:var(--crm-critico);color:var(--z-white);font-family:inherit;font-size:16px;font-weight:800;line-height:1.3;text-align:left;cursor:pointer}
   /* A medicação de hoje por horário: a hora manda, o nome e a quantidade vêm grandes. */
   .mag-hora{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:24px;font-weight:800;color:var(--z-blue);margin:16px 0 6px;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
   .mag-hora.atrasada{color:var(--crm-critico)}
@@ -3068,8 +3077,8 @@
 .z-painel44{--p44-blue:#234d67;--p44-soft:#3a6a85;--p44-cream:#fffdf6;--p44-warm:#faf5e9;--p44-gold:#deb428;--p44-line:#e7e0d2;--p44-muted:#7c8a93;box-sizing:border-box;max-width:1160px;padding:24px 38px 52px;background:var(--p44-cream);color:var(--p44-blue);font-family:Inter,Poppins,system-ui,sans-serif}.z-painel44 *{box-sizing:border-box}.z-painel44 [hidden]{display:none!important}.z-painel44 button{font:inherit}.z-painel44 button:focus-visible{outline:3px solid rgba(222,180,40,.55);outline-offset:3px}.z-painel44__topo{display:flex;justify-content:space-between;gap:20px;align-items:flex-start;margin-bottom:18px}.z-painel44__saudacao .pm-saud1{margin:0;font-size:28px;font-weight:800;letter-spacing:-.03em;line-height:1.12;color:var(--p44-blue)}.z-painel44__saudacao .pm-saud2{margin:8px 0 0;font-size:16px;font-weight:600;line-height:1.45;color:var(--p44-blue)}.z-painel44__saudacao .pm-saud2 b{font-size:21px;font-weight:800;color:#a57a00}.z-painel44__saudacao .pm-saud3{max-width:54ch;margin:5px 0 0;color:var(--p44-soft);font-size:15px;font-weight:500;font-style:italic;line-height:1.5}.z-painel44__saudacao .pm-traco{display:block;width:40px;height:3px;margin-top:13px;border-radius:2px;background:linear-gradient(90deg,var(--p44-gold),#a57a00)}.z-painel44__saudacao .pm-data{margin-top:14px;color:var(--p44-muted);font-size:12px;font-weight:600}.z-painel44__selo{flex:0 0 auto;padding:8px 11px;border:1px solid var(--p44-line);border-radius:999px;background:#fff;color:var(--p44-blue);font-size:12px;font-weight:700}.z-painel44__selo:before{content:'•';margin-right:5px;color:var(--p44-gold);font-size:18px}.z-painel44__sticker{display:block;width:62px;max-width:90px;height:68px;max-height:80px;object-fit:contain;margin:4px auto 0}.z-painel44__bem-estar{display:block;width:100%;margin-bottom:18px}.z-painel44__bem-estar>*{width:100%}.z-painel44__abas{display:flex;gap:7px;margin:0 0 16px}.z-painel44__abas button{padding:10px 14px;border:1px solid var(--p44-line);border-radius:10px;background:#fff;color:var(--p44-blue);font-size:14px;font-weight:700;cursor:pointer}.z-painel44__abas button[aria-selected=true]{border-color:var(--p44-blue);background:var(--p44-blue);color:var(--p44-cream)}.z-painel44__intro{display:flex;justify-content:space-between;gap:16px;align-items:end;margin:12px 0}.z-painel44__intro h2,.z-painel44__equipe h2{margin:0;font-size:20px}.z-painel44__intro p,.z-painel44__equipe>p{margin:5px 0 0;color:var(--p44-muted);font-size:13px}.z-painel44__contagem{color:var(--p44-muted);font-size:12px;font-weight:700}.z-painel44__temas{display:grid;gap:9px}.z-painel44__tema{overflow:hidden;border:1px solid var(--p44-line);border-radius:14px;background:#fff;box-shadow:0 4px 18px rgba(35,77,103,.08)}.z-painel44__tema-cabeca{display:grid;grid-template-columns:36px 1fr auto 20px;align-items:center;gap:10px;width:100%;padding:14px 15px;border:0;background:transparent;color:var(--p44-blue);text-align:left;cursor:pointer}.z-painel44__tema-icone{display:grid;place-items:center;width:34px;height:34px;border-radius:10px;background:var(--p44-warm);font-size:17px}.z-painel44__tema-titulo,.z-painel44__tema-passo{display:block}.z-painel44__tema-titulo{font-size:15px;font-weight:800}.z-painel44__tema-passo{margin-top:3px;color:var(--p44-muted);font-size:12px}.z-painel44__pill{padding:4px 8px;border-radius:999px;background:#e9f5f7;color:#226477;font-size:11px;font-weight:800}.z-painel44__seta{color:var(--p44-soft);font-size:18px;transition:transform .16s}.z-painel44__tema.aberto .z-painel44__seta{transform:rotate(90deg)}.z-painel44__tema-corpo{margin:0 12px 12px;padding:14px 15px;border-top:1px solid var(--p44-line);background:var(--p44-warm)}.z-painel44__equipe{padding:18px;border:1px solid var(--p44-line);border-radius:14px;background:#fff;box-shadow:0 4px 18px rgba(35,77,103,.08)}.z-painel44__pessoas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:15px}.z-painel44__pessoa{display:flex;align-items:center;gap:11px;width:100%;padding:13px;border:1px solid var(--p44-line);border-radius:12px;background:#fff;color:var(--p44-blue);text-align:left;cursor:pointer}.z-painel44__avatar{display:grid;place-items:center;width:39px;height:39px;flex:0 0 auto;border-radius:50%;background:var(--p44-blue);color:var(--p44-cream);font-size:12px;font-weight:800}.z-painel44__pessoa-info{min-width:0}.z-painel44__pessoa strong,.z-painel44__pessoa small{display:block}.z-painel44__pessoa strong{font-size:14px}.z-painel44__pessoa small{overflow:hidden;margin-top:3px;color:var(--p44-muted);font-size:12px;text-overflow:ellipsis;white-space:nowrap}.z-painel44__pessoa-seta{margin-left:auto;color:#a57a00;font-size:18px}.z-painel44__pessoa-detalhe{margin-top:15px}.z-painel44__pessoa-conteudo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}.z-painel44__pessoa-secao h3{margin:0;font-size:14px}.z-painel44__pessoa-secao ul{margin:8px 0 0;padding-left:18px;color:var(--p44-soft);font-size:13px;line-height:1.5}.z-painel44__vazio{margin:15px 0 0;color:var(--p44-muted);font-size:13px}.z-painel44__zelozinha{display:block;width:100%;margin-top:16px;padding:12px;border:1px dashed var(--p44-gold);border-radius:11px;background:var(--p44-warm);color:#805d00;text-align:left;cursor:pointer}.z-painel44__zelozinha-titulo{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800}.z-painel44__canal{padding:3px 7px;border-radius:999px;background:#fff;color:var(--p44-muted);font-size:11px}.z-painel44__zelozinha-aviso{display:block;margin-top:7px;font-size:12px;line-height:1.45}.z-painel44__perfil{margin-top:15px}.z-painel44__voltar{margin-bottom:12px;padding:8px 11px;border:1px solid var(--p44-line);border-radius:9px;background:#fff;color:var(--p44-blue);font-size:13px;font-weight:700;cursor:pointer}.z-painel44__perfil-subtitulo{margin:4px 0 0;color:var(--p44-muted);font-size:13px}.z-painel44__perfil-conteudo{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;margin-top:14px}.z-painel44__perfil-secao h3{margin:0;font-size:14px}.z-painel44__perfil-secao ul{margin:8px 0 0;padding-left:18px;color:var(--p44-soft);font-size:13px;line-height:1.5}@media(max-width:760px){.z-painel44{padding:18px}.z-painel44__topo,.z-painel44__intro{display:block}.z-painel44__selo{display:inline-block;margin-top:13px}.z-painel44__contagem{display:block;margin-top:8px}.z-painel44__tema-cabeca{grid-template-columns:32px 1fr auto 16px;padding:12px}.z-painel44__tema-corpo{margin:0 8px 8px;padding:12px}.z-painel44__pessoas,.z-painel44__perfil-conteudo,.z-painel44__pessoa-conteudo{grid-template-columns:1fr}}
 
 </style>
-<link rel="stylesheet" href="marcia129/painel.css?v=2026-12-21-03">
-<link rel="stylesheet" href="agenda-marcia/painel.css?v=2026-12-21-03">
+<link rel="stylesheet" href="marcia129/painel.css?v=2026-12-22-01">
+<link rel="stylesheet" href="agenda-marcia/painel.css?v=2026-12-22-01">
 </head>
 <body data-role="gestao">
 <!-- ===== AVISO DE VERSÃO NOVA (Adriana, 13/ago/2026) =============================
@@ -3726,6 +3735,9 @@
 
     <!-- FICHA de passagem de plantão -->
     <div id="hosp-ficha" style="display:none">
+      <!-- 6.127 (17/12/2026): a ficha aberta na virada do dia fica em ontem (zDiaTelaAvancar espera por ela). A faixa diz isso e
+           leva para a de hoje com um toque; com remédio de hoje na próxima hora, diz a hora dele. Pinta: fichaOntemFaixaPintar(). -->
+      <button type="button" id="hf-ontem-faixa" class="hf-ontem-faixa" style="display:none" onclick="fichaHoje()">Esta ficha é de ontem: toque para ver a de hoje</button>
       <button class="back-btn" onclick="fecharPlantao()">← Voltar à hospedagem</button>
 
       <div class="ficha-datenav">
@@ -3750,6 +3762,9 @@
           <button type="button" onclick="reemitirFichaAtual()" style="margin-top:8px;background:var(--z-gold);color:var(--z-blue);border:none;border-radius:10px;padding:8px 14px;font-weight:800;font-size:12.5px;cursor:pointer">🖨️ Reemitir ficha de check-in (PDF)</button>
           <span id="hf-mcr"></span>
           <div id="hf-pills"></div>
+          <!-- 6.127: tarjas a mais, em contêiner próprio (setHospAlergia e abrirPlantao reescrevem o #hf-pills inteiro): os alertas
+               só desta estadia e a restrição do almoço do Day Care quando é outra que a do cadastro. Pinta: fichaTarjasExtraPintar(). -->
+          <div id="hf-pills-extra"></div>
           <div id="hf-alergia-block"></div>
           <!-- Status da gravação da alergia/restrição. Fica FORA do hf-alergia-block de propósito:
                renderHospAlergiaBlock() reescreve aquele bloco e apagaria o aviso na hora. -->
@@ -3849,6 +3864,9 @@
         <div class="rel-head" onclick="toggleRel('tp-alim')"><h2>Alimentação</h2><span class="tp-est" id="tpe-alim"></span><span class="rel-caret">▾</span></div>
         <div class="tp-sub" id="tps-alim"></div>
         <div class="rel-body">
+          <!-- 6.127: primeiro o que ele NÃO PODE comer (alergia, restrição do cadastro e a do almoço, quando é outra) e o ANSIOSO;
+               depois a refeição do plantão (refHojeFicha, em #hf-alim-info). Pinta: fichaAlimTopoPintar(). -->
+          <div id="hf-alim-topo"></div>
           <!-- Adriana, 27/out/2026: «Alimentação, coloque 3 opções: comeu / somente metade / não
                comeu. Para clicar. Essa informação é muito importante para a gestão.» Grava na hora
                em auaulandia/comeu/<dia>/<FILHOt> (fichaComeuMarcar) e acende o «NÃO COMEU» do card. -->
@@ -5913,13 +5931,13 @@
 <script src="autoria-logica.js?v=2026-10-15-02"></script>
 <script src="navegacao-inicio.js?v=2026-10-15-02"></script>
 <script src="hospedes-atividades.js?v=2026-10-16-01"></script>
-<script src="alimentacao-hospede.js?v=2026-12-21-03"></script>
-<script src="cafe-operacional.js?v=2026-12-21-03"></script>
-<script src="plantao-turno.js?v=2026-12-21-03"></script>
-<script src="refeicoes-do-dia.js?v=2026-12-21-03"></script>
-<script src="mudar-saida.js?v=2026-12-21-03"></script>
-<script src="mudar-banho.js?v=2026-12-21-03"></script>
-<script src="calendario-vagas.js?v=2026-12-21-03"></script>
+<script src="alimentacao-hospede.js?v=2026-12-22-01"></script>
+<script src="cafe-operacional.js?v=2026-12-22-01"></script>
+<script src="plantao-turno.js?v=2026-12-22-01"></script>
+<script src="refeicoes-do-dia.js?v=2026-12-22-01"></script>
+<script src="mudar-saida.js?v=2026-12-22-01"></script>
+<script src="mudar-banho.js?v=2026-12-22-01"></script>
+<script src="calendario-vagas.js?v=2026-12-22-01"></script>
 <script src="cafe-aluno-logica.js?v=2026-10-16-06"></script>
 <script src="presenca-logica.js?v=2026-10-16-02"></script>
 <script src="historico-checkins.js?v=2026-10-15-02"></script>
@@ -17826,6 +17844,7 @@ return { criar };
       }
     }
     const _pillsEl=document.getElementById('hf-pills'); if(_pillsEl) _pillsEl.innerHTML=(typeof alertPills==='function')?alertPills(extraDoHosp(currentHosp)):'';
+    try{ fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: 6.127 — o NÃO PODE e as tarjas a mais se redesenham; a faixa de sempre já foi */
     renderHosp();
   }
   // Bloco "Alergia / Restrição" na ficha do hóspede — achável e editável por quem recebe o
@@ -19576,7 +19595,8 @@ return { criar };
     }
     var n=document.getElementById('tpn-'+k); if(n && o.n!=null) n.textContent=String(o.n);
     var e=document.getElementById('tpe-'+k); if(e) e.textContent=o.est||'';
-    var s=document.getElementById('tps-'+k); if(s) s.textContent=o.sub||'';
+    // 6.127: o resumo pode vir com um trecho em vermelho (o atrasado, o NÃO PODE); o texto livre já vem escapado por escAttr.
+    var s=document.getElementById('tps-'+k); if(s){ if(o.subHTML!=null) fichaPor(s, o.subHTML); else if(s.textContent!==(o.sub||'') || s.children.length) s.textContent=o.sub||''; }
   }
   // ===== EM DESTAQUE NA FICHA (Adriana, 27/nov/2026) =====================================
   // «Eu preciso que isso continue na ficha, que na ficha possa vir destacado o que é o almoço, o que é o café, o
@@ -19628,23 +19648,22 @@ return { criar };
     try{ fichaDestaqueRender(); }catch(e){} /* silencioso de propósito: o destaque é extra — os tópicos seguem */
     var f=document.getElementById('hosp-ficha'); if(!f || f.style.display==='none' || !currentHosp) return;
     var hoje=fichaEhHoje(), hora=fichaHoraAgora(), papel=(document.body.dataset.role||'');
-    // ALERTA
+    // 6.127: o que mora fora dos cabeçalhos e não pode ficar velho — as tarjas a mais do alto, o NÃO PODE e o ANSIOSO da
+    // Alimentação e a faixa da ficha que ficou em ontem.
+    try{ fichaTarjasExtraPintar(); }catch(e){} /* silencioso de propósito: redesenho de tela — os cabeçalhos dos tópicos continuam */
+    try{ fichaAlimTopoPintar(); }catch(e){} /* silencioso de propósito: redesenho de tela — os cabeçalhos dos tópicos continuam */
+    try{ fichaOntemFaixaPintar(); }catch(e){} /* silencioso de propósito: redesenho de tela — os cabeçalhos dos tópicos continuam */
+    // ALERTA — 6.127: os alertas desta estadia ficam à vista na tarja «ALERTA: …» do alto (#hf-pills-extra) e a alergia na tarja
+    // dela; o resumo mostra só o que a faixa do alto não mostra (os fixos de convivência, comportamento e saúde). Tudo já na
+    // faixa: o título fica com o número e o «⚠ LER», sem resumo repetido.
     var al=alertasAtivosDe(currentHosp), fxA=fichaAlertasFixosDoHosp(currentHosp), nAl=al.length+fxA.length;
+    var foraDaFaixa=fxA.filter(function(x){ return x && x.id!=='alerg'; });
     fichaTopicoPintar('tp-alerta', nAl
-      ? {estado:'pisca', n:nAl, est:'⚠ LER', sub:String(fxA.length?fxA[0].tx:(al[0].txt||''))+(nAl>1?(' · e mais '+(nAl-1)):'')}
+      ? {estado:'pisca', n:nAl, est:'⚠ LER', sub:foraDaFaixa.length?(String(foraDaFaixa[0].tx||'')+(foraDaFaixa.length>1?(' · e mais '+(foraDaFaixa.length-1)):'')):''}
       : {estado:'zero', n:0, est:'', sub:'Nenhum alerta'});
-    // MEDICAMENTO
-    var m=MAG_RESUMO||{};
-    if(m.carregando) fichaTopicoPintar('tp-med', {estado:'', n:'…', est:'', sub:'Carregando a agenda…'});
-    else if(!m.itens) fichaTopicoPintar('tp-med', {estado:'zero', n:0, est:'', sub:'Nenhum remédio hoje'});
-    else if(m.turnoVazio) fichaTopicoPintar('tp-med', {estado:'zero', n:m.itens, est:'', sub:'Nenhum remédio neste plantão'});
-    else if(m.pend>0 && hoje){
-      var sub=[]; if(m.proxima) sub.push('próxima '+m.proxima); if(m.atrasadas) sub.push(m.atrasadas+(m.atrasadas>1?' atrasadas':' atrasada'));
-      if(!sub.length) sub.push(m.pend+(m.pend>1?' doses para dar':' dose para dar'));
-      fichaTopicoPintar('tp-med', {estado:'pisca', n:m.itens, est:'⚠ DAR', sub:sub.join(' · ')});
-    }
-    else if(m.pend>0) fichaTopicoPintar('tp-med', {estado:'', n:m.itens, est:'', sub:m.pend+(m.pend>1?' doses não registradas':' dose não registrada')});
-    else fichaTopicoPintar('tp-med', {estado:'ok', n:m.itens, est:'✅ tudo dado', sub:'Todas as doses do dia foram registradas'});
+    // MEDICAMENTO — 6.127: o atrasado primeiro, com o nome e em vermelho; o pisca só com dose até 60 minutos à frente ou
+    // atrasada; a ficha de outro dia nunca fica verde (fichaMedResumo). Continua travado no turno (MAG_RESUMO já vem assim).
+    fichaTopicoPintar('tp-med', fichaMedResumo());
     // ALIMENTAÇÃO — «Como comeu?» é o que a Gestão precisa saber
     // 24/nov/2026: o tópico segue as refeições do plantão da hora (as mesmas que a ficha deixa marcar).
     var cm=FICHA_COMEU, _ra=null;
@@ -19653,10 +19672,16 @@ return { criar };
       if(_rt.length) _ra={falta:_rt.filter(function(t){ return !ZeluzRefeicoesDoDia.feita(_rr[t]) && (_rr[t] || !refDispensada(currentHosp,t)); }).map(function(t){ return _rn[t]; }),
         feitas:_rt.filter(function(t){ return ZeluzRefeicoesDoDia.feita(_rr[t]) || (!_rr[t] && refDispensada(currentHosp,t)); }).map(function(t){ return _rr[t]?(_rn[t]+' '+ZeluzRefeicoesDoDia.texto(_rr[t]).toLowerCase()):('sem '+_rn[t]+' hoje, pelo check-in'); })};
     } }catch(e){ _ra=null; } /* silencioso de propósito: sem as marcas, o tópico cai na leitura antiga */
-    if(_ra && _ra.falta.length) fichaTopicoPintar('tp-alim', {estado:'pisca', est:'⚠ MARCAR', sub:'Falta marcar: '+_ra.falta.join(' e ')});
-    else if(_ra) fichaTopicoPintar('tp-alim', {estado:'ok', est:'✅', sub:_ra.feitas.join(' · ')});
-    else if(cm && cm.v) fichaTopicoPintar('tp-alim', {estado:'ok', est:'✅', sub:(COMEU_TXT[cm.v]||cm.v)+(cm.quem&&cm.quem!=='-'?(' · marcado por '+cm.quem):'')});
-    else fichaTopicoPintar('tp-alim', {estado:'', est:'', sub:'Refeição do plantão'});
+    var oAl;
+    if(_ra && _ra.falta.length) oAl={estado:'pisca', est:'⚠ MARCAR', sub:'Falta marcar: '+_ra.falta.join(' e ')};
+    else if(_ra) oAl={estado:'ok', est:'✅', sub:_ra.feitas.join(' · ')};
+    else if(cm && cm.v) oAl={estado:'ok', est:'✅', sub:(COMEU_TXT[cm.v]||cm.v)+(cm.quem&&cm.quem!=='-'?(' · marcado por '+cm.quem):'')};
+    else oAl={estado:'', est:'', sub:'Refeição do plantão'};
+    // 6.127: o que ele NÃO PODE comer, em vermelho, e o ANSIOSO vêm antes, sem tocar (o estado e o pisca continuam os do plantão).
+    try{ var _pa=fichaAlimResumoPrefixo(currentHosp);
+      if(_pa.txt.length){ oAl.subHTML=_pa.html.concat([escAttr(oAl.sub)]).join(' · '); oAl.sub=_pa.txt.concat([oAl.sub]).join(' · '); }
+    }catch(e){} /* silencioso de propósito: redesenho de tela — os cabeçalhos dos tópicos continuam */
+    fichaTopicoPintar('tp-alim', oAl);
     // OBSERVAÇÕES
     var ob=0; try{ var og=document.getElementById('hf-obsgeral'); if(og) ob+=og.children.length; var vi=document.getElementById('hf-vet-instr'); if(vi) ob+=vi.querySelectorAll('.vet-instr-box').length; }catch(e){} /* silencioso de propósito: contagem de tela */
     fichaTopicoPintar('tp-obs', ob ? {estado:'', n:ob, est:'', sub:ob+(ob>1?' recados':' recado')} : {estado:'zero', n:0, est:'', sub:'Nenhum recado'});
@@ -19678,7 +19703,344 @@ return { criar };
     if(nt.passou) fichaTopicoPintar('card-noite', {estado:'ok', est:'✅ salvo', sub:_nd+'feito por '+nt.passou});
     else if(noiteAgora) fichaTopicoPintar('card-noite', {estado:'', est:'', sub:_nd+'vá marcando durante a noite (fica guardado) e assine de manhã, antes de passar o plantão'});
     else fichaTopicoPintar('card-noite', {estado:manha?'pisca':'', est:manha?'⚠ FAZER':'', sub:_nd+'fechar de manhã, antes de passar o plantão: do jantar até as 7h'});
+    // 6.127 (resposta 75): a Medicação abre sozinha, uma vez por abertura, quando há remédio do plantão para dar na próxima hora.
+    try{ fichaMedAutoAbrir(); }catch(e){} /* silencioso de propósito: redesenho de tela — os cabeçalhos dos tópicos continuam */
   }
+
+  // ===== 6.127 (17/12/2026) — A SEGURANÇA DA FICHA DO PLANTÃO ===================================
+  // Adriana, 22/10: «Clicou no hóspede, abre a ficha com os dados que as plantonistas precisam: Medicação, alimentação, dados
+  // gerais. [...] fica rolando a tela e não acha a informação.» Respostas 75 e 76: a Medicação abre sozinha quando há remédio para
+  // dar na próxima hora; alergia e restrição nunca ficam escondidas. Resposta 88 (17/12): refazer, sobre o app de hoje, o que o
+  // pedido 68 fez. As decisões mais novas dela continuam: o remédio e a refeição TRAVADOS NO TURNO (24/11: «às 8h não aparece a
+  // medicação da noite»), o Relatório da Noite único (27/11) e a refeição marcada só na ficha (refHojeFicha). Nada aqui grava no
+  // banco. A única leitura nova é o registro das doses de HOJE com a ficha segurada em ontem (fichaLogHoje): a dose dada em
+  // outro aparelho cala o aviso, sem dose dupla. O resto vem do que a abertura da ficha já trouxe (MAG_RESUMO, MED_AGENDA_ITENS,
+  // CF_ESTADIAS, o cadastro, o almoço e a agenda da casa em memória).
+  // Escreve só quando muda: o redesenho não apaga o que a pessoa está lendo e não entra em laço.
+  function fichaPor(el, html){
+    if(!el) return;
+    if(el.__fichaHtml===html && el.innerHTML===el.__fichaSer) return;
+    el.innerHTML=html; el.__fichaHtml=html; el.__fichaSer=el.innerHTML;
+  }
+  // «08:00» → «8h»; «22:30» → «22h30» (o jeito da casa de escrever hora).
+  function fichaHoraTxt(hhmm){
+    var m=/^(\d{1,2}):(\d{2})$/.exec(String(hhmm||'')); if(!m) return String(hhmm||'');
+    return String(parseInt(m[1],10))+'h'+(m[2]==='00'?'':m[2]);
+  }
+  // «a», «a e b», «a, b e c», sem repetir.
+  function fichaListaTxt(L){
+    var u=[]; (L||[]).forEach(function(x){ x=String(x||'').trim(); if(x && u.indexOf(x)<0) u.push(x); });
+    return u.length<2 ? (u[0]||'') : (u.slice(0,-1).join(', ')+' e '+u[u.length-1]);
+  }
+  function fichaDiaCurto(iso){ var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso||'')); return m?(m[3]+'/'+m[2]):String(iso||''); }
+  function fichaPorHora(a, b){ return String(a.h||'').localeCompare(String(b.h||'')); }
+
+  // ---- O MEDICAMENTO: o resumo do cabeçalho (itens 2, 3, 6 e 7) ----
+  // A conta é a da tela (MAG_RESUMO, de renderMedAgendaHoje): no dia de hoje, só as doses do plantão da hora. O atrasado vem
+  // primeiro, com o nome e em vermelho; o pisca, só com dose até 60 minutos à frente ou atrasada. A dose do outro plantão que
+  // passou sem registro (a linha «Avise a gestão» de dentro do tópico) não deixa o resumo verde. A ficha de outro dia nunca
+  // fica verde; o dia que passou com dose sem registro fica em vermelho; e, com a ficha segurada em ontem pela virada, o remédio
+  // de HOJE na próxima hora vem logo depois, em vermelho.
+  function fichaMedResumo(){
+    var m=MAG_RESUMO||{}, hoje=fichaEhHoje(), dia=dataKeyAtual(), hojeISO=zHojeISO();
+    if(m.carregando) return {estado:'', n:'…', est:'', sub:'Carregando a agenda…'};
+    var txt=[], html=[];
+    var add=function(t, vermelho){ if(!t) return; txt.push(t); html.push(vermelho?('<span class="tp-sub-critico">'+escAttr(t)+'</span>'):escAttr(t)); };
+    var o=function(estado, n, est){ return {estado:estado, n:n, est:est, sub:txt.join(' · '), subHTML:html.join(' · ')}; };
+    if(hoje){
+      if(!m.itens) return {estado:'zero', n:0, est:'', sub:'Nenhum remédio hoje'};
+      var outro=(m.outroTurno||[]).map(fichaHoraTxt);
+      var tOutro=outro.length?('Do outro plantão, sem registro: '+fichaListaTxt(outro)+'. Avise a gestão'):'';
+      if(m.turnoVazio){
+        if(!tOutro) return {estado:'zero', n:m.itens, est:'', sub:'Nenhum remédio neste plantão'};
+        add('Nenhum remédio neste plantão', false); add(tOutro, true);
+        return o('', m.itens, '');
+      }
+      if(!(m.pend>0)){
+        if(!tOutro) return {estado:'ok', n:m.itens, est:'✅ tudo dado', sub:'Todas as doses deste plantão foram registradas'};
+        add('Todas as doses deste plantão foram registradas', false); add(tOutro, true);
+        return o('', m.itens, '');
+      }
+      var agora=fichaHoraAgora(), L=(m.lista||[]).slice().sort(fichaPorHora);
+      var atr=L.filter(function(r){ return r.h<agora; }), fut=L.filter(function(r){ return r.h>=agora; });
+      var prox=fut.length?fut[0].h:'';
+      var falta=prox?minutosAte(prox):null;
+      var janela=atr.length>0 || (falta!==null && falta<=60);
+      if(atr.length) add((atr.length>1?(atr.length+' ATRASADAS'):'ATRASADA')+' desde '+fichaHoraTxt(atr[0].h)+': '+fichaListaTxt(atr.map(function(r){ return r.nome; })), true);
+      if(prox) add('próxima '+fichaHoraTxt(prox)+': '+fichaListaTxt(fut.filter(function(r){ return r.h===prox; }).map(function(r){ return r.nome; })), false);
+      if(!txt.length) add(m.pend+(m.pend>1?' doses para dar':' dose para dar'), false);
+      add(tOutro, true);
+      return o(janela?'pisca':'', m.itens, janela?'⚠ DAR':'');
+    }
+    // Outro dia: nunca «tudo dado» em verde (a tela não é a de hoje).
+    var ontem=(dia===addDiasISO(hojeISO,-1)), dd=fichaDiaCurto(dia);
+    var rot=ontem?'Ficha de ontem':('Ficha de '+dd);
+    var tH=''; try{ if(ontem && medDiaVelhoAuto()) tH=fichaMedHojeTxt(); }catch(e){ tH=''; } /* silencioso de propósito: sem a conta, o resumo de ontem fica sem o remédio de hoje; a faixa do alto avisa */
+    if(dia>hojeISO){
+      add(m.pend>0 ? (m.pend+(m.pend>1?' doses agendadas para ':' dose agendada para ')+dd) : ('Nenhuma dose agendada para '+dd), false);
+      return o('', m.itens||0, '');
+    }
+    if(!m.itens) add('Nenhum remédio em '+dd, false);
+    else if(m.pend>0){
+      var horas=[]; (m.lista||[]).slice().sort(fichaPorHora).forEach(function(r){ var t=fichaHoraTxt(r.h); if(horas.indexOf(t)<0) horas.push(t); });
+      add(m.pend+(m.pend>1?' doses de ':' dose de ')+dd+' sem registro'+(horas.length?(' ('+fichaListaTxt(horas)+')'):''), true);
+    }
+    else add('Todas as doses de '+dd+' registradas', false);
+    add(tH, true);
+    return o((ontem && (m.pend>0 || !!tH))?'pisca':(m.itens?'':'zero'), m.itens||0, rot);
+  }
+  // A MEDICAÇÃO ABRE SOZINHA (item 1; resposta 75): no máximo uma vez por abertura da ficha (e por dia dela), só depois de a
+  // agenda DESTE hóspede chegar, na ficha de hoje, quando há dose do plantão sem registro até 60 minutos à frente ou atrasada. Com
+  // a ficha aberta, o relógio da ficha decide de novo a cada batida até abrir uma vez. O toque da pessoa no título vale mais: o
+  // que ela abriu ou fechou fica como ela deixou. Nunca fecha sozinha.
+  var FICHA_MED_AUTO={abriu:false, tocou:false};
+  function fichaMedAutoZerar(){ FICHA_MED_AUTO={abriu:false, tocou:false}; }
+  function fichaMedAutoAbrir(){
+    var c=document.getElementById('tp-med'); if(!c || !currentHosp || !fichaAberta()) return '';
+    if(FICHA_MED_AUTO.abriu || FICHA_MED_AUTO.tocou) return '';
+    var m=MAG_RESUMO||{};
+    if(m.carregando || !(MED_AGENDA_TS && MED_AGENDA_TS.key && MED_AGENDA_TS.key===medAgendaKey(currentHosp))) return '';
+    if(!fichaEhHoje() || !(m.pend>0)) return '';
+    var agora=fichaHoraAgora();
+    var perto=(m.lista||[]).some(function(r){ if(r.h<agora) return true; var x=minutosAte(r.h); return x!==null && x<=60; });
+    if(!perto) return '';
+    FICHA_MED_AUTO.abriu=true;
+    if(c.classList.contains('collapsed')) c.classList.remove('collapsed');
+    return 'abriu';
+  }
+
+  // ---- O QUE ELE NÃO PODE e OS ALERTAS À VISTA (itens 8 a 12) ----
+  // O texto `a` já está dentro de algum da lista? (sem acento e sem caixa)
+  function fichaTextoContido(a, lista){
+    var n=jsNorm(String(a||'')); if(!n) return true;
+    return (lista||[]).some(function(x){ var y=jsNorm(String(x||'')); return !!y && y.indexOf(n)>=0; });
+  }
+  // A restrição do almoço do Day Care deste FILHOt: a que o pernoite sem check-in repete (alimDoHospede) ou, com check-in, a do
+  // cadastro do almoço (a mesma busca de extraDoHosp, que só a usa quando o cadastro está vazio).
+  function fichaRestrAlmoco(h){
+    try{
+      var a=alimDoHospede(h);
+      if(a && (a.fonte==='almoco'||a.fonte==='nenhuma') && String(a.obs||'').trim()) return String(a.obs).trim();
+      var pm=(typeof pelMestreDe==='function')?pelMestreDe(h):null;
+      var nm=pm?pm.n:h.nome, tt=pm?((typeof pelGet==='function')?pelGet(pm,'tutor'):h.tutor):h.tutor;
+      var c=(typeof almCad==='function')?almCad({n:nm, tutor:tt}):null;
+      return (c && String(c.restr||'').trim()) || '';
+    }catch(e){ return ''; } /* silencioso de propósito: sem o almoço em memória, vale o que o cadastro diz */
+  }
+  // NÃO PODE: a alergia, a restrição do cadastro e a do almoço, quando é outra.
+  function fichaNaoPodeLista(h){
+    var ex=extraDoHosp(h)||{}, L=[];
+    var al=alergiaValida(ex.alergia); if(al) L.push(al);
+    var r=String(ex.restricao||'').trim(); if(r) L.push(r);
+    var rA=fichaRestrAlmoco(h); if(rA && !fichaTextoContido(rA, L)) L.push(rA);
+    return L;
+  }
+  // As tarjas a mais do alto (#hf-pills-extra), ao lado da faixa de sempre (alertPills): os alertas só desta estadia, numa tarja
+  // só («Suspeita de virose — afastado dos outros» à vista, sem tocar), e a restrição do almoço que o cadastro não tem.
+  function fichaTarjasExtraHTML(h){
+    if(!h) return '';
+    var ex=extraDoHosp(h)||{}, P=[];
+    var L=[]; try{ L=alertasAtivosDe(h)||[]; }catch(e){ L=[]; } /* silencioso de propósito: sem o cache dos alertas, só a restrição */
+    var T=L.map(function(a){ return String((a && a.txt) || '').trim(); }).filter(function(t){ return !!t; });
+    if(T.length) P.push('<span class="alert-pill crit">ALERTA: '+T.map(function(t){ return escAttr(t); }).join(' · ')+'</span>');
+    var rA=fichaRestrAlmoco(h);
+    if(rA && !fichaTextoContido(rA, [ex.restricao, alergiaValida(ex.alergia)])) P.push('<span class="alert-pill crit">RESTRIÇÃO (almoço do Day Care): '+escAttr(rA)+'</span>');
+    return P.length?('<div class="alert-pills">'+P.join('')+'</div>'):'';
+  }
+  function fichaTarjasExtraPintar(){
+    var el=document.getElementById('hf-pills-extra'); if(!el) return;
+    fichaPor(el, currentHosp?fichaTarjasExtraHTML(currentHosp):'');
+  }
+  // No alto da Alimentação (#hf-alim-topo), antes da refeição do plantão: o NÃO PODE, em vermelho, e o ANSIOSO.
+  function fichaAlimTopoHTML(h){
+    if(!h) return '';
+    var ex=extraDoHosp(h)||{}, np=fichaNaoPodeLista(h);
+    return (np.length?('<div class="hf-naopode">NÃO PODE: '+escAttr(np.join(' · '))+'</div>'):'')
+      +(ex.ansioso==='Sim'?'<div class="alert-pills"><span class="alert-pill warn">ANSIOSO: come em caixa própria — servir logo após quem tem banho</span></div>':'');
+  }
+  function fichaAlimTopoPintar(){
+    var el=document.getElementById('hf-alim-topo'); if(!el) return;
+    fichaPor(el, currentHosp?fichaAlimTopoHTML(currentHosp):'');
+  }
+  // O começo do resumo da Alimentação: o NÃO PODE (vermelho) e o ANSIOSO, antes do «Falta marcar: jantar» do plantão.
+  function fichaAlimResumoPrefixo(h){
+    var txt=[], html=[]; if(!h) return {txt:txt, html:html};
+    var np=fichaNaoPodeLista(h);
+    if(np.length){ var t='NÃO PODE: '+np.join(' · '); txt.push(t); html.push('<span class="tp-sub-critico">'+escAttr(t)+'</span>'); }
+    var ex=extraDoHosp(h)||{};
+    if(ex.ansioso==='Sim'){ txt.push('ANSIOSO: caixa própria'); html.push(escAttr('ANSIOSO: caixa própria')); }
+    return {txt:txt, html:html};
+  }
+
+  // ---- A FICHA ABERTA NA VIRADA DO DIA (itens 5 e 7) ----
+  // zDiaTelaAvancar segura a tela em ontem enquanto a ficha está aberta (para não trocar o dia debaixo de quem preenche). A faixa
+  // do alto diz isso e leva para a de hoje com um toque; com remédio de hoje na próxima hora, diz a hora dele.
+  function fichaOntemFaixaPintar(){
+    var b=document.getElementById('hf-ontem-faixa'); if(!b) return '';
+    var mostra=false, P=[];
+    try{ mostra=!!(fichaAberta() && !fichaEhHoje() && medDiaVelhoAuto()); }catch(e){ mostra=false; } /* silencioso de propósito: na dúvida, sem a faixa */
+    if(mostra){ try{ P=fichaMedHojeProximas(); }catch(e){ P=[]; } } /* silencioso de propósito: sem a agenda, a faixa de sempre */
+    var txt=P.length?('Esta ficha é de ontem. Remédio de hoje às '+fichaHoraTxt(P[0].h)+': toque para ver a de hoje'):'Esta ficha é de ontem: toque para ver a de hoje';
+    if(b.textContent!==txt) b.textContent=txt;
+    var d=mostra?'block':'none'; if(b.style.display!==d) b.style.display=d;
+    return mostra?(P.length?'mostra: remédio de hoje':'mostra'):'';
+  }
+  // AS DOSES DE HOJE COM A FICHA SEGURADA EM ONTEM (item 7). Com a tela em ontem, o alarme (checarDespertadorMed, que não muda) só
+  // toca a dose de ontem. A dose «de hoje» é a da agenda que vale HOJE, pela regra do alarme no dia de hoje (carregarAgendaMedTodos):
+  // sem suspenso nem anulado, e valendo hoje (medVigenteEm(it, hoje): início, fim e frequência). A agenda é a da casa inteira em
+  // memória (MED_AGENDA_GERAL, viva desde o login, o mesmo nó que o alarme lê) e, sem ela, a do FILHOt da ficha (MED_AGENDA_ITENS).
+  // Sem agenda em memória, o FILHOt não entra: não se afirma um remédio que não dá para conferir. Quem tinha saída marcada para ontem
+  // já foi para casa; o Day Care fica de fora (a fila dele é a do dia em que foi lida; o alarme a lê de novo quando a tela passa).
+  function fichaItensHojeDe(key){
+    if(!key) return null;
+    try{ if(typeof MED_AGENDA_GERAL!=='undefined' && MED_AGENDA_GERAL_CARREGADA===true && MED_AGENDA_GERAL) return ((MED_AGENDA_GERAL[key]||{}).itens)||{}; }
+    catch(e){} /* silencioso de propósito: sem a agenda viva, vale a do FILHOt da ficha */
+    if(currentHosp && key===medAgendaKey(currentHosp)) return MED_AGENDA_ITENS||{};
+    return null;
+  }
+  // As doses de hoje de um FILHOt (itens = a agenda dele) até `dentro` minutos à frente, sem limite de atraso (a régua do alarme).
+  // Com o registro de hoje (log), a dose já registrada — aqui ou em outro aparelho; a anulada não conta — sai.
+  function fichaDosesHojeDe(h, key, itens, log, dentro, hoje){
+    var out=[], L=(log && key && log[key])||{};
+    Object.keys(itens||{}).forEach(function(id){
+      var it=itens[id]||{};
+      if(it.suspenso || medItemAnulado(it) || !medVigenteEm(it, hoje)) return;
+      (it.horarios||[]).forEach(function(hh){
+        var x=minutosAte(hh); if(x===null || x>dentro) return;
+        if(L[magDoseId(id, hh)]) return;
+        out.push({h:String(hh), horario:String(hh), nome:String(it.nome||''), hospNome:String((h&&h.nome)||''), key:key, itemId:id});
+      });
+    });
+    return out;
+  }
+  // As doses de hoje de todos os FILHOts da lista (o alarme é de todos: com a tela presa em ontem, ninguém ouve a dose de hoje).
+  function fichaDosesHoje(dentro, log){
+    var hoje=zHojeISO(), out=[], vistos={};
+    ((typeof hospedes!=='undefined' && hospedes)||[]).forEach(function(h){
+      if(!h || h.saidaHoje) return;
+      var key=medAgendaKey(h); if(!key || vistos[key]) return; vistos[key]=1;
+      var itens=fichaItensHojeDe(key); if(!itens) return;
+      out=out.concat(fichaDosesHojeDe(h, key, itens, log, dentro, hoje));
+    });
+    return out.sort(function(a,b){ return a.horario.localeCompare(b.horario) || a.hospNome.localeCompare(b.hospNome); });
+  }
+  // O REGISTRO DAS DOSES DE HOJE (sem dose dupla): o mesmo retrato vivo que o alarme lê com a tela em hoje (medLogHoje:
+  // auaulandia/medicacao-log/<dia>, por zMapaUma/zMapaVivo); quando a ficha passa para hoje, o alarme usa este mesmo retrato, sem
+  // baixar de novo. Só o relógio da ficha o liga, com a ficha segurada em ontem e remédio de hoje até 60 minutos à frente ou já na
+  // hora (ligar). Antes de ele chegar, nenhuma dose conta como dada (erra para mais: a faixa avisa e a ficha passa para hoje, onde o
+  // alarme confere o registro antes de tocar). A leitura passa pelo filtro da anulada (medLogSemAnuladas): a dose anulada não cala.
+  function fichaLogHoje(ligar){
+    var p='auaulandia/medicacao-log/'+zHojeISO(), m=null;
+    try{ m=(typeof Z_MAPAS!=='undefined' && Z_MAPAS)?Z_MAPAS[p]:null; }catch(e){ m=null; } /* silencioso de propósito: sem o retrato, nada conta como dado */
+    if(ligar && !(m && m.slots && m.slots._fichaDoseHoje) && typeof zMapaVivo==='function'){
+      // Chegou uma dose registrada (aqui ou em outro aparelho): a faixa e o resumo se acertam na hora.
+      m=zMapaVivo(p, '_fichaDoseHoje', function(){ try{ if(fichaAberta() && !fichaEhHoje()) fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: o relógio da ficha acerta em 30 s */ });
+    }
+    if(!m || !m.pronto) return null;
+    return medLogSemAnuladas(m.mapa);
+  }
+  // As doses de HOJE deste FILHOt até 60 minutos à frente, ou já na hora, sem as já registradas hoje (a mesma conta da passagem).
+  function fichaMedHojeProximas(){
+    var h=currentHosp; if(!h || h.saidaHoje) return [];
+    var key=medAgendaKey(h), itens=fichaItensHojeDe(key); if(!itens) return [];
+    return fichaDosesHojeDe(h, key, itens, fichaLogHoje(), 60, zHojeISO()).map(function(r){ return {h:r.h, nome:r.nome}; }).sort(fichaPorHora);
+  }
+  function fichaMedHojeTxt(){
+    var P=fichaMedHojeProximas(); if(!P.length) return '';
+    return 'Remédio de hoje às '+fichaHoraTxt(P[0].h)+': '+fichaListaTxt(P.filter(function(r){ return r.h===P[0].h; }).map(function(r){ return r.nome; }));
+  }
+  // Chegou a hora de alguma dose de hoje, de qualquer FILHOt da lista (a régua do alarme: DESP_ANTES_MIN antes, sem limite de atraso)?
+  function fichaDoseHojeChegou(){ return fichaDosesHoje(DESP_ANTES_MIN, fichaLogHoje()).length>0; }
+  // A última marca no Relatório da Noite: o rascunho dele grava 700 ms depois (relRascunhoAgendar). Passar para hoje nesse meio
+  // tempo poderia trazer do banco o rascunho de antes da marca.
+  var FICHA_REL_MARCA_TS=0;
+  try{ document.addEventListener('DOMContentLoaded', function(){
+    var c=document.getElementById('card-noite'); if(!c) return;
+    var marca=function(){ FICHA_REL_MARCA_TS=Date.now(); };
+    c.addEventListener('click', function(ev){ var b=ev.target&&ev.target.closest&&ev.target.closest('.seg button'); if(b) marca(); });
+    c.addEventListener('input', marca);
+  }); }catch(e){} /* silencioso de propósito: sem o ouvinte, a ficha espera só o teclado e o «Dei agora» */
+  // A ficha em uso: um campo com o cursor (o teclado aberto), o «Dei agora» armado ou registrando, ou o rascunho da noite gravando.
+  // O relatório pela metade NÃO segura a ficha: ele fica guardado no banco a cada marca (27/11) e volta na ficha de hoje.
+  function fichaEmUso(){
+    var f=document.getElementById('hosp-ficha'), a=document.activeElement;
+    if(f && a && f.contains && f.contains(a) && /^(INPUT|TEXTAREA|SELECT)$/.test(String(a.tagName||''))) return 'campo com o cursor';
+    try{ if(fichaMagOcupada()) return 'Dei agora'; }catch(e){} /* silencioso de propósito: sem a medida, vale o resto */
+    if(FICHA_REL_MARCA_TS && Date.now()-FICHA_REL_MARCA_TS<2000) return 'rascunho gravando';
+    return '';
+  }
+  // Com a ficha segurada em ontem, na hora de uma dose de HOJE (a régua do próprio alarme), a ficha passa sozinha para hoje pelo
+  // mesmo caminho do toque em «Hoje» (fichaHoje: as mesmas leituras, nenhuma gravação), e o alarme de sempre toca por cima dela na
+  // batida seguinte. Não passa: para quem não recebe o alarme; com alarme na tela, check-in ou almoço aberto (zDiaTrabalhoAberto); com
+  // a dose de ontem ainda na janela (o alarme de ontem vem primeiro, como em zDiaTelaAvancar); e com a ficha em uso (fichaEmUso).
+  // Devolve o que fez ('' = nada a fazer; 'virou'; 'espera: <motivo>').
+  function fichaVirarParaHoje(agora){
+    agora=agora||Date.now();
+    if(!fichaAberta() || !currentHosp) return '';
+    if(!medDiaVelhoAuto()) return '';
+    if(!papelRecebeAlarmeMed()) return 'espera: não recebe o alarme';
+    if(!fichaDoseHojeChegou()) return '';
+    var ab=zDiaTrabalhoAberto(); if(ab && ab!=='sem internet') return 'espera: '+ab;
+    if(zDiaOntemPendente(agora)) return 'espera: dose de ontem';
+    var uso=fichaEmUso(); if(uso) return 'espera: '+uso;
+    fichaHoje();
+    if(dataKeyAtual()!==zHojeISO()) return 'espera: pergunta de ontem';   // zDiaHojePergunta abriu a pergunta: a pessoa decide
+    // O dia automático acompanha na hora (é o que zDiaTelaAvancar faz quando vê a tela em hoje): voltar à mão para ontem não puxa de novo.
+    try{ zDiaTelaAvancar(agora); }catch(e){} /* silencioso de propósito: o vigia de 15 s faz o mesmo */
+    return 'virou';
+  }
+
+  // ---- O RELÓGIO DA FICHA ABERTA (item 4) ----
+  // A Medicação desenhada ainda é a da hora de agora? ATRASADA e PRÓXIMA DOSE dependem do relógio; o plantão também (7h e 18h50);
+  // e, na virada da meia-noite, a ficha deixa de ser a de hoje. Compara a conta guardada na hora do desenho (MAG_RESUMO) com agora.
+  function fichaMagDesatualizada(){
+    var m=MAG_RESUMO||{}; if(m.carregando || !m.lista) return false;
+    var hoje=fichaEhHoje(); if(!!m.hoje!==hoje) return true;
+    if(!hoje) return false;
+    var agora=fichaHoraAgora(), antes=String(m.hora||'');
+    if(typeof ZeluzPlantaoTurno!=='undefined' && ZeluzPlantaoTurno.turno(false,antes)!==ZeluzPlantaoTurno.turno(false,agora)) return true;
+    var conta=function(hh){ var atr=[], prox=''; m.lista.forEach(function(r){ if(r.h<hh) atr.push(r.h); else if(!prox || r.h<prox) prox=r.h; }); return atr.sort().join(',')+'|'+prox; };
+    return conta(antes)!==conta(agora);
+  }
+  // «Dei agora» armado (o 1º toque) ou registrando: o redesenho espera a próxima batida.
+  function fichaMagOcupada(){
+    var el=document.getElementById('magHoje'); if(!el || !el.querySelector) return true;
+    return !!el.querySelector('button[data-armed="1"], button:disabled');
+  }
+  // Redesenha a Medicação sem perder o Sim/Não que a pessoa já marcou nas linhas «Foi dado?» dos relatórios (renderMedAgendaHoje
+  // redesenha essas linhas também, por renderRelMedConfirm).
+  function fichaMagRefazer(){
+    var guarda=[];
+    try{ Array.prototype.forEach.call(document.querySelectorAll('.med-confirm-slot'), function(slot, si){
+      Array.prototype.forEach.call(slot.querySelectorAll('.obsline'), function(l){ var q=l.querySelector('.q'), on=l.querySelector('button.on'); if(q && on) guarda.push({si:si, k:q.getAttribute('data-k')||'', v:on.textContent.trim()}); });
+    }); }catch(e){ guarda=[]; } /* silencioso de propósito: sem a cópia, o redesenho segue como o de sempre */
+    renderMedAgendaHoje();
+    try{ var slots=document.querySelectorAll('.med-confirm-slot');
+      guarda.forEach(function(g){ var slot=slots[g.si]; if(!slot) return;
+        Array.prototype.forEach.call(slot.querySelectorAll('.obsline'), function(l){
+          var q=l.querySelector('.q'); if(!q || (q.getAttribute('data-k')||'')!==g.k || l.querySelector('button.on')) return;
+          Array.prototype.forEach.call(l.querySelectorAll('button'), function(b){ if(b.textContent.trim()===g.v){ b.classList.add('on'); if(b.dataset.tone) b.classList.add('t-'+b.dataset.tone); } });
+        });
+      });
+    }catch(e){} /* silencioso de propósito: redesenho de tela */
+  }
+  // A cada 30 s, com a ficha aberta: a passagem para hoje na hora da dose de hoje (item 7), o rótulo da data, a Medicação (ATRASADA e
+  // PRÓXIMA DOSE) e os resumos acompanham a hora. Fora a passagem e o registro de hoje (acima), não lê nem grava.
+  function fichaRelogioTick(){
+    if(!fichaAberta() || !currentHosp) return '';
+    try{ if(medDiaVelhoAuto() && !fichaEhHoje() && fichaDosesHoje(60, null).length) fichaLogHoje(true); }catch(e){} /* silencioso de propósito: sem o registro, nenhuma dose conta como dada e a faixa avisa */
+    var vira=''; try{ vira=fichaVirarParaHoje(Date.now()); }catch(e){ vira=''; } /* silencioso de propósito: tenta de novo na próxima batida; a faixa avisa */
+    if(vira==='virou') return 'virou';
+    try{ var fl=document.getElementById('hf-datelabel'); if(fl && fl.innerHTML!==dateLabelHTML()) updateDateLabel(); }catch(e){} /* silencioso de propósito: o rótulo se acerta na próxima batida */
+    var feito='pintou';
+    try{ if(fichaMagDesatualizada() && !fichaMagOcupada()){ fichaMagRefazer(); feito='redesenhou'; } }catch(e){} /* silencioso de propósito: tenta de novo na próxima batida */
+    try{ fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: redesenho de tela */
+    return feito;
+  }
+  try{ setInterval(function(){ try{ if(!document.hidden) fichaRelogioTick(); }catch(e){} /* silencioso de propósito: tenta de novo em 30 s */ }, 30000); }
+  catch(e){} /* silencioso de propósito: sem temporizador, a ficha se acerta a cada toque, como antes */
+  try{ document.addEventListener('visibilitychange', function(){ try{ if(!document.hidden) fichaRelogioTick(); }catch(e){} /* silencioso de propósito: o relógio de 30 s cobre */ }); }
+  catch(e){} /* silencioso de propósito: sem o evento, o relógio de 30 s cobre */
 
   // ===== ALERTA — Adriana, 27/out/2026 ===============================================
   // «Talvez esteja afastado por uma suspeita de vírus, ou porque não dorme junto com todos
@@ -20641,6 +21003,7 @@ return { criar };
   // ---- Relatórios da ficha: coletar, aplicar, salvar no banco, limpar ----
   function fichaKey(){ const p=x=>String(x).padStart(2,'0'); const d=selectedDate; const pk=currentHosp?currentHosp.nome+'__'+currentHosp.tutor:''; return (pk+'__'+d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())).toLowerCase().replace(/[.#$\[\]\/]/g,'-'); }
   function toggleRel(cardId){ const c=document.getElementById(cardId); if(!c) return; c.classList.toggle('collapsed');
+    if(cardId==='tp-med'){ try{ FICHA_MED_AUTO.tocou=true; }catch(e){} /* silencioso de propósito: 6.127 — o toque da pessoa vale mais que a Medicação que abre sozinha; abrir e fechar continua */ }
     // cronometro de leitura: comeca a contar quando o card e ABERTO para leitura
     const tp=cardId.replace('card-','');
     if(!c.classList.contains('collapsed')){ if(!LEITURA_T0[tp]) LEITURA_T0[tp]=Date.now(); observarFimLeitura(tp); } }
@@ -23977,7 +24340,7 @@ return { criar };
       const log=MED_AGENDA_LOG[doseId]; if(log&&log.avulso) rows.push({id:null,doseId:doseId,nome:log.nome,q:log.q,u:log.u,local:log.local||'',obs:log.motivo||'',h:log.horario,feito:medDoseValendo(log),quem:log.quem,ts:log.ts,avulso:true,reg:log,anulada:!!log.anulada});
     });
     if(!rows.length){ el.innerHTML=estoqueHTML+placarHTML+'<div class="hint">Nenhum horário agendado para hoje.</div>';
-      MAG_RESUMO={itens:_itensVivos, pend:0, atrasadas:0, proxima:''};
+      MAG_RESUMO={itens:_itensVivos, pend:0, atrasadas:0, proxima:'', lista:[], outroTurno:[], hoje:fichaEhHoje(), hora:fichaHoraAgora()};
       try{ fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: o cabeçalho dos tópicos é redesenho de tela */
       return; }
     // ANTI-DUPLICAÇÃO: se a agenda tem itens repetidos (mesmo nome+dose no mesmo horário), mostra
@@ -24012,7 +24375,7 @@ return { criar };
         +escAttr(_semRegistroMag.sort().join(', '))+'. Avise a gestão.</div>'):'')):'';
     if(_turnoMag && !unicas.length){
       el.innerHTML=estoqueHTML+_avisoTurnoMag+'<div class="hint">Nenhum remédio neste plantão.</div>';
-      MAG_RESUMO={itens:_itensVivos, pend:0, atrasadas:0, proxima:'', turnoVazio:true};
+      MAG_RESUMO={itens:_itensVivos, pend:0, atrasadas:0, proxima:'', turnoVazio:true, lista:[], outroTurno:_semRegistroMag.slice().sort(), hoje:true, hora:_turnoMag};
       try{ fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: o cabeçalho dos tópicos é redesenho de tela */
       return;
     }
@@ -24024,7 +24387,10 @@ return { criar };
     const _daVez=function(r){ return !r.feito && !r.avulso && r.id && !r.semDar; };
     const _pend=unicas.filter(_daVez);
     const _prox=_hojeMag?(_pend.map(function(r){ return r.h||''; }).filter(function(h){ return h>=_agoraMag; }).sort()[0]||''):'';
-    MAG_RESUMO={itens:_itensVivos, pend:_pend.length, atrasadas:_hojeMag?_pend.filter(function(r){ return (r.h||'')<_agoraMag; }).length:0, proxima:_prox};
+    MAG_RESUMO={itens:_itensVivos, pend:_pend.length, atrasadas:_hojeMag?_pend.filter(function(r){ return (r.h||'')<_agoraMag; }).length:0, proxima:_prox,
+      // 6.127: as doses que faltam, com o nome (a mesma conta da tela: no dia de hoje, só as do plantão da hora), a dose do outro
+      // plantão sem registro e a hora do desenho — o resumo do MEDICAMENTO e o relógio da ficha leem daqui, sem refazer a conta.
+      lista:_pend.map(function(r){ return {h:String(r.h||''), nome:String(r.nome||'')}; }), outroTurno:_semRegistroMag.slice().sort(), hoje:_hojeMag, hora:_agoraMag};
     const _linha=function(r){
       const dose=(typeof medDoseTxt==='function')?medDoseTxt({nome:r.nome,q:r.q,u:r.u,local:r.local}):fmtQtd(r.q,r.u);
       const aVir=_daVez(r) && _hojeMag && (r.h||'')>=_agoraMag;
@@ -25240,7 +25606,8 @@ return { criar };
     if(a.semRacao){
       el.innerHTML='<div class="janta-box janta-box-falta">'
         +'<strong>SEM RAÇÃO — '+escAttr(h.nome||'ele')+' come a comida úmida da casa hoje.</strong>'
-        +(a.obs?('<div>NÃO PODE: '+escAttr(a.obs)+'</div>'):'')
+        // 6.127: com check-in, a observação da comida é instrução de servir («Servir morno»), nunca «NÃO PODE»; sem check-in, é a restrição do almoço.
+        +(a.obs?('<div>'+(a.fonte==='checkin'?'Observação da alimentação: ':'NÃO PODE: ')+escAttr(a.obs)+'</div>'):'')
         +'<div>O tutor não trouxe a ração e a recepção registrou isso no check-in. Sirva a comida úmida e <strong>escreva abaixo o que deu</strong>.</div></div>';
       return;
     }
@@ -25379,6 +25746,7 @@ return { criar };
     // Os tópicos começam fechados a cada FILHOt (e a cada dia), e a agenda do anterior não vale aqui.
     MAG_RESUMO={carregando:true}; MAG_HORA_ABERTA={};
     try{ ['tp-alerta','tp-med','tp-alim','tp-obs','tp-cad'].forEach(function(id){ var c=document.getElementById(id); if(c) c.classList.add('collapsed'); }); }catch(e){} /* silencioso de propósito: os tópicos começam fechados — falhar só deixa um aberto */
+    try{ fichaMedAutoZerar(); }catch(e){} /* silencioso de propósito: 6.127 — a Medicação decide de novo se abre sozinha (uma vez por abertura e por dia da ficha) */
     // O quadro do jantar é o mesmo do relatório do jantar: jantaSlotRender desenha lá e o tópico copia.
     try{ fichaAlertaFormPintar(); fichaAlertasRender(); fichaComeuCarregar();
       var _ai=document.getElementById('hf-alim-info'), _js=document.getElementById('janta-slot-inicio');
@@ -33316,7 +33684,7 @@ return { criar };
   // inteira DEPOIS de a correção estar publicada — o aviso apareceu, ninguém tocou.
   // Agora o aparelho PARADO recarrega sozinho: trancado, com a aba escondida, na porta de
   // entrada ou 3 minutos sem ninguém tocar nele. Mão na tela = nunca recarrega.
-  const APP_VERSAO='2026-12-21-03';
+  const APP_VERSAO='2026-12-22-01';
   var RECARGA_PARADO_MS=3*60*1000, __versaoPublicada=null, __recargaTimer=null;
   function vigiarVersao(){
     if(!DB) return;
@@ -105937,15 +106305,15 @@ root.CUIDADO57_SOL_INSTANCIA=cuidado57InstalarBase16();
   if(root.document&&root.document.readyState==='loading')root.document.addEventListener('DOMContentLoaded',tentar,{once:true});else tentar();
 }(typeof globalThis!=='undefined'?globalThis:this));
 </script>
-<script src="agenda-marcia/dados.js?v=2026-12-21-03"></script>
-<script src="agenda-marcia/entrevistas.js?v=2026-12-21-03"></script>
-<script src="agenda-marcia/pessoal.js?v=2026-12-21-03"></script>
-<script src="agenda-marcia/composta.js?v=2026-12-21-03"></script>
-<script src="agenda-marcia/painel.js?v=2026-12-21-03"></script>
-<script src="marcia129/painel.js?v=2026-12-21-03"></script>
-<script src="marcia129/dados.js?v=2026-12-21-03"></script>
-<script src="marcia129/app.js?v=2026-12-21-03"></script>
-<script src="agenda-marcia/app.js?v=2026-12-21-03"></script>
+<script src="agenda-marcia/dados.js?v=2026-12-22-01"></script>
+<script src="agenda-marcia/entrevistas.js?v=2026-12-22-01"></script>
+<script src="agenda-marcia/pessoal.js?v=2026-12-22-01"></script>
+<script src="agenda-marcia/composta.js?v=2026-12-22-01"></script>
+<script src="agenda-marcia/painel.js?v=2026-12-22-01"></script>
+<script src="marcia129/painel.js?v=2026-12-22-01"></script>
+<script src="marcia129/dados.js?v=2026-12-22-01"></script>
+<script src="marcia129/app.js?v=2026-12-22-01"></script>
+<script src="agenda-marcia/app.js?v=2026-12-22-01"></script>
 <script id="menu-contadores171">'use strict';
 /* 30/out/2026 — contadores vermelhos no menu (maquete aprovada pela Adriana).
    «Márcia Gestão»: cuidados das avaliações de HOJE ainda não revisados + alertas de reação ainda sem «Tutor avisado».
