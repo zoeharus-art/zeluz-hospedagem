@@ -40,3 +40,16 @@
 .am171__escolhas{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:6px}.am171__escolha{min-height:40px;padding:6px 8px;border:1.5px solid var(--line);border-radius:var(--radius-sm);background:#fff;color:var(--z-blue);font:inherit;font-size:14px;font-weight:700;cursor:pointer}.am171__escolha:hover{background:var(--z-cream-warm)}
 .am171__escolha[aria-pressed="true"][data-v="em_dia"]{background:#1E8449;border-color:#1E8449;color:#fff}.am171__escolha[aria-pressed="true"][data-v="na_zeluz"]{background:var(--z-gold);border-color:var(--z-gold);color:var(--z-blue-deep)}
 .am171__extra[hidden]{display:none}.am171__extra p{margin:4px 0 0;font-size:12.5px;font-weight:600;color:var(--z-blue-soft)}.am131 .am171__extra .cad-in.falta{border-color:var(--crm-critico);background:var(--crm-critico-soft)}
+
+/* Pessoal da Márcia (21/dez/2026): mesma linha das canceladas; na lista do dia, a linha listrada e apagada. */
+.am208 .hint{margin:4px 0 0}
+.am208__bloco:first-child{border-top:0}
+.am208__acoes{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.am208__bloco .am208__acoes{margin-top:0;justify-content:flex-end}
+.am208__abrir{margin-top:10px;min-height:44px}
+.am208__form{margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+.am208__confirmar{margin-top:10px}
+.am208__linha{background:repeating-linear-gradient(135deg,rgba(35,77,103,.05) 0 8px,rgba(35,77,103,.11) 8px 16px);border-style:dashed}
+.am208__resumo{display:flex;align-items:center;gap:12px;min-height:50px;padding:8px 10px;color:var(--muted)}
+.am208__resumo strong{color:var(--z-blue-soft)}
+.am208__resumo small{display:block}
