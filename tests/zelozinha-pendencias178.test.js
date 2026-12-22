@@ -995,7 +995,7 @@ prova('a fábrica do check-in recebe a porta que lança o plano, e a auditoria s
 
 prova('versão 2026-12-21-03 em todos os arquivos versionados; nenhuma versão antiga ficou para trás', () => {
   assert.match(html, /const APP_VERSAO='2026-12-21-03';/);
-  assert.equal(html.split('2026-12-21-03').length - 1, 18);
+  assert.equal(html.split('2026-12-21-03').length - 1, 19);
   assert.ok(!/2026-11-05-01|2026-11-05-02/.test(html), 'nenhum ?v= ficou na versão antiga');
 });
 

@@ -298,7 +298,7 @@ prova('módulo carregado pela página, na lista do site, versão 2026-12-21-03 e
   const lista = fs.readFileSync(path.join(__dirname, '..', '.github', 'site-permitidos.txt'), 'utf8');
   assert.ok(/^auaulandia\/calendario-vagas\.js$/m.test(lista));
   assert.match(html, /const APP_VERSAO='2026-12-21-03';/);
-  assert.equal(html.split('2026-12-21-03').length - 1, 18);
+  assert.equal(html.split('2026-12-21-03').length - 1, 19);
   assert.ok(html.indexOf('2026-11-15-01') < 0);
 });
 prova('regras da casa no texto novo: sem cão/cachorro/baia/solto, sem emoji, sem alert/confirm', () => {

@@ -181,7 +181,7 @@ prova('a página: a ponte usa a fila simples, o controle antigo saiu e a versão
   assert.match(html, /window\.ZelozinhaSimples\.statusDoCiclo\(c,cy\)/);
   assert.match(html, /window\.ZelozinhaSimples\.ligar\(DB,diaAtual\(\)\)/);
   assert.match(html, /const APP_VERSAO='2026-12-21-03';/);
-  assert.equal(html.split('2026-12-21-03').length - 1, 18);
+  assert.equal(html.split('2026-12-21-03').length - 1, 19);
 });
 
 /* ---------- o serviço da VPS ---------- */

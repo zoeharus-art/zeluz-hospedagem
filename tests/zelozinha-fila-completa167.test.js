@@ -178,7 +178,7 @@ prova('a página: veterinária pela agenda, vencimentos sob demanda, registro e 
   assert.match(html, /ZS\.veterinariaNoDia\(c\.dia,v\)\?'Veterinária: está hoje':'Veterinária: não vem hoje'/);
   assert.equal(ZS.statusDoCiclo({ dia: SEG, dcKey: 'x' }, { itemK: 'verm_p' }), null, 'sem item na fila, o cartão segue como antes');
   assert.match(html, /const APP_VERSAO='2026-12-21-03';/);
-  assert.equal(html.split('2026-12-21-03').length - 1, 18);
+  assert.equal(html.split('2026-12-21-03').length - 1, 19);
 });
 
 (async () => {
