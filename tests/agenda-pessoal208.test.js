@@ -82,10 +82,10 @@ function form(id, v) { return { closest() { return this; }, getAttribute() { ret
 function botao(acao) { return { target: { closest(sel) { return sel === '[data-am-pessoal]' ? { getAttribute: () => acao } : null; } } }; }
 function campo(nome, valor, tipo) { return { type: tipo || 'input', target: { hasAttribute: n => n === 'data-am-pessoal-campo', getAttribute: () => nome, value: valor, checked: valor === true, closest: () => null } }; }
 const entrevista = { id: 'entrevista:e1', dia, tipo: 'entrevista', nome: 'Joana', vaga: 'Monitora', telefone: '+5531900000000', hora: '12:30', revisao: 1, fingerprint: 'f1', estado: 'ativa' };
-function montar(gestao, itensPessoal, salvos, marcados) {
+function montar(gestao, itensPessoal, salvos, marcados, estado) {
   const r = raiz();
   const fonte = Object.assign({}, X, {
-    observar(d, cb) { cb({ dia: d, estado: 'pronto', itens: itensPessoal }); return () => {}; },
+    observar(d, cb) { cb({ dia: d, estado: estado || 'pronto', itens: estado === 'falha' ? [] : itensPessoal }); return () => {}; },
     observarMes(m, cb) { cb({ mes: m, estado: 'pronto', dias: { [dia]: true } }); return () => {}; },
     consultar() { return Promise.resolve(itensPessoal); },
     marcar(c) { marcados.push(c); return Promise.resolve({}); },
@@ -110,6 +110,22 @@ async function painel() {
     r.handlers.submit({ target: novaEntrevista('12:45'), preventDefault() {} }); await tick();
     assert.equal(salvos.length, 0);
     assert.match(r.innerHTML, /Das 12:00 às 13:30 a Márcia está ocupada \(Pessoal\)\. Escolha outro horário\./);
+  });
+  await t('Pessoal que não carregou: a recepção não agenda (falha fechada)', async () => {
+    const salvos = [], r = montar(false, [blocoAlmoco], salvos, [], 'falha'); await tick();
+    r.handlers.submit({ target: novaEntrevista('09:00'), preventDefault() {} }); await tick();
+    assert.equal(salvos.length, 0);
+    assert.match(r.innerHTML, /O Pessoal da Márcia ainda não carregou/);
+  });
+  await t('desfazer cancelamento dentro do Pessoal também é barrado', async () => {
+    const salvos = [], r = raiz();
+    const cancelada = Object.assign({}, entrevista, { id: 'entrevista:e2', hora: '12:15', estado: 'cancelada', cancelada: true, cancelamento: { ativo: true, motivo: 'x', quem: 'Equipe', quando: '21/12/2026' } });
+    const fonte = Object.assign({}, X, { observar(d, cb) { cb({ dia: d, estado: 'pronto', itens: [blocoAlmoco] }); return () => {}; }, observarMes() { return () => {}; }, podeMarcar: () => false });
+    P.montar(r, { podeEntrevista: true, dia, carregar: () => Promise.resolve({ dia, estado: 'pronto', itens: [cancelada] }), salvar: c => { salvos.push(c); return Promise.reject(new Error('teste')); }, pessoal: fonte });
+    await tick();
+    r.handlers.click({ target: { closest(sel) { return sel.indexOf('data-am-reativar') >= 0 ? { hasAttribute: n => n === 'data-am-reativar', getAttribute: () => 'entrevista:e2' } : null; } } }); await tick();
+    assert.equal(salvos.length, 0);
+    assert.match(r.innerHTML, /Das 12:00 às 13:30 a Márcia está ocupada/);
   });
   await t('recepção agenda fora do Pessoal (13:30 já está livre)', async () => {
     const salvos = [], r = montar(false, [blocoAlmoco], salvos, []); await tick();
