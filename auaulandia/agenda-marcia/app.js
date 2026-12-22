@@ -5,12 +5,13 @@
 })(typeof window!=='undefined'?window:null,function(){
   'use strict';
   function criar(op){
-    var painel=null,fonte=null,off=null,versao=0,sessao=null,receber=null,ultimo=null,contexto=null;
+    var painel=null,fonte=null,pessoalFonte=null,off=null,versao=0,sessao=null,receber=null,ultimo=null,contexto=null;
     function permitido(){try{var a=op.autor();return op.pode()===true&&!!a&&!!a.id&&!!a.nome&&(!sessao||a.id===sessao.id&&a.nome===sessao.nome)&&(!contexto||(op.db()===contexto.db&&op.raiz()===contexto.raiz&&op.dia()===contexto.dia&&entrevistaPermitida()===contexto.entrevistas));}catch(_){return false;}}
     function fechar(){
       versao++;receber=null;ultimo=null;
       if(off){off();off=null;}
       if(fonte){fonte.fechar();fonte=null;}
+      if(pessoalFonte){pessoalFonte.fechar();pessoalFonte=null;}
       if(painel){painel.destroy();painel=null;}
       sessao=null;contexto=null;
     }
@@ -25,6 +26,9 @@
       var a=op.autor();sessao={id:a.id,nome:a.nome};contexto={db:op.db(),raiz:raiz,dia:op.dia(),entrevistas:entrevistaPermitida()};
       fonte=op.dados.criar({db:op.db(),pode:permitido,podeEntrevista:function(){return permitido()&&typeof op.podeEntrevista==='function'&&op.podeEntrevista()===true;},autor:op.autor,agora:op.agora,aoSalvar:op.aoSalvar});
       var dados=fonte;
+      /* Pessoal da Márcia (21/dez/2026): marca e cancela só quem op.podePessoal deixa (Gestão e Diretoria). */
+      pessoalFonte=op.pessoal&&typeof op.pessoal.criar==='function'?op.pessoal.criar({db:op.db(),pode:permitido,podeMarcar:function(){try{return permitido()&&typeof op.podePessoal==='function'&&op.podePessoal()===true;}catch(_){return false;}},autor:op.autor,agora:op.agora}):null;
+      var pes=pessoalFonte;
       function carregar(dia){
         if(!permitido()){fechar();return Promise.reject(new Error('SEM_PERMISSAO'));}
         if(off){off();off=null;}
@@ -41,7 +45,7 @@
           });}catch(e){reject(e);}
         });
       }
-      painel=op.painel.montar(raiz,{podeEntrevista:typeof op.podeEntrevista==='function'&&op.podeEntrevista()===true,dia:op.dia(),clientes:op.clientes(),racas:op.racas,canonizarRaca:op.canonizarRaca,carregar:carregar,
+      painel=op.painel.montar(raiz,{podeEntrevista:typeof op.podeEntrevista==='function'&&op.podeEntrevista()===true,dia:op.dia(),clientes:op.clientes(),racas:op.racas,canonizarRaca:op.canonizarRaca,carregar:carregar,pessoal:pes?Object.assign({},op.pessoal,pes):null,
         observarMes:function(mes,cb){if(dados!==fonte||typeof dados.observarMes!=='function'){cb({mes:mes,estado:'falha',dias:{}});return function(){};}if(!permitido()){fechar();return function(){};}return dados.observarMes(mes,function(s){if(dados!==fonte)return;if(!permitido()){fechar();return;}cb(s);});},
         observar:function(dia,cb){if(!permitido()){fechar();return function(){};}if(ultimo&&ultimo.dia===dia){receber=cb;cb(ultimo);}return function(){if(receber===cb)receber=null;};},
         reenviarProjecao:function(cmd){if(dados!==fonte)return Promise.reject(new Error('SEM_PERMISSAO'));if(!permitido()){fechar();return Promise.reject(new Error('SEM_PERMISSAO'));}if(typeof op.reenviarProjecao!=='function')return Promise.reject(new Error('SEM_PERMISSAO'));return Promise.resolve(op.reenviarProjecao(cmd)).then(function(r){if(dados!==fonte)throw Error('SEM_PERMISSAO');if(!permitido()){fechar();throw Error('SEM_PERMISSAO');}return r;},function(e){if(dados===fonte&&!permitido())fechar();throw e;});},
@@ -58,6 +62,7 @@
     function usuario(){try{return typeof usuarioAtual==='function'?usuarioAtual():null;}catch(_){return null;}}
     function autor(){var u=usuario();if(!u)return null;var id=texto(u.monId||u.id||u.uid),nome=texto(u.pessoa||u.nome);return id&&nome?{id:id,nome:nome}:null;}
     function pode(){try{var u=usuario(),r=typeof papelDoCorpo==='function'?papelDoCorpo():u&&u.role;return !!u&&((typeof telaVemDoPapel==='function'&&telaVemDoPapel('agendamarcia',r)===true)||(typeof paginaConcedida==='function'&&paginaConcedida('agendamarcia')===true));}catch(_){return false;}}
+    function podePessoal(){try{var u=usuario(),r=typeof papelDoCorpo==='function'?papelDoCorpo():u&&u.role;return !!u&&['gestao','diretoria'].indexOf(String(r||''))>=0;}catch(_){return false;}}
     function clientes(){
       var lista=typeof PELUDINHOS!=='undefined'&&Array.isArray(PELUDINHOS)?PELUDINHOS:[];
       return lista.filter(function(p){try{return typeof pelInativo!=='function'||!pelInativo(p);}catch(_){return false;}}).map(function(p,i){
@@ -78,7 +83,7 @@
       if(atual&&atual.reutilizavel())return atual.abrir();
       root.agendaMarciaFechar();
       atual=criar({raiz:function(){return root.document.getElementById('agendaMarciaRoot');},db:function(){return typeof DB!=='undefined'?DB:null;},
-        pode:pode,podeEntrevista:function(){return typeof entrevistas155Pode==='function'&&entrevistas155Pode();},autor:autor,clientes:clientes,racas:function(){
+        pode:pode,podeEntrevista:function(){return typeof entrevistas155Pode==='function'&&entrevistas155Pode();},pessoal:root.ZeluzAgendaMarciaPessoal||null,podePessoal:podePessoal,autor:autor,clientes:clientes,racas:function(){
           if(typeof orcRacasAtualizar==='function')orcRacasAtualizar();
           return (typeof RACAS!=='undefined'&&Array.isArray(RACAS)?RACAS:[]).concat(typeof RACAS_CADASTRO!=='undefined'&&Array.isArray(RACAS_CADASTRO)?RACAS_CADASTRO:[]);
         },canonizarRaca:function(v){return typeof racaCanonica==='function'?racaCanonica(v):'';},dados:typeof root.ZeluzAgendaComposta150==='function'&&root.ZeluzAgendaMarciaEntrevistas?root.ZeluzAgendaComposta150(root.ZeluzAgendaMarcia,root.ZeluzAgendaMarciaEntrevistas):null,painel:root.ZeluzAgendaMarciaPainel,
