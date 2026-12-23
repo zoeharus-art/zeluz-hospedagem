@@ -743,6 +743,7 @@ const V = {
   noel: { n: 'Noel Teste', tutor: 'Nara Teste', raca: 'SRD' },
   nilo: { n: 'Nilo Teste', tutor: 'Otávio Teste', raca: 'SRD' },
   olga: { n: 'Olga Teste', tutor: 'Pia Teste', raca: 'SRD' },
+  pia: { n: 'Pia Teste', tutor: 'Quézia Teste', raca: 'SRD' },
 };
 const KV = {}; Object.keys(V).forEach((k) => { KV[k] = KEY(V[k].n, V[k].tutor); });
 function casaV() {
@@ -778,7 +779,11 @@ function casaV() {
   ag[KV.nilo]['novo_' + ms('2026-12-19T20:00:00') + '_na'] = med('Nilo Lançado Ontem Teste', ['10:00'], { dataInicio: '2026-12-19' });
   ag[KV.nilo]['novo_' + ms(DIA + 'T09:00:00') + '_nb'] = med('Nilo Lançado Hoje Teste', ['11:00'], { dataInicio: DIA });
   ag[KV.olga] = { o1: med('Olga Sem Data Teste', ['10:00'], { historico: [{ quem: 'X', acao: 'Mudou a dose' }] }), o2: med('Olga Data Ilegível Teste', ['11:00'], { historico: [{ quem: 'X', quando: 'ontem à tarde', acao: 'Mudou' }] }) };
+  // Pia: a estadia começou em 17/12 e ainda não passou pelo check-in: o mudado desde a entrada (18/12) toca; o de antes, não
+  ag[KV.pia] = { p_dentro: med('Pia Mudou na Estadia Teste', ['10:00'], { historico: [lancou('2026-11-01'), { quem: 'Recepção Teste', quando: '18/12 09:00', acao: 'Horário mudou de 09:00 para 10:00', ts: ms('2026-12-18T09:00:00') }] }),
+    p_antes: med('Pia Mudou Antes Teste', ['11:00'], { historico: [lancou('2026-11-01'), { quem: 'Recepção Teste', quando: '16/12 09:00', acao: 'Dose mudou de 1 para 2', ts: ms('2026-12-16T09:00:00') }] }) };
   const E = {
+    v_pia: { nome: V.pia.n, tutor: V.pia.tutor, refKey: KV.pia, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-17', saida: '2026-12-22', _ts: ms('2026-12-16T08:00:00') },
     v_caco: est(V.caco, { entrada: '2026-12-18', saida: DIA, status: 'finalizada', checkout: { ts: ms(DIA + 'T08:00:00'), quem: 'Recepção Teste' }, medicacao: [{ nome: 'Caco Confirmado Teste', agendaId: 'c_ok' }] }),
     // a saída antecipada grava status, saida, saida_real e encerradaEm (hospSaidaAntecipada)
     v_enzo: est(V.enzo, { entrada: '2026-12-18', status: 'encerrada', saida: DIA, saida_real: DIA, encerradaEm: DIA, saida_antecipada: { em: DIA, noites: 3, por: 'Gestão Teste' } }),
@@ -844,6 +849,8 @@ prova('AC5-nao', 'AC5 (a) (QA6128v2-07): o check-in com «Não» feito hoje: o r
 prova('AC4-semdata', 'AC4 (QA6128v2-08): sem check-in salvo, a linha do histórico sem data (ou com data que não se lê) não faz o remédio tocar — sem check-in, só o lançado com a data lida toca', async () => {
   const F = await filaV();
   assert.deepStrictEqual(doFilhot(F, KV.olga), []);
+  // a estadia sem check-in desde 17/12: o «desde» é o dia da entrada, não ontem
+  assert.deepStrictEqual(doFilhot(F, KV.pia), ['p_dentro|10:00']);
 });
 
 // QA6128v2-02: o «Salvar agenda» do Plantão e o «Salvar medicamentos» da Ficha, de ponta a ponta, no banco de mentira. Os dois
