@@ -21209,13 +21209,21 @@ return { criar };
   // tutor, Corrigir ou Acrescentar). O «Mudar comida e remédio» também grava `_ultimaEdicao`, e a troca de ficha grava uma
   // linha em `correcoes` («troca de ficha: …»), mas nenhum dos dois é o formulário. Estadia sem `origem` é de antes de o campo
   // existir: conta como check-in (na dúvida, toca).
+  // QA6128v3-02: o `_ultimaEdicao` do Acrescentar é REGRAVADO inteiro pelo «Mudar comida e remédio» seguinte (via
+  // 'mudar-comida-remedio'), e o sinal sumia: o remédio confirmado no Acrescentar parava de tocar. Por isso o sinal não depende
+  // de um campo que outra porta sobrescreve: (1) o carimbo próprio `checkinFeito` ({ts, quem, via}), gravado pelo Acrescentar
+  // e pelo Corrigir (desde a versão desta story), que nenhuma outra porta grava nem apaga; (2) para o dado que já está no banco
+  // (Acrescentar de antes desta versão), o `gate_conferido`, que só o formulário grava (o check-in novo, o Acrescentar e o
+  // Corrigir; nem a aba Hóspedes, nem a pernoite da recepção, nem o «Mudar comida e remédio», nem a troca de ficha); (3) o
+  // `_ultimaEdicao` que não é do «Mudar comida e remédio», como antes.
   function medEstadiaPassouCheckin(e){
     e=e||{}; var o=String(e.origem||'');
     if(o!=='aba-hospedes' && o!=='pernoite-recepcao') return true;
     var c=e.correcoes, ue=e._ultimaEdicao;
     c=Array.isArray(c)?c:((c && typeof c==='object')?Object.keys(c).map(function(k){ return c[k]; }):[]);
     var temCorr=c.some(function(x){ return x && String(x.motivo||'').indexOf('troca de ficha:')!==0; });
-    return !!(e.assinatura || e.assinado_por || typeof e.entregaSemTutor==='boolean' || temCorr
+    return !!(e.checkinFeito || typeof e.gate_conferido==='boolean'
+      || e.assinatura || e.assinado_por || typeof e.entregaSemTutor==='boolean' || temCorr
       || (ue && typeof ue==='object' && ue.via!=='mudar-comida-remedio'));
   }
   // A estadia que vale para o remédio de um FILHOt da lista de hoje (h, chave da agenda), no dia `hoje`:
@@ -87618,7 +87626,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         // Corrigir SUBSTITUI: se o "sem ração" saiu da tela, ele sai da estadia também.
         alimentacao:(P.alimSem||null),
         correcoes:hist, _ts:Date.now(),
-        _ultimaEdicao:{quem:(P.correcao&&P.correcao.quem)||quemSou(), ts:Date.now(), corrigiu:(P.correcao&&P.correcao.diff)||[]}
+        _ultimaEdicao:{quem:(P.correcao&&P.correcao.quem)||quemSou(), ts:Date.now(), corrigiu:(P.correcao&&P.correcao.diff)||[]},
+        // 6.128 (QA6128v3-02): o carimbo próprio do formulário — nenhuma outra porta grava nem apaga (o «Mudar comida e remédio»
+        // regrava o `_ultimaEdicao` inteiro): é por ele que o alarme sabe que esta estadia passou pelo check-in
+        checkinFeito:{ts:Date.now(), quem:(P.correcao&&P.correcao.quem)||quemSou(), via:(P.substituir?'substituir':'corrigir')}
       };
       // SUBSTITUIR troca também quem assinou e a assinatura: a tela exigiu as novas (QA42 F3).
       if(P.substituir){ _upCorr.assinatura=P.sig||null; _upCorr.assinado_por=assinado||null; _upCorr.entregaSemTutor=!!P.semTutor; _upCorr.quemDeixou=(P.quemDeixou||null); }
@@ -87716,7 +87727,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         // Acrescentar SOMA e nunca tira: o "sem ração" já registrado continua valendo se
         // ninguém o marcou de novo nesta passada.
         alimentacao:(P.alimSem||antes.alimentacao||null),
-        _ts:Date.now(), _ultimaEdicao:{quem:quemSou(), ts:Date.now(), acrescentou:novosItens}
+        _ts:Date.now(), _ultimaEdicao:{quem:quemSou(), ts:Date.now(), acrescentou:novosItens},
+        // 6.128 (QA6128v3-02): o carimbo próprio do formulário (o «Mudar comida e remédio» regrava o `_ultimaEdicao` inteiro)
+        checkinFeito:{ts:Date.now(), quem:quemSou(), via:'acrescentar'}
       }));
       if(novosItens.length){
         ops.push(DB.ref('auaulandia/estadias/'+estadiaId+'/conferencia').update({
