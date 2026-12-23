@@ -19627,10 +19627,11 @@ return { criar };
     var m=(typeof MAG_RESUMO!=='undefined'&&MAG_RESUMO)||{};
     var pe='<div class="fd-pe">Marcar a refeição e dar o remédio: nos tópicos Alimentação e Medicamento, logo abaixo.</div></div>';
     if(m.carregando) return out+linha('Remédio', 'lendo a agenda…', '')+pe;
-    var doses=[];
+    var doses=[], ctxEst=medCtxDaFicha(h);   // 6.128 (AC13): o remédio da estadia passada não é remédio do turno
     try{ Object.keys((typeof MED_AGENDA_ITENS!=='undefined'&&MED_AGENDA_ITENS)||{}).forEach(function(id){
       var it=MED_AGENDA_ITENS[id]||{};
       if(it.suspenso || !medVigenteEm(it) || medItemAnulado(it)) return;
+      if(!medValeNaEstadia(it, id, ctxEst, MED_AGENDA_ITENS)) return;
       (it.horarios||[]).forEach(function(x){
         if(typeof ZeluzPlantaoTurno!=='undefined' && !ZeluzPlantaoTurno.doseNoTurno(x,agora)) return;
         doses.push({h:String(x||''), n:String(it.nome||'remédio')});
@@ -19902,9 +19903,12 @@ return { criar };
   // Com o registro de hoje (log), a dose já registrada — aqui ou em outro aparelho; a anulada não conta — sai.
   function fichaDosesHojeDe(h, key, itens, log, dentro, hoje){
     var out=[], L=(log && key && log[key])||{};
+    // 6.128: a mesma regra da estadia que a fila do alarme usa (só o confirmado no check-in, ou o mudado durante a estadia).
+    var ctxEst=medEstadiaDoFilhot(h, key, (typeof EST_TODAS!=='undefined'?EST_TODAS:{})||{}, (typeof CF_ESTADIAS_LIDO!=='undefined')&&CF_ESTADIAS_LIDO===true, hoje);
     Object.keys(itens||{}).forEach(function(id){
       var it=itens[id]||{};
       if(it.suspenso || medItemAnulado(it) || !medVigenteEm(it, hoje)) return;
+      if(!medValeNaEstadia(it, id, ctxEst, itens)) return;
       (it.horarios||[]).forEach(function(hh){
         var x=minutosAte(hh); if(x===null || x>dentro) return;
         if(L[magDoseId(id, hh)]) return;
@@ -21072,6 +21076,190 @@ return { criar };
     var pe=((it||{}).paradoEm && typeof it.paradoEm==='object')?it.paradoEm:{}, dia=fmtBR(String(pe.data||''));
     return 'Voltou a tocar depois do «Parou de tomar»'+(dia?(' de '+dia):'')+(pe.quem?(' ('+String(pe.quem)+')'):'')
       +'. Para encerrar: «Parou de tomar» na ficha (aba Medicamentos).';
+  }
+  // ===== STORY 6.128 — O REMÉDIO DA ESTADIA (Adriana, 20/12/2026; resposta 89, 22/12/2026) ==========================
+  // «tem que tirar esse despertador… na hora de fazer o check-in, está pegando dados antigos e os peludos não estão
+  // tomando». E a 89: «remédio antigo não toca e nem de quem não está na hospedagem». A agenda continua uma por FILHOt, para
+  // sempre, e não é parada nem apagada: o Day Care e o cadastro leem a mesma agenda («uma fonte só», 22/09). O que muda é o
+  // que TOCA: o alarme e a ficha do Plantão valem só o remédio confirmado no check-in DESTA estadia (a lista `medicacao`
+  // dela, pelo `agendaId` ou pelo nome, como o próprio check-in casa) ou lançado ou mudado durante ela. Sem check-in salvo,
+  // sem estadia ativa ou com a estadia encerrada, nada toca. Na dúvida (o índice das estadias ainda não chegou, uma data que
+  // não se lê, a estadia sem lista com «Sim»), toca como antes: o pior erro é o remédio confirmado não tocar. As funções
+  // abaixo são PURAS (não leem nem gravam no banco): é nelas que a prova morde (tests/remedio-da-estadia209.test.js).
+  // O dia de um instante, no relógio do aparelho (o mesmo de zHojeISO; nunca toISOString, que é o dia de Londres).
+  function medDiaLocalDe(ms){
+    var n=Number(ms); if(!isFinite(n) || n<=0) return '';
+    var d=new Date(n); if(isNaN(d.getTime())) return '';
+    var p=function(x){ return String(x).padStart(2,'0'); };
+    return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
+  }
+  function medIsoValido(y, m, d){
+    var dt=new Date(y, m-1, d); if(dt.getFullYear()!==y || dt.getMonth()!==m-1 || dt.getDate()!==d) return '';
+    return String(y)+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
+  }
+  // O dia de um `quando` do histórico: «dd/mm HH:MM» (agoraBR, sem ano: o ano é o da data mais recente que não passa de
+  // hoje — uma estadia não dura um ano) ou «dd/mm/aaaa, HH:MM:SS» (a reserva do «Salvar agenda», com ano). '' = não sei.
+  function medDiaDoQuando(q, hoje){
+    var s=String(q==null?'':q).trim(), m, y, mo, d;
+    if((m=/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(s))){ y=+m[1]; mo=+m[2]; d=+m[3]; }
+    else if((m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:$|[,\s])/.exec(s))){ d=+m[1]; mo=+m[2]; y=+m[3]; }
+    else if((m=/^(\d{1,2})\/(\d{1,2})(?:$|\s)/.exec(s))){
+      d=+m[1]; mo=+m[2]; var hy=Number(String(hoje||'').slice(0,4)); if(!hy) return '';
+      y=hy; var este=medIsoValido(y, mo, d); if(!este || este>String(hoje)) y=hy-1;
+    }
+    else return '';
+    return medIsoValido(y, mo, d);
+  }
+  // O dia mais recente em que o item foi criado ou mudado, pelo que as portas já gravam (não há carimbo único): os
+  // milissegundos do id (novo_ do Plantão, fmn_ da Ficha › Medicamentos, vet_ do Cuidado Vet), o `historico` (ts, ou o
+  // `quando`), o «Voltou a tomar» (`retomadoEm`) e o «Parou de tomar» (`paradoEm`). O `informado_por.ts` NÃO conta: o
+  // «Salvar medicamentos» da Ficha carimba todos os itens a cada salvar. Linha do histórico sem data legível: naoSei.
+  function medDiaMudanca(it, id, hoje){
+    it=it||{}; var dias=[], naoSei=false;
+    var m=/^(?:novo|fmn|vet)_(\d{10,})_/.exec(String(id||'')); if(m){ var d0=medDiaLocalDe(m[1]); if(d0) dias.push(d0); }
+    var hs=it.historico; hs=Array.isArray(hs)?hs:((hs && typeof hs==='object')?Object.keys(hs).map(function(k){ return hs[k]; }):[]);
+    hs.forEach(function(h){
+      if(!h || typeof h!=='object') return;
+      var d=(Number(h.ts)>0)?medDiaLocalDe(h.ts):'';
+      if(!d && h.quando) d=medDiaDoQuando(h.quando, hoje);
+      if(d) dias.push(d); else naoSei=true;
+    });
+    if(/^\d{4}-\d{2}-\d{2}$/.test(String(it.retomadoEm||''))) dias.push(String(it.retomadoEm));
+    var pe=(it.paradoEm && typeof it.paradoEm==='object')?it.paradoEm:null;
+    if(pe){ var dp=/^\d{4}-\d{2}-\d{2}$/.test(String(pe.data||''))?String(pe.data):medDiaLocalDe(pe.ts); if(dp) dias.push(dp); }
+    return {dia:dias.sort().pop()||'', naoSei:naoSei};
+  }
+  // O item está na lista do check-in? Pelo id que a lista guarda (ciMedsToLista) ou pelo nome (jsNorm: acento, maiúscula e
+  // espaço sobrando não contam), como o Acrescentar do check-in soma.
+  function medNaListaDaEstadia(it, id, lista){
+    var n=jsNorm(String((it||{}).nome||''));
+    return (lista||[]).some(function(m){
+      if(!m || typeof m!=='object') return false;
+      if(m.agendaId && String(m.agendaId)===String(id)) return true;
+      return !!n && jsNorm(String(m.nome||''))===n;
+    });
+  }
+  // A lista do check-in (o banco não guarda lista vazia: o «Não» fica sem o campo).
+  function medListaDaEstadia(e){
+    var L=(e||{}).medicacao;
+    L=Array.isArray(L)?L:((L && typeof L==='object')?Object.keys(L).map(function(k){ return L[k]; }):[]);
+    return L.filter(function(m){ return m && typeof m==='object' && (m.nome || m.agendaId); });
+  }
+  // A chave da agenda que a estadia aponta (a mesma limpeza de medAgendaKey). Depois da troca de ficha, é a ficha certa.
+  function medEstadiaChave(e){ return String((e||{}).refKey||'').toLowerCase().replace(/[.#$\[\]\/]/g,'-'); }
+  // A estadia é deste FILHOt? Pela chave; sem chave na estadia, pelo nome E pelo tutor juntos (nunca só o tutor: irmãos).
+  function medEstadiaEhDoFilhot(e, h, key){
+    var k=medEstadiaChave(e); if(k) return k===String(key||'');
+    var nE=jsNorm(String((e||{}).nome||''));
+    return !!nE && nE===jsNorm(String((h||{}).nome||'')) && jsNorm(String((e||{}).tutor||''))===jsNorm(String((h||{}).tutor||''));
+  }
+  // Check-in salvo: a estadia passou pelo formulário do check-in. A aba Hóspedes e a pernoite da recepção gravam estadia SEM
+  // check-in (copiando a ficha da vez passada); elas só contam depois de passar pelo formulário (assinatura, entrega sem o
+  // tutor, Corrigir ou Acrescentar). O «Mudar comida e remédio» também grava `_ultimaEdicao`, e a troca de ficha grava uma
+  // linha em `correcoes` («troca de ficha: …»), mas nenhum dos dois é o formulário. Estadia sem `origem` é de antes de o campo
+  // existir: conta como check-in (na dúvida, toca).
+  function medEstadiaPassouCheckin(e){
+    e=e||{}; var o=String(e.origem||'');
+    if(o!=='aba-hospedes' && o!=='pernoite-recepcao') return true;
+    var c=e.correcoes, ue=e._ultimaEdicao;
+    c=Array.isArray(c)?c:((c && typeof c==='object')?Object.keys(c).map(function(k){ return c[k]; }):[]);
+    var temCorr=c.some(function(x){ return x && String(x.motivo||'').indexOf('troca de ficha:')!==0; });
+    return !!(e.assinatura || e.assinado_por || typeof e.entregaSemTutor==='boolean' || temCorr
+      || (ue && typeof ue==='object' && ue.via!=='mudar-comida-remedio'));
+  }
+  // A estadia que vale para o remédio de um FILHOt da lista de hoje (h, chave da agenda), no dia `hoje`:
+  //   {modo:'lista', lista, entrada, …}  vale a lista do check-in e o mudado durante a estadia;
+  //   {modo:'aguardando', …}             nada toca (sem check-in salvo, sem estadia ativa, estadia encerrada ou vencida);
+  //   {modo:'tudo', …}                   como antes: toca o que está em vigor na agenda (índice sem ler, duas estadias
+  //                                      ativas, estadia sem lista com «Sim» ou sem resposta, a mascote).
+  // `aviso`: a frase para a ficha do Plantão. A estadia vencida sem baixa vale até 1 dia depois da saída (a janela do
+  // «dormiu, sai hoje» da planilha); mais que isso traria de volta a estadia antiga esquecida aberta.
+  function medEstadiaDoFilhot(h, key, todas, lido, hoje){
+    h=h||{}; hoje=String(hoje||'');
+    if(h.mascote) return {modo:'tudo', motivo:'mascote', aviso:''};
+    if(!lido) return {modo:'tudo', motivo:'indice', parcial:true, aviso:''};
+    var minhas=[];
+    Object.keys(todas||{}).forEach(function(id){ var e=(todas||{})[id]; if(e && typeof e==='object' && medEstadiaEhDoFilhot(e, h, key)) minhas.push({id:id, e:e}); });
+    var ativas=minhas.filter(function(x){ return String(x.e.status||'ativa')==='ativa'; });
+    var cobrem=ativas.filter(function(x){ return mcrAgoraNaCasa(x.e, hoje); });
+    var nome=String(h.nome||'')||'este FILHOt';
+    if(cobrem.length>1) return {modo:'tudo', motivo:'duas', aviso:'Há '+cobrem.length+' hospedagens ativas deste FILHOt ao mesmo tempo. Resolva em Hóspedes antes (Gestão).'};
+    var esc=cobrem[0]||null, avisoDatas='';
+    if(!esc){
+      var venc=ativas.filter(function(x){ return x.e.saida && String(x.e.saida)<hoje && (!x.e.entrada || String(x.e.entrada)<=hoje); })
+        .sort(function(a, b){ return String(b.e.saida).localeCompare(String(a.e.saida)) || ((Number(b.e._ts)||0)-(Number(a.e._ts)||0)); })[0];
+      if(venc && !minhas.some(function(x){ return x!==venc && String(x.e.status||'ativa')!=='cancelada' && String(x.e.entrada||'')>String(venc.e.entrada||''); })){
+        var sd=String(venc.e.saida);
+        avisoDatas='A saída de '+nome+' era '+sd.slice(8,10)+'/'+sd.slice(5,7)+': confira as datas em Hóspedes';
+        if(sd===addDiasISO(hoje,-1)) esc=venc;
+        else return {modo:'aguardando', motivo:'vencida', aviso:avisoDatas};
+      }
+    }
+    if(!esc) return {modo:'aguardando', motivo:(ativas.length?'fora-das-datas':'sem-estadia'), aviso:''};
+    var e=esc.e, base={id:esc.id, entrada:String(e.entrada||''), hoje:hoje, aviso:avisoDatas};
+    if(!medEstadiaPassouCheckin(e)) return Object.assign(base, {modo:'aguardando', motivo:'sem-checkin'});
+    var lista=medListaDaEstadia(e);
+    if(lista.length) return Object.assign(base, {modo:'lista', lista:lista});
+    if(String(((e.ficha||{}).medEmUso)||'')==='Não') return Object.assign(base, {modo:'lista', lista:[]});
+    return Object.assign(base, {modo:'tudo', motivo:'sem-lista',
+      aviso:[avisoDatas, 'O check-in de '+nome+' não tem a lista de remédios: confirme com a recepção'].filter(Boolean).join('. ')});
+  }
+  // O item da agenda (em vigor) toca nesta estadia? Na lista do check-in, ou criado ou mudado no dia da entrada ou depois.
+  // A corrente inteira conta (medCorrenteDe): a troca de horário por datas e o «Voltou a tomar» criam o item novo com id
+  // determinístico, sem os milissegundos, e o remédio confirmado continua tocando.
+  function medValeNaEstadia(it, id, ctx, itens){
+    if(!ctx || (ctx.modo!=='lista' && ctx.modo!=='aguardando')) return true;
+    if(ctx.modo==='aguardando') return false;
+    itens=itens||{};
+    var cor=itens[id]?medCorrenteDe(itens, id):[]; if(!cor.length) cor=[String(id)];
+    for(var i=0;i<cor.length;i++){
+      var x=cor[i], ix=((String(x)===String(id))?it:itens[x])||{};
+      if(medNaListaDaEstadia(ix, x, ctx.lista)) return true;
+      var mu=medDiaMudanca(ix, x, ctx.hoje);
+      if(mu.naoSei){ try{ console.warn('[6.128] data do histórico ilegível em '+x+': o remédio toca (na dúvida, toca)'); }catch(e){} /* silencioso de propósito: o registro é para o QA */ return true; }
+      if(mu.dia && mu.dia>=String(ctx.entrada||'')) return true;
+    }
+    return false;
+  }
+  // O contexto da estadia do FILHOt aberto na ficha do Plantão, no dia da ficha.
+  function medCtxDaFicha(h){
+    try{ h=h||currentHosp; if(!h) return null;
+      return medEstadiaDoFilhot(h, medAgendaKey(h), (typeof EST_TODAS!=='undefined'?EST_TODAS:{})||{}, (typeof CF_ESTADIAS_LIDO!=='undefined')&&CF_ESTADIAS_LIDO===true, dataKeyAtual()); }
+    catch(e){ return null; } /* silencioso de propósito: sem o contexto, a ficha mostra como antes (na dúvida, toca) */
+  }
+  // O que a ficha do Plantão diz acima das doses: o aviso da estadia, «Aguardando check-in» e o bloco da estadia passada.
+  // `fora`: os remédios em vigor que não valem nesta estadia ({it, id}).
+  function medEstadiaFichaHTML(ctx, fora){
+    if(!ctx) return '';
+    var out='', linha=function(t, cor){ return '<div class="hint" style="margin:0 0 10px;font-weight:700'+(cor?(';color:'+cor):'')+'">'+t+'</div>'; };
+    if(ctx.aviso) out+=linha(escAttr(ctx.aviso)+'.', 'var(--crm-atencao-text)');
+    fora=fora||[];
+    if(ctx.modo==='aguardando'){
+      var nomes=[]; fora.forEach(function(x){ var n=String((x.it||{}).nome||'').trim(); if(n && nomes.indexOf(n)<0) nomes.push(n); });
+      out+=linha(nomes.length?('Aguardando check-in — da última vez tomava: '+escAttr(nomes.join(', '))):'Aguardando check-in', 'var(--z-blue)');
+      return out;
+    }
+    if(!fora.length) return out;
+    out+='<div class="med-estadia-passada" style="margin:0 0 12px;padding:10px 12px;border:1.5px dashed var(--line);border-radius:12px">'
+      +'<div style="font-weight:800;color:var(--muted);font-size:14px;margin-bottom:4px">Da estadia passada, não confirmado neste check-in</div>';
+    fora.forEach(function(x){
+      var it=x.it||{}, dose=(typeof medDoseTxt==='function')?medDoseTxt(it):'', hs=(it.horarios||[]).join(', ');
+      var desde=/^\d{4}-\d{2}-\d{2}$/.test(String(it.dataInicio||''))?String(it.dataInicio):medDiaMudanca(it, x.id, '').dia;
+      out+='<div style="font-size:13.5px;color:var(--muted);font-weight:600;margin-top:3px">'+escAttr(it.nome||'remédio')
+        +(dose?(' · '+escAttr(dose)):'')+(hs?(' · '+escAttr(hs)):'')+(desde?(' · desde '+desde.slice(8,10)+'/'+desde.slice(5,7)):'')+'</div>';
+    });
+    return out+'</div>';
+  }
+  // A assinatura do que a fila do alarme lê das estadias: muda quando a estadia de quem está na lista de hoje muda (status,
+  // datas, lista do check-in, a resposta «medicação em uso»). mcrRearmarAlarme refaz a fila quando ela muda.
+  function medAssinaturaEstadias(){
+    try{
+      var lido=(typeof CF_ESTADIAS_LIDO!=='undefined')&&CF_ESTADIAS_LIDO===true, todas=(typeof EST_TODAS!=='undefined'?EST_TODAS:{})||{}, dia=dataKeyAtual();
+      return ((typeof hospedes!=='undefined' && hospedes)||[]).map(function(h){
+        var key=medAgendaKey(h), c=medEstadiaDoFilhot(h, key, todas, lido, dia);
+        return key+'='+JSON.stringify([c.modo, c.id||'', c.entrada||'', c.aviso||'', (c.lista||[]).map(function(m){ return [m.agendaId||'', jsNorm(String(m.nome||''))]; })]);
+      }).sort().join('\n');
+    }catch(e){ return ''; } /* silencioso de propósito: sem a assinatura, a fila se refaz na próxima leitura da lista de hóspedes */
   }
   // Lê os campos extras (local da pomada + período) de uma linha .magitem compartilhada.
   function coletarExtrasMed(el){
@@ -24210,13 +24398,15 @@ return { criar };
   function renderRelMedConfirm(){
     var slots=document.querySelectorAll('.med-confirm-slot'); if(!slots.length) return;
     var meds=[];
-    var medsForaDeVigencia=[];
+    var medsForaDeVigencia=[], ctxEst=medCtxDaFicha(currentHosp);
     try{ Object.keys(MED_AGENDA_ITENS||{}).forEach(function(id){ var it=MED_AGENDA_ITENS[id]||{};
       if(it.suspenso){ medsForaDeVigencia.push(Object.assign({__id:id,__motivo:'suspensa pela veterinária'}, it)); return; }
       if(medItemAnulado(it)){ medsForaDeVigencia.push(Object.assign({__id:id,__motivo:'lançado por engano (anulado)'}, it)); return; }   // 6.58
       // Item 10 — a pomada Crema 64 da Dolly "sumiu" do plantão porque o período dela terminou
       // em 29/07. Sumir sem dizer nada parece defeito do sistema: agora aparece como ENCERRADA.
       if(typeof medVigenteEm==='function' && !medVigenteEm(it)){ medsForaDeVigencia.push(Object.assign({__id:id,__motivo:(it.dataFim?('terminou em '+((typeof ciBRdata==='function')?ciBRdata(it.dataFim):it.dataFim)):'fora do período')}, it)); return; }
+      // 6.128 (AC13): o remédio que não vale nesta estadia não é perguntado («Foi dado?»): vai para a lista de fora, com o motivo.
+      if(!medValeNaEstadia(it, id, ctxEst, MED_AGENDA_ITENS)){ medsForaDeVigencia.push(Object.assign({__id:id,__motivo:(ctxEst&&ctxEst.modo==='aguardando')?'aguardando check-in':'da estadia passada, não confirmado neste check-in'}, it)); return; }
       meds.push(Object.assign({__id:id}, it)); }); }catch(e){ _logFalhaGrav('renderRelMedConfirm', e); }
     var temMeds=meds.length>0||medsForaDeVigencia.length>0;
     slots.forEach(function(slot){
@@ -24314,12 +24504,15 @@ return { criar };
     // Estoque de entrada não interessa a quem só dá o remédio (plantonista): esconde pra ela.
     const _magRole=(document.body.dataset.role||''); const estoqueHTML=(_magRole==='plantonista')?'':renderEstoqueResumo();
     const rows=[]; let _itensVivos=0;   // _itensVivos: o número do tópico MEDICAMENTO (27/out/2026)
+    // 6.128 (AC13, AC14): o remédio que não vale nesta estadia (da estadia passada, ou sem check-in salvo) não pede dose:
+    // vai para o bloco «Da estadia passada…» ou para o «Aguardando check-in». A dose dele já registrada hoje continua.
+    const _ctxEst=medCtxDaFicha(currentHosp), _foraEst=[];
     Object.keys(MED_AGENDA_ITENS).forEach(function(id){
       const it=MED_AGENDA_ITENS[id]||{};
       if(it.suspenso) return; // Onda 3: suspensa pela vet — não pede dose nem entra no placar do dia
       if(!medVigenteEm(it)) return; // fora da janela início→fim (ou uso encerrado) — não pede dose hoje
       // 6.58: o remédio «lançado por engano» não pede dose — só as doses já registradas hoje aparecem
-      const remAnulado=medItemAnulado(it);
+      const remAnulado=medItemAnulado(it) || (function(){ if(medValeNaEstadia(it, id, _ctxEst, MED_AGENDA_ITENS)) return false; _foraEst.push({it:it, id:id}); return true; })();
       if(!remAnulado) _itensVivos++;
       (it.horarios||[]).forEach(function(h){
         const doseId=magDoseId(id,h); const log=MED_AGENDA_LOG[doseId];
@@ -24339,7 +24532,8 @@ return { criar };
     Object.keys(MED_AGENDA_LOG).forEach(function(doseId){
       const log=MED_AGENDA_LOG[doseId]; if(log&&log.avulso) rows.push({id:null,doseId:doseId,nome:log.nome,q:log.q,u:log.u,local:log.local||'',obs:log.motivo||'',h:log.horario,feito:medDoseValendo(log),quem:log.quem,ts:log.ts,avulso:true,reg:log,anulada:!!log.anulada});
     });
-    if(!rows.length){ el.innerHTML=estoqueHTML+placarHTML+'<div class="hint">Nenhum horário agendado para hoje.</div>';
+    const _estHTML=medEstadiaFichaHTML(_ctxEst, _foraEst);
+    if(!rows.length){ el.innerHTML=estoqueHTML+_estHTML+placarHTML+(_ctxEst&&_ctxEst.modo==='aguardando'?'':'<div class="hint">Nenhum horário agendado para hoje.</div>');
       MAG_RESUMO={itens:_itensVivos, pend:0, atrasadas:0, proxima:'', lista:[], outroTurno:[], hoje:fichaEhHoje(), hora:fichaHoraAgora()};
       try{ fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: o cabeçalho dos tópicos é redesenho de tela */
       return; }
@@ -24374,7 +24568,7 @@ return { criar };
       +(_semRegistroMag.length?('<div class="hint" style="margin:0 0 10px;color:var(--crm-critico);font-weight:700">Do outro plantão, sem registro: '
         +escAttr(_semRegistroMag.sort().join(', '))+'. Avise a gestão.</div>'):'')):'';
     if(_turnoMag && !unicas.length){
-      el.innerHTML=estoqueHTML+_avisoTurnoMag+'<div class="hint">Nenhum remédio neste plantão.</div>';
+      el.innerHTML=estoqueHTML+_estHTML+_avisoTurnoMag+'<div class="hint">Nenhum remédio neste plantão.</div>';
       MAG_RESUMO={itens:_itensVivos, pend:0, atrasadas:0, proxima:'', turnoVazio:true, lista:[], outroTurno:_semRegistroMag.slice().sort(), hoje:true, hora:_turnoMag};
       try{ fichaTopicosPintar(); }catch(e){} /* silencioso de propósito: o cabeçalho dos tópicos é redesenho de tela */
       return;
@@ -24411,7 +24605,7 @@ return { criar };
     };
     const _grupos=[], _gi={};
     unicas.forEach(function(r){ const h=r.h||'--:--'; if(_gi[h]==null){ _gi[h]=_grupos.length; _grupos.push({h:h, rows:[]}); } _grupos[_gi[h]].rows.push(r); });
-    el.innerHTML=estoqueHTML+(_turnoMag?_avisoTurnoMag:placarHTML)+_grupos.map(function(g){
+    el.innerHTML=estoqueHTML+_estHTML+(_turnoMag?_avisoTurnoMag:placarHTML)+_grupos.map(function(g){
       const tudo=g.rows.every(function(r){ return r.feito; });
       if(tudo && !(MAG_HORA_ABERTA||{})[g.h]){
         const quem=(g.rows[g.rows.length-1]||{}).quem||'?';
@@ -41284,14 +41478,20 @@ return { criar };
     var ger=++__medAgendaGeracao;
     var lista=[], susp={}, diaCarga=dataKeyAtual();   // o dia da lista de hóspedes desta carga (6.47, 4ª rodada: MED_AGENDA_DIA); susp: 5ª rodada
     __medAgendaFalhas=0;
+    // 6.128 (resposta 89 da Adriana: «remédio antigo não toca e nem de quem não está na hospedagem»): o índice das
+    // estadias diz o que vale nesta estadia. Índice ainda não lido: toca como antes e o retrato do vigia sai «parcial».
+    var estLido=(typeof CF_ESTADIAS_LIDO!=='undefined') && CF_ESTADIAS_LIDO===true, estTodas=(typeof EST_TODAS!=='undefined'?EST_TODAS:{})||{};
+    if(!estLido) __medAgendaFalhas++;
     const jobs=(hospedes||[]).map(function(h){
       const key=medAgendaKey(h); if(!key) return Promise.resolve();
       return DB.ref('auaulandia/medicacao-agenda/'+key+'/itens').once('value').then(function(s){
         const itens=s.val(); if(!itens) return;
+        var ctxEst=medEstadiaDoFilhot(h, key, estTodas, estLido, diaCarga);
         Object.keys(itens).forEach(function(id){
           const it=itens[id]||{};
           if(it.suspenso || medItemAnulado(it)){ susp[key+'__'+id]=1; return; } // Onda 3: medicação suspensa pela vet não gera alarme (mata o caso Hulk); 6.47: o adiado dela não volta; 6.58: nem a anulada
           if(!medVigenteEm(it)) return; // parou no dia do término (ou ainda não começou) — não gera alarme
+          if(!medValeNaEstadia(it, id, ctxEst, itens)) return; // 6.128: da estadia passada, ou sem check-in salvo — não toca
           // saidaHoje (6.47): quem tem saída neste dia — a dose da noite dele não toca depois da meia-noite.
           // continuaEm (6.54, K17): o remédio que trocou de horário por datas continua AMANHÃ no item novo; a dose
           // dele de hoje, atrasada, não toca além da metade do intervalo até a 1ª dose do novo (medOntemTeto).
@@ -84463,6 +84663,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   var CI_MED_LIDO=null;
   // A leitura em andamento (para quem precisa da lista pronta, como «Começar a correção por esta versão»).
   var CI_MED_LENDO=null;
+  // 6.128 (AC17): o estado da leitura dos remédios de antes deste check-in: {key, fim, ok, avisado}. O «Não» do Salvar espera
+  // por ela (senão os remédios de antes chegariam depois do salvar e ficariam sem o «já não toma mais»).
+  var CI_MED_LER=null, __ciMedEsperando=false;
   // O que o Salvar leva da medicação: quem parou, o "Não", e o que a tela carregou (QA46 M3 —
   // num lugar só, com prova de comportamento).
   function ciMedPacoteCampos(){
@@ -84500,27 +84703,17 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         ms.textContent='Ao salvar, '+(nomes.length>1?('os remédios da ficha ('+nomes.join(', ')+') ficam'):('o remédio da ficha ('+(nomes[0]||'sem nome')+') fica'))
           +' como "já não toma mais", com o seu nome. Nenhum alarme '+(nomes.length>1?'deles':'dele')+' toca.';
       } else if(v==='Não'){ ms.style.color='var(--muted)'; ms.textContent='Sem medicação nesta estadia: nenhum alarme toca.'; }
-      else if(ficha.length){ ms.style.color='var(--crm-atencao-text)'; ms.textContent='Medicação que já está na ficha deste FILHOt — confirme com o tutor: Confirmado ou Mudou em cada item, ou "Tudo igual" se nada mudou. O check-in não fecha sem isso.'; }
+      else if(ficha.length){ ms.style.color='var(--crm-atencao-text)'; ms.textContent='Medicação que já está na ficha deste FILHOt — confirme com o tutor: Confirmado ou Mudou em cada item. O check-in não fecha sem isso.'; }
       else ms.textContent='';
     }
     try{ if(typeof zLimparFaltaEm==='function') zLimparFaltaEm('ciMedEmUso'); }catch(e){} /* silencioso de propósito: limpar marcação de falta — falhar não muda dado nenhum */
     ciMedTudoIgualRender();
   }
+  // 6.128 (AC16): sem o «Tudo igual — confirmar todos». Cada remédio de antes é confirmado na própria linha
+  // («Confirmado» ou «Mudou»): confirmar todos com 1 toque era confirmar o que ninguém perguntou ao tutor. O lugar fica vazio.
   function ciMedTudoIgualRender(){
     var box=document.getElementById('ciMedTudoIgual'); if(!box) return;
-    var falta=ciMedFichaLinhas().filter(function(el){ return !el.dataset.conf; });
-    if(ciMedEmUso()==='Não' || !falta.length){ box.innerHTML=''; return; }
-    box.innerHTML='<button type="button" class="btn" style="width:100%;padding:12px 14px;font-size:14.5px;font-weight:800;border:1.5px solid #1E8449;background:#1E8449;color:var(--z-cream)" onclick="ciMedTudoIgual()">'
-      +'Tudo igual — confirmar todos ('+falta.length+')</button>'
-      +'<div class="hint" style="margin:5px 0 10px">Quando o tutor disser que nada mudou: nome, dose e horários iguais aos da ficha. Se algo mudou, toque em <strong>Mudou</strong> só naquele.</div>';
-  }
-  function ciMedTudoIgual(){
-    if(typeof canEditCheckinMed==='function' && !canEditCheckinMed()){ ciMedSemPermissao(); return; }
-    ciMedFichaLinhas().forEach(function(el){
-      if(el.dataset.conf) return;
-      var b=el.querySelector('.ci-med-conf button[data-cf="ok"]'); if(b) ciMedConfSet(b,'ok');
-    });
-    ciMedTudoIgualRender();
+    box.innerHTML='';
   }
   // Os remédios da ficha que o tutor disse que NÃO estão em uso: {id, nome}. É isto que o
   // salvar marca como "já não toma mais" (o mesmo registro do "Parou" da aba Medicamentos).
@@ -84713,14 +84906,15 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(!DB) return; const key=ciKey(); if(!key) return;
     // 6.66 (AC1.4): o carimbo `_ts` da agenda é lido ANTES dos itens e guardado com eles (CI_MED_LIDO). Lido antes: se outro
     // aparelho gravar entre as duas leituras, o carimbo fica velho e a trava do Salvar recusa (o lado seguro).
-    var _tsLido=null, _tsOk=false;
+    var _tsLido=null, _tsOk=false, _ler={key:key, fim:false, ok:false, avisado:false};
+    CI_MED_LER=_ler;
     CI_MED_LENDO=DB.ref('auaulandia/medicacao-agenda/'+key+'/_ts').once('value').then(function(s){ _tsLido=(s&&s.val)?s.val():null; _tsOk=true; }, function(){ _tsOk=false; })
     .then(function(){ if(ciKey()!==key) return null; return DB.ref('auaulandia/medicacao-agenda/'+key+'/itens').once('value'); })
     .then(function(s){
       // A pessoa trocou de FILHOt antes de a leitura voltar: esta lista não é dele (QA49 B7).
       if(!s || ciKey()!==key) return;
       const brutos=s.val()||{};
-      CI_MED_LIDO={key:key, ts:(_tsOk?_tsLido:null), itens:JSON.parse(JSON.stringify(brutos)), lido:_tsOk};
+      CI_MED_LIDO={key:key, ts:(_tsOk?_tsLido:null), itens:JSON.parse(JSON.stringify(brutos)), lido:_tsOk}; _ler.ok=true;
       // DADO ANTIGO JÁ DUPLICADO: a agenda da Lisa chegava com 4 VitaC iguais. A tela mostra
       // UM só por assinatura — e, ao salvar, medAgendaGravarItens remove os repetidos do
       // banco com rastro. A Consultora não precisa mais apagar linha por linha.
@@ -84736,13 +84930,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // agendaId: a linha conserva o id que o remédio JÁ TEM na agenda — é isto que faz o
       // segundo check-in ATUALIZAR o VitaC em vez de criar outro.
       ordenados.forEach(function(id){ ciAddMed(itens[id], {daFicha:true, agendaId:id}); });
-      const ms=document.getElementById('ci-med-status'); if(ms){ ms.style.color='var(--crm-atencao-text)'; ms.textContent='Medicação que já está na ficha deste FILHOt — confirme com o tutor: Confirmado ou Mudou em cada item, ou "Tudo igual" se nada mudou. O check-in não fecha sem isso.'; }
-      // Com remédio na ficha, a pergunta já vem "Sim" (se ninguém respondeu ainda): a lista
-      // aparece para confirmar. O tutor diz que parou? Um toque em "Não".
+      const ms=document.getElementById('ci-med-status'); if(ms){ ms.style.color='var(--crm-atencao-text)'; ms.textContent='Medicação que já está na ficha deste FILHOt — confirme com o tutor: Confirmado ou Mudou em cada item. O check-in não fecha sem isso.'; }
+      // 6.128 (AC15, Adriana 20/12/2026: «está pegando dados antigos»): a pergunta NÃO vem mais «Sim» sozinha — a lista
+      // de antes só aparece quando a Consultora de Bem-Estar ouve o tutor e toca em «Sim»; sem resposta, o Salvar cobra.
       // Um "Não" que só voltou da estadia salva (ninguém tocou agora) não esconde remédio em vigor.
-      if(!ciMedEmUso() || (ciMedEmUso()==='Não' && !CI_MED_NAO_TOCADO)) setSeg('ciMedEmUso','Sim');
+      if(ciMedEmUso()==='Não' && !CI_MED_NAO_TOCADO) setSeg('ciMedEmUso','Sim');
       ciMedEmUsoChange();
     }).catch(function(e){ _logLeituraFalhou('auaulandia/medicacao-agenda/ (ciPreencherMedicacao)', e); });
+    CI_MED_LENDO.then(function(){ _ler.fim=true; });
   }
 
   // ---- Coleira antipulga ou repelente (check-in rápido, 29/set/2026) ----
@@ -85233,6 +85428,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var f=(e&&e.ficha)||{};
       ciColeiraAplicar(f.coleira||null);
       var r=f.medEmUso||((Array.isArray(e&&e.medicacao)&&e.medicacao.length)?'Sim':'');
+      // 6.128 (AC15): a estadia lançada sem check-in (aba Hóspedes, pernoite da recepção) traz a ficha copiada da vez passada;
+      // a resposta de lá não é a do tutor de hoje. Até passar pelo formulário, a pergunta vem sem resposta, como no check-in novo.
+      if(e && !medEstadiaPassouCheckin(e)) r='';
       // Com remédio em vigor na lista (a veterinária pode ter começado um depois), a resposta
       // volta "Sim": a lista aparece e ninguém para remédio sem ver (QA39 A1).
       if(r==='Não' && ciMedFichaLinhas().length) r='Sim';
@@ -86911,6 +87109,29 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       return;
     }
     if(!ciHosp){ zAlertao('O CHECK-IN NÃO FOI SALVO',['Nenhum FILHOt está aberto. Volte, toque no peludinho e refaça o check-in.']); return; }
+    // 6.128 (AC17): com «Não», o Salvar espera os remédios de antes chegarem: são eles que ficam «já não toma mais». Sem
+    // eles, o check-in salva com «Não» e nada desta estadia toca (só o lançado ou mudado durante ela).
+    var _ler=CI_MED_LER;
+    if(ciMedEmUso()==='Não' && _ler && _ler.key===ciKey()){
+      if(!_ler.fim){
+        if(st){ st.style.color='var(--muted)'; st.textContent='Carregando os remédios de antes…'; }
+        if(__ciMedEsperando) return;
+        __ciMedEsperando=true;
+        var _kEsp=ciKey();
+        Promise.resolve(CI_MED_LENDO).then(function(){
+          __ciMedEsperando=false;
+          if(!ciHosp || ciKey()!==_kEsp) return;          // trocou de FILHOt enquanto esperava: nada é salvo
+          ciSalvar();
+        });
+        return;
+      }
+      if(!_ler.ok && !_ler.avisado){
+        zAlertao('NÃO CONSEGUI LER OS REMÉDIOS DE ANTES',['Os remédios das outras vezes de '+(ciHosp.nome||'deste FILHOt')+' não chegaram (quase sempre é a internet do aparelho).',
+          'O check-in vai ser salvo com «Não está em uso»: nenhum remédio desta estadia toca. Se ele toma algo, abra de novo e toque em ✎ Corrigir.'],
+          {botao:'Entendi, salvar', aoFechar:function(){ _ler.avisado=true; ciSalvar(); }});
+        return;
+      }
+    }
     const dados=ciColetarFicha();
     const _faltas=ciFaltandoBloqueios();
     if(_faltas.length){
@@ -88769,7 +88990,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // e a 1ª mudança depois que ela entra não pode virar só a referência.
   function mcrRearmarAlarme(){
     try{
-      var s=mcrAssinaturaAlarme(MED_AGENDA_GERAL);
+      // 6.128 (AC8, AC9): a estadia mudada (Acrescentar, Corrigir, check-out) também refaz a fila, pela mesma porta.
+      var s=mcrAssinaturaAlarme(MED_AGENDA_GERAL)+'\n#estadias\n'+medAssinaturaEstadias();
       if(MCR_ALARME_SIG===null){ MCR_ALARME_SIG=s; return; }
       if(s===MCR_ALARME_SIG) return;
       MCR_ALARME_SIG=s;
@@ -89794,6 +90016,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     try{ var vp=document.getElementById('v-painelmeu'),vd=document.getElementById('v-daycare'); if((vp&&vp.classList.contains('active'))||(vd&&vd.classList.contains('active'))) pmSaidasAtualizar(); }catch(e){}
     // 6.54 (AC7): a comida mudada em outro aparelho aparece no card do Plantão (em 2 s, só com a lista à vista).
     try{ if(typeof mcrPedirRedesenhoPlantao==='function') mcrPedirRedesenhoPlantao(); }catch(e){} /* silencioso de propósito: redesenho de tela */
+    // 6.128 (AC8, AC9): o remédio acrescentado ou tirado no check-in e o check-out refazem a fila do alarme (só quem recebe o alarme).
+    try{ if(typeof mcrRearmarAlarme==='function') mcrRearmarAlarme(); }catch(e){} /* silencioso de propósito: sem isto, a fila se refaz na próxima leitura da lista de hóspedes */
     // Quem acabou de fazer check-in sai do cartão "Chegam pelos orçamentos fechados" (25/set).
     try{ if(typeof ciOrcHojeRender==='function') ciOrcHojeRender(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
     // Item 3 — ocorrência registrada em qualquer aparelho chega viva na Recepção (badge + lista).
