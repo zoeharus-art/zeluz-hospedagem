@@ -1,0 +1,603 @@
+'use strict';
+
+// Story 6.128 — o remédio da estadia (o alarme toca só o que o check-in desta estadia confirmou).
+// Adriana, 20/12/2026: «tem que tirar esse despertador… na hora de fazer o check-in, está pegando dados antigos e os peludos não
+// estão tomando». Resposta 89 (22/12/2026): «remédio antigo não toca e nem de quem não está na hospedagem».
+// A agenda continua uma por FILHOt, para sempre (não é parada nem apagada). O que muda é o que TOCA: o confirmado no check-in desta
+// estadia (a lista `medicacao`, pelo `agendaId` ou pelo nome) ou o lançado ou mudado durante ela. Sem check-in salvo, nada toca. Na
+// dúvida, toca (o pior erro é o remédio confirmado não tocar).
+//
+// Roda o index.html REAL no Chromium a 375 × 667 (toque, fuso America/Sao_Paulo), com a rede bloqueada, o banco de mentira da 6.94
+// (criarBancoFalso, de tests/zelozinha-tela94.test.js), a planilha de mentira e o relógio do Playwright. Só dados inventados
+// («Teste»). As provas de tela precisam do Playwright (sem ele: PULADO); as L… leem só o arquivo.
+//
+//   node tests/remedio-da-estadia209.test.js                  (e com TZ=America/Sao_Paulo)
+//   PROVAS=AC1,AC2 node tests/remedio-da-estadia209.test.js   (só as provas cujo id começa assim)
+//   APP209=/outro/index.html node tests/…                     (a mesma prova em outra cópia — o master, por exemplo)
+//
+// No master 0bb4786 as provas da regra nova falham (o remédio antigo toca, a pergunta vem «Sim» sozinha, existe o «Tudo igual»…);
+// as de controle (área protegida, Day Care, PERM, agenda sem gravação) passam nos dois.
+
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const APP = process.env.APP209 || path.join(__dirname, '..', 'auaulandia', 'index.html');
+const html = fs.readFileSync(APP, 'utf8');
+const T94 = fs.readFileSync(path.join(__dirname, 'zelozinha-tela94.test.js'), 'utf8');
+const iBanco = T94.indexOf('function criarBancoFalso(');
+const BANCO_SRC = T94.slice(iBanco, T94.indexOf('\nconst BANCO_SRC', iBanco));
+const FILTRO = String(process.env.PROVAS || '').split(',').map((s) => s.trim()).filter(Boolean);
+let chromium = null;
+try { ({ chromium } = require('playwright')); } catch (e) { chromium = null; }
+
+const fila = [];
+function prova(id, nome, fn, tela) { fila.push({ id, nome, fn, tela: tela !== false }); }
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
+// o instante de um horário de São Paulo (-03:00), em milissegundos — igual em TZ=UTC e em TZ=America/Sao_Paulo
+const ms = (iso) => new Date(iso + '-03:00').getTime();
+
+function funcao(nome) {
+  const m = new RegExp('\\n  (async )?function ' + nome + '\\(').exec(html);
+  assert.ok(m, 'função ausente: ' + nome);
+  const inicio = m.index + 1;
+  const abre = html.indexOf('{', html.indexOf(')', inicio));
+  let nivel = 0;
+  for (let i = abre; i < html.length; i += 1) {
+    const c = html[i];
+    if (c === '"' || c === "'" || c === '`') {
+      const q = c; i += 1;
+      while (i < html.length && html[i] !== q) { if (html[i] === '\\') i += 1; i += 1; }
+      continue;
+    }
+    if (c === '/' && html[i + 1] === '/') { while (i < html.length && html[i] !== '\n') i += 1; continue; }
+    if (c === '/' && html[i + 1] === '*') { i = html.indexOf('*/', i + 2) + 1; continue; }
+    if (c === '{') nivel += 1;
+    if (c === '}' && --nivel === 0) return html.slice(inicio, i + 1);
+  }
+  throw new Error('função incompleta: ' + nome);
+}
+// o hash da Fase 0 (FUN661): do «function nome(» até o primeiro «\n  }\n»
+function fun661(nome) {
+  const m = new RegExp('\\n  (async )?function ' + nome + '\\(').exec(html); if (!m) return null;
+  const i = m.index + 1, j = html.indexOf('\n  }\n', i); return sha(html.slice(i, j + 4));
+}
+
+// ================================================================== o mundo de teste (roda dentro da página)
+function montarCasa(S) {
+  var banco = criarBancoFalso({}, {});
+  window.__banco = banco; DB = banco;
+  window.firebase = { auth: function () { return { currentUser: { uid: 'uid-teste' }, onAuthStateChanged: function () { return function () {}; } }; }, database: { ServerValue: { TIMESTAMP: banco.SV } } };
+  var dHoje = new Date(); var dOntem = new Date(); dOntem.setDate(dOntem.getDate() - 1); var dAmanha = new Date(); dAmanha.setDate(dAmanha.getDate() + 1);
+  var cel = function (d) { return { v: 'Date(' + d.getFullYear() + ',' + d.getMonth() + ',' + d.getDate() + ')' }; };
+  var linha = function (d) { return { c: [cel(d)].concat(S.planilha.map(function (x) { return { v: x }; })) }; };
+  fetchSheet = function () { return Promise.resolve({ rows: [linha(dOntem), linha(dHoje), linha(dAmanha)] }); };
+  PELUDINHOS.length = 0;
+  S.peludinhos.forEach(function (p) { PELUDINHOS.push(p); pelCadCache[pelKey(p)] = {}; banco.poe('daycare/cadastro/' + pelKey(p), { n: p.n, tutor: p.tutor }); });
+  CARTEIRA_CARREGADA = true;
+  Object.keys(S.banco || {}).forEach(function (p) { banco.poe(p, S.banco[p]); });
+  banco.poe('auaulandia/estadias', S.estadias || {});
+  if (typeof _cfIndexarEstadias === 'function') _cfIndexarEstadias(JSON.parse(JSON.stringify(S.estadias || {})));
+  INAT_LIMITE_MS = 24 * 3600 * 1000; RECARGA_PARADO_MS = 24 * 3600 * 1000;
+  aplicarLogin({ monId: 'teste-' + (S.papel || 'plantonista'), pessoa: 'Pessoa Teste', nome: 'Pessoa', role: S.papel || 'plantonista' });
+  try { sessionStorage.setItem('zeluz_pessoa_turno', 'Pessoa Teste'); } catch (e) { /* sem sessão, a dose pede o nome */ }
+  DB.ref('auaulandia/medicacao-agenda').on('value', function (s) { MED_AGENDA_GERAL = s.val() || {}; MED_AGENDA_GERAL_CARREGADA = true; });
+  try { carregarHospedes(); } catch (e) { /* a lista se acerta na próxima leitura */ }
+  return true;
+}
+
+// ---- os FILHOts da casa (hoje = 20/12/2026, um domingo; as estadias e os remédios inventados) --------------------------------
+const DIA = '2026-12-20';
+const KEY = (n, t) => (n + '__' + t).toLowerCase();
+const P = {
+  dolly: { n: 'Dolly Teste', tutor: 'Ana Teste', raca: 'Spitz Alemão' },
+  mel: { n: 'Mel Teste', tutor: 'Joana Teste', raca: 'SRD' },
+  thor: { n: 'Thor Teste', tutor: 'Carlos Teste', raca: 'SRD' },
+  bolota: { n: 'Bolota Teste', tutor: 'Bia Teste', raca: 'Shih Tzu' },
+  pipoca: { n: 'Pipoca Teste', tutor: 'Bia Teste', raca: 'Shih Tzu' },
+  nina: { n: 'Nina Teste', tutor: 'Eva Teste', raca: 'SRD' },
+  kiko: { n: 'Kiko Teste', tutor: 'Lia Teste', raca: 'SRD' },
+  lua: { n: 'Lua Teste', tutor: 'Rui Teste', raca: 'SRD' },
+  bento: { n: 'Bento Teste', tutor: 'Ivo Teste', raca: 'SRD' },
+  fred: { n: 'Fred Teste', tutor: 'Gil Teste', raca: 'SRD' },
+  gaia: { n: 'Gaia Teste', tutor: 'Hugo Teste', raca: 'SRD' },
+  iris: { n: 'Iris Teste', tutor: 'Jo Teste', raca: 'SRD' },
+  zeca: { n: 'Zeca Teste', tutor: 'Lu Teste', raca: 'SRD' },
+  tito: { n: 'Tito Teste', tutor: 'Noé Teste', raca: 'SRD' },
+};
+const K = {}; Object.keys(P).forEach((k) => { K[k] = KEY(P[k].n, P[k].tutor); });
+const med = (nome, hs, extra) => Object.assign({ nome, q: '1', u: 'comprimido', horarios: [].concat(hs), tipo: 'medicamento', continuo: true, dataInicio: '2026-10-01' }, extra || {});
+const est = (p, o) => Object.assign({ nome: p.n, tutor: p.tutor, refKey: KEY(p.n, p.tutor), status: 'ativa', origem: 'checkin', assinatura: 'data:image/png;base64,Teste', _ts: ms('2026-12-18T09:00:00'), ficha: { medEmUso: 'Sim' } }, o || {});
+
+function casa() {
+  const agenda = {};
+  // Dolly (o caso do pedido): o Colírio Optvet criado em 18/11 (check-in de novembro), a estadia com entrada em 18/12 e a lista sem ele.
+  agenda[K.dolly] = {
+    col1: med('Colírio Optvet Teste', ['06:00', '10:00', '14:00', '22:00'], { u: 'gota', dataInicio: '2026-11-18', historico: [{ quem: 'Recepção Teste', quando: '18/11 10:00', acao: 'Lançou', ts: ms('2026-11-18T10:00:00') }],
+      informado_por: { quem: 'Recepção Teste', quando: '19/12 15:00', ts: ms('2026-12-19T15:00:00') } }),   // o «Salvar medicamentos» carimba todos: não é mudança
+    zen1: med('Zenrelia Teste', ['08:00'], { dataInicio: '2026-11-01' }),
+  };
+  // Mel: o nome da agenda e o da lista diferem só por acento, maiúscula ou espaço; o agendaId com outro nome; a corrente da troca por datas.
+  agenda[K.mel] = {
+    c1: med('Colírio  Optvet ', ['08:00']), z1: med('ZENRELIA', ['08:00']), b1: med('Betaína', ['12:00']), rx1: med('Remédio X Teste', ['14:00']),
+    tr1: med('Trocado Teste', ['09:00'], { continuo: false, dataFim: '2026-12-19', trocadoPor: 'mcr_t_tr1_20261220' }),
+    mcr_t_tr1_20261220: med('Trocado Teste', ['09:15'], { dataInicio: '2026-12-20', continuacaoDe: 'tr1' }),
+    a_velho: med('Velho Teste', ['16:00'], { historico: [{ quem: 'X', quando: '01/10 10:00', acao: 'Lançou' }] }),
+  };
+  // Thor: as portas que mudam a agenda (cada item fora da lista; a entrada é 18/12).
+  const T = {};
+  T.base = med('Base Teste', ['07:30']);
+  T['novo_' + ms('2026-12-19T15:00:00') + '_ab'] = med('Plantão Novo Teste', ['11:00']);
+  T.a_ph = med('Plantão Mudou Teste', ['11:05'], { historico: [{ quem: 'X', quando: '01/11 10:00', acao: 'Lançou' }, { quem: 'Plantonista Teste', quando: '19/12 08:30', acao: 'Mudou a dose' }] });
+  T['fmn_' + ms('2026-12-18T00:10:00') + '_cd'] = med('Ficha Zero e Dez Teste', ['11:10']);
+  T['fmn_' + ms('2026-11-10T10:00:00') + '_ef'] = med('Ficha Carimbada Teste', ['11:15'], { informado_por: { quem: 'Recepção Teste', quando: '19/12 10:00', ts: ms('2026-12-19T10:00:00') } });
+  T['fmn_' + ms('2026-12-17T22:30:00') + '_gh'] = med('Ficha Véspera Teste', ['11:20']);
+  T.mcr_n_mcr_teste_20261219 = med('Mudar Comida Teste', ['11:25'], { dataInicio: '2026-12-19', historico: [{ quem: 'Recepção Teste', quando: '19/12 10:00', acao: 'Lançou', ts: ms('2026-12-19T10:00:00') }] });
+  T['vet_' + ms('2026-12-19T11:00:00') + '_ij'] = med('Vet Prescreveu Teste', ['11:30']);
+  T['vet_' + ms('2026-10-01T09:00:00') + '_kl'] = med('Vet Alterou Teste', ['11:35'], { historico: [{ quem: 'Vet Teste', quando: '19/12 11:30', acao: 'Alterou a dose' }] });
+  T.a_rold = med('Voltou Teste', ['11:40'], { continuo: false, dataFim: '2026-12-18', retomadoPor: 'mcr_t_a_rold_20261219', retomadoEm: '2026-12-19', historico: [{ quem: 'X', quando: '01/10 10:00', acao: 'Lançou' }] });
+  T.mcr_t_a_rold_20261219 = med('Voltou Teste', ['11:40'], { dataInicio: '2026-12-19', continuacaoDe: 'a_rold' });
+  T.a_troca = med('Trocou de Ficha Teste', ['11:45'], { trocado_de: 'thor errado teste__carlos teste', historico: [{ quem: 'Gestão Teste', quando: '19/12 09:00', acao: 'Mudou de ficha: veio da ficha de Thor Errado Teste' }] });
+  T.a_desf = med('Desfez Parou Teste', ['11:50'], { historico: [{ quem: 'Gestão Teste', quando: '19/12 09:40', acao: 'Desfez o «Parou de tomar»' }] });
+  T.q_ano = med('Com Ano Antes Teste', ['11:55'], { historico: [{ quem: 'X', quando: '15/12/2026, 10:00:00', acao: 'Mudou' }] });
+  T.q_ano2 = med('Com Ano Depois Teste', ['12:00'], { historico: [{ quem: 'X', quando: '19/12/2026, 10:00:00', acao: 'Mudou' }] });
+  T.q_naosei = med('Data Ilegível Teste', ['12:05'], { historico: [{ quem: 'X', quando: 'ontem à tarde', acao: 'Mudou' }] });
+  agenda[K.thor] = T;
+  agenda[K.bolota] = { pb: med('Probiótico Teste', ['08:00']), bv: med('Antigo Bolota Teste', ['18:00']) };
+  agenda[K.pipoca] = { po: med('Ômega Teste', ['08:00']), pp: med('Probiótico Teste', ['20:00']) };
+  agenda[K.nina] = { n1: med('Nina Remédio Teste', ['10:00']), n2: med('Nina Gota Teste', ['21:00']) };
+  agenda[K.kiko] = { k1: med('Kiko Remédio Teste', ['10:00']) };
+  agenda[K.lua] = { l1: med('Lua Remédio Teste', ['10:00']) };
+  agenda[K.bento] = { bn_old: med('Bento Antigo Teste', ['10:00']) };
+  agenda[K.bento]['novo_' + ms('2026-12-19T09:00:00') + '_mn'] = med('Bento Novo Teste', ['10:30']);
+  agenda[K.fred] = { f_old: med('Fred Antigo Teste', ['10:00']) };
+  agenda[K.gaia] = { g1: med('Gaia Remédio Teste', ['10:00']), g2: med('Gaia Antigo Teste', ['10:10']) };
+  agenda[K.iris] = { i1: med('Iris Remédio Teste', ['10:00']) };
+  agenda[K.tito] = { t1: med('Tito Remédio Teste', ['10:00']) };
+  agenda[K.zeca] = { zr: med('Zeca Remédio Teste', ['10:00']), zv: med('Zeca Antigo Teste', ['10:20']) };
+
+  const E = {
+    e_dolly: est(P.dolly, { entrada: '2026-12-18', saida: '2026-12-23', medicacao: [{ nome: 'Zenrelia Teste', agendaId: 'zen1', horarios: ['08:00'] }] }),
+    e_dolly_velha: est(P.dolly, { entrada: '2026-11-18', saida: '2026-11-22', status: 'finalizada', medicacao: [{ nome: 'Colírio Optvet Teste', agendaId: 'col1' }] }),
+    e_mel: est(P.mel, { entrada: '2026-12-19', saida: '2026-12-22', medicacao: [{ nome: 'colirio optvet' }, { nome: 'Zenrelia' }, { nome: 'betaina' }, { nome: 'Outro Nome Teste', agendaId: 'rx1' }, { nome: 'Trocado (antes)', agendaId: 'tr1' }] }),
+    e_thor: est(P.thor, { entrada: '2026-12-18', saida: '2026-12-26', medicacao: [{ nome: 'Base Teste', agendaId: 'base' }] }),
+    e_bolota: est(P.bolota, { entrada: '2026-12-19', saida: '2026-12-21', medicacao: [{ nome: 'Probiótico Teste', agendaId: 'pb' }] }),
+    e_pipoca: est(P.pipoca, { entrada: '2026-12-19', saida: '2026-12-21', medicacao: [{ nome: 'Ômega Teste', agendaId: 'po' }] }),
+    // Nina: lançada pela aba Hóspedes, com a ficha da vez passada copiada (o «Sim» de lá), sem passar pelo check-in
+    e_nina: { nome: P.nina.n, tutor: P.nina.tutor, refKey: K.nina, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Sim' }, ficha_copiada_de: '2026-11-01', _ts: ms('2026-12-19T08:00:00') },
+    // Lua: pernoite da recepção que só passou pelo «Mudar comida e remédio» (não é o formulário do check-in)
+    e_lua: { nome: P.lua.n, tutor: P.lua.tutor, refKey: K.lua, status: 'ativa', origem: 'pernoite-recepcao', pernoite: true, entrada: '2026-12-20', saida: '2026-12-21',
+      medicacao: [{ nome: 'Lua Remédio Teste', agendaId: 'l1' }], _ultimaEdicao: { quem: 'Recepção Teste', ts: ms('2026-12-20T08:00:00'), via: 'mudar-comida-remedio' }, _ts: ms('2026-12-20T08:00:00') },
+    // Bento: check-in com «Não» (o banco não guarda a lista vazia)
+    e_bento: est(P.bento, { entrada: '2026-12-18', saida: '2026-12-22', ficha: { medEmUso: 'Não' } }),
+    // Fred: check-in antigo, sem a pergunta e sem a lista (sem origem: de antes de o campo existir)
+    e_fred: { nome: P.fred.n, tutor: P.fred.tutor, refKey: K.fred, status: 'ativa', entrada: '2026-12-17', saida: '2026-12-23', ficha: {}, _ts: ms('2026-12-17T09:00:00') },
+    // Gaia: a saída era ontem e ninguém deu baixa; Iris: a saída foi há 5 dias
+    e_gaia: est(P.gaia, { entrada: '2026-12-15', saida: '2026-12-19', medicacao: [{ nome: 'Gaia Remédio Teste', agendaId: 'g1' }] }),
+    e_iris: est(P.iris, { entrada: '2026-12-10', saida: '2026-12-15', medicacao: [{ nome: 'Iris Remédio Teste', agendaId: 'i1' }] }),
+    // Zeca: a hospedagem trocou de ficha (de «Zeca Errado Teste» para a ficha certa): a estadia aponta para a chave certa
+    e_zeca: est(P.zeca, { entrada: '2026-12-18', saida: '2026-12-22', medicacao: [{ nome: 'Zeca Remédio Teste', agendaId: 'zr' }],
+      trocaFicha: { t1: { de: { refKey: 'zeca errado teste__lu teste', nome: 'Zeca Errado Teste', tutor: 'Lu Teste' }, para: { refKey: K.zeca, nome: P.zeca.n, tutor: P.zeca.tutor }, ts: ms('2026-12-19T09:00:00'), completa: true } },
+      correcoes: [{ quando: ms('2026-12-19T09:00:00'), quem: 'Gestão Teste', motivo: 'troca de ficha: lançada na ficha errada', mudou: ['FILHOt'] }] }),
+    // Tito: lançada pela aba Hóspedes na ficha errada e trocada de ficha (a troca grava `correcoes` e a lista copiada):
+    // a troca não é o formulário do check-in
+    e_tito: { nome: P.tito.n, tutor: P.tito.tutor, refKey: K.tito, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Sim' },
+      medicacao: [{ nome: 'Tito Remédio Teste', agendaId: 't1' }], trocaFicha: { t1: { de: { refKey: 'tito errado teste__noé teste' }, para: { refKey: K.tito }, ts: ms('2026-12-19T09:00:00') } },
+      correcoes: [{ quando: ms('2026-12-19T09:00:00'), quem: 'Gestão Teste', motivo: 'troca de ficha: lançada na ficha errada', mudou: ['FILHOt'] }], _ts: ms('2026-12-19T08:00:00') },
+    // Kiko: na planilha de hoje, sem estadia nenhuma
+  };
+  const banco = {};
+  Object.keys(agenda).forEach((k) => { banco['auaulandia/medicacao-agenda/' + k + '/itens'] = agenda[k]; banco['auaulandia/medicacao-agenda/' + k + '/_ts'] = 1; });
+  banco['auaulandia/medicacao-log/' + DIA + '/' + K.dolly] = { 'col1_10-00': { quem: 'Plantonista Teste', ts: ms(DIA + 'T09:05:00'), horario: '10:00', nome: 'Colírio Optvet Teste' } };
+  // o Day Care do Kiko: a dose dos pertences, como hoje
+  banco['daycare/med-dia/' + DIA] = { [K.kiko]: { nome: P.kiko.n, itens: { d1: { nome: 'Day Care Remédio Teste', dose: '1', horarios: ['13:00'] } } } };
+  return { peludinhos: Object.keys(P).map((k) => P[k]), estadias: E, banco, papel: 'plantonista',
+    planilha: Object.keys(P).map((k) => P[k].n + ' / ' + P[k].tutor + ' / ' + P[k].raca) };
+}
+
+// ================================================================== abrir o app e mexer nele
+let NAVEGADOR = null;
+const PAGINAS = {};
+async function abrir(quando, S) {
+  const ctx = await NAVEGADOR.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, timezoneId: 'America/Sao_Paulo' });
+  const page = await ctx.newPage();
+  const erros = [];
+  page.on('pageerror', (e) => { const t = String((e && e.message) || e).slice(0, 200); if (!/prevSecVirar is not defined/.test(t)) erros.push(t); });
+  await page.route(/^https?:/, (r) => r.abort());
+  await page.addInitScript(BANCO_SRC + '\nwindow.criarBancoFalso=criarBancoFalso;');
+  await page.clock.install({ time: new Date(quando) });
+  await page.goto('file://' + APP);
+  await page.waitForFunction(() => document.readyState === 'complete' && typeof aplicarLogin === 'function' && typeof abrirPlantao === 'function' && typeof PELUDINHOS !== 'undefined', null, { timeout: 30000 });
+  await page.evaluate('(' + montarCasa.toString() + ')(' + JSON.stringify(S) + ')');
+  await page.waitForFunction((n) => (typeof hospedes !== 'undefined') && hospedes.length >= n, S.planilha.length, { timeout: 20000 });
+  await esperar(800);
+  return { ctx, page, erros };
+}
+async function pagina(nome, quando, S) {
+  if (!PAGINAS[nome]) PAGINAS[nome] = await abrir(quando, S);
+  return PAGINAS[nome];
+}
+const casaA = () => pagina('casa', DIA + 'T09:30:00-03:00', casa());
+
+// A fila do alarme montada de novo (a mesma carregarAgendaMedTodos de sempre): ['chave|item|hora', …], o vigia e as gravações na agenda.
+async function montarFila(page) {
+  await page.evaluate(() => { MED_AGENDA_TODOS = null; carregarAgendaMedTodos(); });
+  await page.waitForFunction(() => Array.isArray(MED_AGENDA_TODOS) && window.__banco.pendentes() === 0, null, { timeout: 15000 });
+  await esperar(150);
+  return page.evaluate(() => ({
+    fila: MED_AGENDA_TODOS.map((x) => x.key + '|' + x.itemId + '|' + x.horario).sort(),
+    dc: MED_AGENDA_TODOS.filter((x) => String(x.key).indexOf('dc__') === 0),
+    vigia: window.__banco.ler('auaulandia/med-vigia/' + dataKeyAtual()) || null,
+    inteira: MED_AGENDA_INTEIRA,
+    gravAgenda: window.__banco.log.gravacoes.filter((g) => String(g.path).indexOf('auaulandia/medicacao-agenda') === 0).map((g) => g.op + ' ' + g.path),
+  }));
+}
+const doFilhot = (F, k) => F.fila.filter((x) => x.indexOf(k + '|') === 0).map((x) => x.slice(k.length + 1));
+
+async function semAlarme(page) { await page.evaluate(() => { const d = document.getElementById('despMed'); if (d) d.style.display = 'none'; try { despMedNaTela = false; } catch (e) { /* sem o alarme na tela */ } }); }
+async function tocarHospede(page, nome) {
+  await page.evaluate(() => { try { if (document.getElementById('hosp-ficha').style.display === 'block') fecharPlantao(); } catch (e) { /* já fechada */ } });
+  await esperar(250);
+  await semAlarme(page);
+  const cards = await page.$$('#hospGrid .pet:not(.add)');
+  let achou = false;
+  for (const c of cards) { const t = await c.$eval('.nm', (e) => e.innerText); if (t.indexOf(nome) === 0) { await c.scrollIntoViewIfNeeded(); await c.tap(); achou = true; break; } }
+  assert.ok(achou, 'cartão ausente: ' + nome);
+  await page.waitForFunction(() => document.getElementById('hosp-ficha').style.display === 'block', null, { timeout: 10000 });
+  await page.waitForFunction(() => typeof MAG_RESUMO !== 'undefined' && !MAG_RESUMO.carregando, null, { timeout: 10000 }).catch(() => {});
+  await esperar(500);
+}
+const lerFicha = (page) => page.evaluate(() => {
+  const mag = document.getElementById('magHoje') || {};
+  const dei = Array.from(document.querySelectorAll('#magHoje .mag-dose')).filter((d) => /Dei agora/.test(d.innerText)).map((d) => (d.querySelector('.mag-dose-nome') || {}).innerText || '');
+  const slot = document.createElement('div'); slot.className = 'med-confirm-slot'; document.body.appendChild(slot);
+  let rel = ''; try { renderRelMedConfirm(); rel = slot.innerText; } catch (e) { rel = 'ERRO ' + e.message; } slot.remove();
+  return { mag: mag.innerText || '', dei, resumo: JSON.parse(JSON.stringify(MAG_RESUMO || {})), destaque: (document.getElementById('hfDestaque') || {}).innerText || '',
+    passada: Array.from(document.querySelectorAll('#magHoje .med-estadia-passada')).map((x) => x.innerText), rel, sub: (document.getElementById('tps-med') || {}).innerText || '',
+    diag: [document.body.dataset.plantaoTurno || '-', fichaEhHoje(), (currentHosp || {}).nome, Object.keys(MED_AGENDA_ITENS || {}).join(',')].join(' | ') };
+});
+const avaliar = (page, fn, arg) => page.evaluate(fn, arg);
+
+// ================================================================== L — o arquivo
+// Os valores são os do master 0bb4786, calculados do mesmo jeito que a guarda 6.61 P30 da Fase 0 (a lista e o #v-daycare) e, a mais,
+// o texto inteiro de cada função ck*/ckt*/pt* (os valores gravados na 6.61 P30 são de uma cópia anterior do master: lá a lista tinha
+// 154 funções; no master de hoje, 156).
+prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto inteiro de cada ck*, ckt* e pt*, pendAvisarChegada e o #v-daycare); nenhuma função nova começa com ck, ckt ou pt; a versão nova 2026-12-23-01 nos 19 lugares', () => {
+  const ckpt = [...html.matchAll(/\n  (?:async )?function ((?:ck|pt)[A-Za-z0-9_$]*)\(/g)].map((m) => m[1]).sort();
+  assert.deepStrictEqual([ckpt.length, sha(ckpt.join(','))], [156, '10a33f6857c1175f'], 'as mesmas funções ck*/pt*');
+  // o texto de cada ck*/ckt*/pt*, do «function» até a próxima função do mesmo nível
+  const pos = [...html.matchAll(/\n  (?:async )?function ([A-Za-z0-9_$]+)\(/g)].map((m) => [m[1], m.index]);
+  const txt = pos.map(([nm, i], k) => (/^(ck|pt)/.test(nm) ? nm + '=' + sha(html.slice(i, k + 1 < pos.length ? pos[k + 1][1] : html.length)) : null)).filter(Boolean).sort();
+  assert.deepStrictEqual([txt.length, sha(txt.join('\n'))], [156, '9fceec76515ec06b'], 'o texto de cada ck*/ckt*/pt* igual');
+  const i = html.indexOf('id="v-daycare"'), j = html.indexOf('id="v-', i + 10);
+  assert.strictEqual(sha(html.slice(i, j)), '4c438983ed2b9c0a', 'o #v-daycare igual');
+  assert.deepStrictEqual({ p: fun661('pendAvisarChegada'), t: fun661('trocaCarregar'), c: fun661('ckRedesenharDeFora') }, { p: 'fe2bf78d579085f7', t: '3893d62161e06fd6', c: 'c90b931912e9b863' });
+  assert.match(html, /const APP_VERSAO='2026-12-23-01';/);
+  assert.strictEqual(html.split('2026-12-23-01').length - 1, 19);
+}, false);
+prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o registro da dose, o estoque e a tabela PERM com o mesmo texto do master (sha)', () => {
+  const BASE = { medContinuosDaChave: '6766aae6579502d0', medResumoTexto: '551789abaf2d7564', medLinhaHTML: '68149afb812e8e93', medPreMarcarLanc: 'b27a0b872680ccfd',
+    medDosesDoCheckinDia: 'd6be5cb6a05e045f', medDosesDosLancamentos: '9ea98a595f201f3e', medJuntarDoDia: '802a140db5bd3995', checarDespertadorMed: 'e4e9168382c7d8d8',
+    medVigiaGravar: '6b4476b3de05cec0', coFinalizar: '0c142a2f9c78346a', medVigenteEm: 'ece718f04ea09cff', medAgendaKey: 'd6e836f70f7f3cb4', medCorrenteDe: '35fe31d08cfa3217',
+    registrarDoseAgendada: '849e2b40a4ed833a', salvarMedAgenda: '22d04de1ac504969', coletarMedAgendaForm: '1dbfce6b33a52ebd', renderEstoqueResumo: '0bba84486ba04e77',
+    descontarEstoquePorDose: '7e81978227126404', tocarEstoqueAcabando: 'f950b6b0ca1cf5e7', ciMedMarcarParou: '26db070792e31d2a' };
+  const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = sha(funcao(n)); });
+  assert.deepStrictEqual(agora, BASE);
+  const i = html.indexOf('  const PERM={'), j = html.indexOf('\n  };\n', i);
+  assert.strictEqual(sha(html.slice(i, j)), '8e76b5ec7361542d', 'a tabela PERM igual');
+}, false);
+const PURAS = ['medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
+prova('L3', 'AC12 e AC18: as funções novas da regra são puras (não leem nem gravam no banco, não usam toISOString nem cor escrita à mão) e nenhuma começa com ck, ckt ou pt', () => {
+  PURAS.forEach((nm) => {
+    const f = funcao(nm);
+    assert.ok(!/DB\s*\.\s*ref|\.once\(|\.set\(|\.update\(|\.transaction\(|\.remove\(|localStorage|sessionStorage|audit\(/.test(f), nm + ' não lê nem grava');
+    assert.ok(!/toISOString/.test(f), nm + ' sem toISOString (o dia é o do aparelho)');
+    assert.ok(!/#[0-9a-fA-F]{3,6}\b/.test(f), nm + ' sem cor escrita à mão');
+    assert.ok(!/^(ck|ckt|pt)/.test(nm), nm + ' fora da área protegida');
+  });
+  assert.ok(/if\(!medValeNaEstadia\(it, id, ctxEst, itens\)\) return;/.test(funcao('carregarAgendaMedTodos')), 'o filtro no laço da agenda, antes do push');
+  assert.ok(!/medValeNaEstadia|medEstadiaDoFilhot/.test(funcao('carregarAgendaMedTodos').split("var hojeDc=dcDataKey();")[1] || 'x'), 'a parte do Day Care sem o filtro');
+}, false);
+
+// ================================================================== U — as regras puras, na página
+prova('AC12-U', 'AC12 e AC3: o dia de cada «quando» (dd/mm HH:MM sem ano; dd/mm/aaaa, HH:MM:SS) e do id; a virada do ano (31/12 → 01/01); a data ilegível é «não sei» e toca', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => ({
+    a: medDiaDoQuando('19/12 08:30', '2026-12-20'), b: medDiaDoQuando('15/12/2026, 10:00:00', '2026-12-20'), c: medDiaDoQuando('31/12 10:00', '2027-01-02'),
+    d: medDiaDoQuando('01/01 08:00', '2027-01-02'), e: medDiaDoQuando('ontem à tarde', '2026-12-20'), f: medDiaDoQuando('31/02 10:00', '2026-12-20'),
+    g: medDiaLocalDe(new Date(2026, 11, 17, 22, 30).getTime()), h: medDiaLocalDe(new Date(2026, 11, 18, 0, 10).getTime()),
+    // a virada do ano: entrada 01/01/2027, hoje 02/01; «31/12» é de 2026 (antes da entrada) e «01/01», de 2027
+    v1: medValeNaEstadia({ nome: 'X', historico: [{ quando: '31/12 10:00' }] }, 'a1', { modo: 'lista', lista: [], entrada: '2027-01-01', hoje: '2027-01-02' }, null),
+    v2: medValeNaEstadia({ nome: 'X', historico: [{ quando: '01/01 08:00' }] }, 'a1', { modo: 'lista', lista: [], entrada: '2027-01-01', hoje: '2027-01-02' }, null),
+    v3: medValeNaEstadia({ nome: 'X', historico: [{ quando: 'ontem à tarde' }] }, 'a1', { modo: 'lista', lista: [], entrada: '2026-12-18', hoje: '2026-12-20' }, null),
+    v4: medValeNaEstadia({ nome: 'X', historico: [{ quando: '31/12 23:50' }] }, 'a1', { modo: 'lista', lista: [], entrada: '2027-01-01', hoje: '2027-01-01' }, null),
+  }));
+  assert.deepStrictEqual(r, { a: '2026-12-19', b: '2026-12-15', c: '2026-12-31', d: '2027-01-01', e: '', f: '', g: '2026-12-17', h: '2026-12-18', v1: false, v2: true, v3: true, v4: false });
+});
+
+// ================================================================== A — a fila do alarme (o mesmo carregarAgendaMedTodos)
+let FILA = null;
+async function filaCasa() { if (!FILA) { const { page } = await casaA(); FILA = await montarFila(page); } return FILA; }
+prova('AC1', 'AC1: o confirmado toca: «Colírio  Optvet » × «colirio optvet», «ZENRELIA» × «Zenrelia», «Betaína» × «betaina», o agendaId com outro nome e o item novo da troca de horário por datas (a corrente, id sem milissegundos)', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual(doFilhot(F, K.mel), ['b1|12:00', 'c1|08:00', 'mcr_t_tr1_20261220|09:15', 'rx1|14:00', 'z1|08:00']);
+});
+prova('AC2', 'AC2: o caso Dolly — Colírio Optvet criado em 18/11, entrada 18/12, a lista sem ele: não entra na fila, no vigia nem na «Medicação em atraso» da Gestão; o Zenrelia confirmado entra', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual(doFilhot(F, K.dolly), ['zen1|08:00']);
+  const esp = Object.keys((F.vigia && F.vigia.esperadas) || {}).filter((k) => k.indexOf(K.dolly.replace(/[.#$\[\]\/]/g, '-')) === 0).sort();
+  assert.deepStrictEqual(esp, [K.dolly + '__zen1_08-00'], 'no vigia, só o confirmado');
+  assert.ok(!F.vigia.parcial, 'o retrato do vigia inteiro');
+  // a «Medicação em atraso» da Gestão lê a mesma fila (dosesMedDoDia): o Colírio não entra
+  const { page } = await casaA();
+  const gestao = await avaliar(page, (k) => dosesMedDoDia().then((d) => d.filter((x) => x.key === k).map((x) => x.itemId + '|' + x.horario).sort()), K.dolly);
+  assert.deepStrictEqual(gestao, ['zen1|08:00'], 'a «Medicação em atraso» da Gestão');
+});
+prova('AC3', 'AC3: o lançado ou mudado durante a estadia toca, por cada porta (Plantão novo e mudado, Ficha › Medicamentos a 0h10 do dia da entrada, Mudar comida e remédio, Cuidado Vet prescrever e alterar, «Voltou a tomar», troca de ficha, «Desfazer o parou», «dd/mm/aaaa»); não toca: o carimbo informado_por.ts, a véspera às 22h30, o «dd/mm/aaaa» antes da entrada; a data ilegível toca', async () => {
+  const F = await filaCasa();
+  const hs = doFilhot(F, K.thor).map((x) => x.split('|')[1]).sort();
+  // 07:30 base (lista) · 11:00 Plantão novo · 11:05 Plantão mudou · 11:10 Ficha 0h10 · 11:25 Mudar comida · 11:30 Vet prescreveu · 11:35 Vet alterou
+  // 11:40 Voltou a tomar · 11:45 troca de ficha · 11:50 desfez o parou · 12:00 com ano depois · 12:05 data ilegível
+  assert.deepStrictEqual(hs, ['07:30', '11:00', '11:05', '11:10', '11:25', '11:30', '11:35', '11:40', '11:45', '11:50', '12:00', '12:05']);
+});
+prova('AC4', 'AC4: sem check-in salvo, nada toca — a estadia da aba Hóspedes com o «Sim» copiado da vez passada, a da aba Hóspedes que só passou pela troca de ficha, a pernoite da recepção que só passou pelo «Mudar comida e remédio» e o FILHOt da planilha sem estadia', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual([doFilhot(F, K.nina), doFilhot(F, K.tito), doFilhot(F, K.lua), doFilhot(F, K.kiko)], [[], [], [], []]);
+});
+prova('AC5', 'AC5: o check-in com «Não» (sem a lista no banco) só toca o mudado durante a estadia; sem a resposta e sem a lista (check-in antigo), toca como hoje', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual(doFilhot(F, K.bento), ['novo_' + ms('2026-12-19T09:00:00') + '_mn|10:30']);
+  assert.deepStrictEqual(doFilhot(F, K.fred), ['f_old|10:00']);
+});
+prova('AC6', 'AC6: a dose do Day Care entra como hoje, item por item (medJuntarDoDia), também de quem está «aguardando check-in»', async () => {
+  const { page } = await casaA(); const F = await filaCasa();
+  const esperado = await avaliar(page, async (dia) => {
+    const md = window.__banco.ler('daycare/med-dia/' + dia) || {};
+    return medJuntarDoDia(medDosesDoCheckinDia(md), medDosesDosLancamentos({}, {}), {});
+  }, DIA);
+  assert.ok(esperado.length >= 1);
+  assert.deepStrictEqual(F.dc, esperado);
+});
+prova('AC7', 'AC7: irmãos do mesmo tutor, check-ins separados: cada um toca só a própria lista, também com o mesmo remédio em horários diferentes', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual([doFilhot(F, K.bolota), doFilhot(F, K.pipoca)], [['pb|08:00'], ['po|08:00']]);
+});
+prova('AC11', 'AC11: a saída era ontem (sem baixa): vale a lista daquela estadia; a saída há 5 dias: nada toca', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual([doFilhot(F, K.gaia), doFilhot(F, K.iris)], [['g1|10:00'], []]);
+});
+prova('AC3-troca', 'AC3 (f): depois da troca de ficha, a estadia se acha pela chave certa (a nova): o remédio da lista toca e o antigo não', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual(doFilhot(F, K.zeca), ['zr|10:00']);
+});
+prova('AC18', 'AC18: nada é gravado em auaulandia/medicacao-agenda ao montar a fila', async () => {
+  const F = await filaCasa();
+  assert.deepStrictEqual(F.gravAgenda, []);
+});
+
+// ================================================================== B — a ficha do Plantão
+prova('AC13', 'AC13: Dolly — o Colírio no bloco «Da estadia passada, não confirmado neste check-in» (nome, dose, horários, desde 18/11), sem «Dei agora», fora do resumo, do destaque, do «Do outro plantão» e do «Foi dado?»; a dose dele já registrada hoje continua como dada', async () => {
+  const { page } = await casaA();
+  await tocarHospede(page, 'Dolly Teste');
+  const f = await lerFicha(page);
+  assert.strictEqual(f.passada.length, 1, 'um bloco: ' + f.mag);
+  assert.match(f.passada[0], /^Da estadia passada, não confirmado neste check-in/);
+  assert.match(f.passada[0], /Colírio Optvet Teste · 1 gota · 06:00, 10:00, 14:00, 22:00 · desde 18\/11/);
+  assert.deepStrictEqual(f.dei, ['Zenrelia Teste'], 'o «Dei agora» só no confirmado');
+  assert.strictEqual(f.resumo.itens, 1, 'o tópico MEDICAMENTO conta 1 remédio');
+  assert.ok(!f.resumo.lista.some((x) => /Colírio/.test(x.nome)), 'fora do resumo');
+  assert.ok(/10:00 — 1 remédio dado · Plantonista Teste/.test(f.mag), 'a dose das 10:00 já registrada aparece como dada: ' + f.mag.replace(/\n/g, ' / '));
+  assert.ok(/Zenrelia Teste/.test(f.destaque) && !/Colírio/.test(f.destaque), 'fora do quadro de destaque: ' + f.destaque + ' [' + f.diag + ']');
+  assert.ok(!/Do outro plantão, sem registro/.test(f.mag), 'a dose das 06:00 do Colírio não vira «Do outro plantão, sem registro»');
+  assert.match(f.rel, /Colírio Optvet Teste[\s\S]*da estadia passada, não confirmado neste check-in/);
+  assert.ok(!/Colírio Optvet Teste\s*10:00/.test(f.rel.split('Não dar hoje')[0]), 'o Colírio não é perguntado no «Foi dado?»');
+});
+prova('AC13-ontem', 'AC13: com a ficha segurada em ontem, a faixa «remédio de hoje» (fichaDosesHojeDe, 6.127) usa a mesma regra: o Colírio da estadia passada não avisa', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, (k) => {
+    const h = hospedes.filter((x) => medAgendaKey(x) === k)[0];
+    return fichaDosesHojeDe(h, k, (MED_AGENDA_GERAL[k] || {}).itens || {}, {}, 99999, zHojeISO()).map((x) => x.itemId + '|' + x.h).sort();
+  }, K.dolly);
+  assert.deepStrictEqual(r, ['zen1|08:00']);
+});
+prova('AC14', 'AC14: sem check-in salvo, a ficha diz «Aguardando check-in — da última vez tomava: …» e não tem botão de dar', async () => {
+  const { page } = await casaA();
+  await tocarHospede(page, 'Nina Teste');
+  const f = await lerFicha(page);
+  assert.match(f.mag, /Aguardando check-in — da última vez tomava: Nina (Remédio|Gota) Teste, Nina (Remédio|Gota) Teste/);
+  assert.deepStrictEqual(f.dei, []);
+  assert.strictEqual(f.resumo.itens, 0);
+});
+prova('AC5b-ficha', 'AC5 (b) e AC11: a ficha avisa «O check-in de Fred Teste não tem a lista de remédios: confirme com a recepção»; «A saída de Gaia Teste era 19/12: confira as datas em Hóspedes»; Iris com a saída de 15/12 fica «Aguardando check-in»', async () => {
+  const { page } = await casaA();
+  await tocarHospede(page, 'Fred Teste');
+  assert.match((await lerFicha(page)).mag, /O check-in de Fred Teste não tem a lista de remédios: confirme com a recepção\./);
+  await tocarHospede(page, 'Gaia Teste');
+  const g = await lerFicha(page);
+  assert.match(g.mag, /A saída de Gaia Teste era 19\/12: confira as datas em Hóspedes\./);
+  assert.deepStrictEqual(g.dei.length, 1);
+  await tocarHospede(page, 'Iris Teste');
+  const i = await lerFicha(page);
+  assert.match(i.mag, /A saída de Iris Teste era 15\/12: confira as datas em Hóspedes\./);
+  assert.match(i.mag, /Aguardando check-in — da última vez tomava: Iris Remédio Teste/);
+  assert.deepStrictEqual(i.dei, []);
+});
+
+// ================================================================== A — na dúvida, toca; a fila se refaz sozinha
+prova('AC10', 'AC10: o índice das estadias ainda não chegou: toca o que está em vigor (o Colírio da Dolly também) e o retrato do vigia sai «parcial»', async () => {
+  const { page } = await casaA();
+  await avaliar(page, () => { CF_ESTADIAS_LIDO = false; });
+  const F = await montarFila(page);
+  await avaliar(page, () => { CF_ESTADIAS_LIDO = true; });
+  assert.deepStrictEqual(doFilhot(F, K.dolly), ['col1|06:00', 'col1|10:00', 'col1|14:00', 'col1|22:00', 'zen1|08:00']);
+  assert.deepStrictEqual(doFilhot(F, K.nina).length, 2);
+  assert.strictEqual(F.vigia.parcial, true, 'o vigia marcado «parcial»');
+  assert.strictEqual(F.inteira, false);
+  await montarFila(page);   // de volta ao índice lido
+});
+prova('AC8', 'AC8 e AC9: sem recarregar, em até 10 s no aparelho da plantonista — o Acrescentar põe o Colírio na fila, o Corrigir tira o Zenrelia e o check-out cala a Dolly; a agenda no banco continua igual', async () => {
+  const { page } = await casaA();
+  await montarFila(page);
+  await avaliar(page, () => { MCR_ALARME_SIG = null; mcrRearmarAlarme(); });
+  const mudar = async (fn) => {
+    await avaliar(page, fn);
+    await page.clock.fastForward(3500); await esperar(400);
+    await page.waitForFunction(() => window.__banco.pendentes() === 0, null, { timeout: 10000 });
+    await page.clock.fastForward(6000); await esperar(400);   // ainda dentro dos 10 s
+    return page.evaluate(() => MED_AGENDA_TODOS.filter((x) => x.key === 'dolly teste__ana teste').map((x) => x.itemId + '|' + x.horario).sort());
+  };
+  const agenda0 = await avaliar(page, () => JSON.stringify(window.__banco.ler('auaulandia/medicacao-agenda/dolly teste__ana teste')));
+  const a = await mudar(() => { const v = JSON.parse(JSON.stringify(EST_TODAS)); v.e_dolly.medicacao.push({ nome: 'Colírio Optvet Teste', agendaId: 'col1' }); v.e_dolly._ultimaEdicao = { quem: 'Recepção Teste', ts: Date.now(), acrescentou: ['Colírio Optvet Teste'] }; _cfIndexarEstadias(v); });
+  assert.deepStrictEqual(a, ['col1|06:00', 'col1|10:00', 'col1|14:00', 'col1|22:00', 'zen1|08:00'], 'o Acrescentar');
+  const c = await mudar(() => { const v = JSON.parse(JSON.stringify(EST_TODAS)); v.e_dolly.medicacao = v.e_dolly.medicacao.filter((m) => m.agendaId !== 'zen1'); v.e_dolly.correcoes = [{ quando: Date.now(), quem: 'Recepção Teste', motivo: 'o tutor disse que parou' }]; _cfIndexarEstadias(v); });
+  assert.deepStrictEqual(c, ['col1|06:00', 'col1|10:00', 'col1|14:00', 'col1|22:00'], 'o Corrigir');
+  const o = await mudar(() => { const v = JSON.parse(JSON.stringify(EST_TODAS)); v.e_dolly.status = 'finalizada'; _cfIndexarEstadias(v); });
+  assert.deepStrictEqual(o, [], 'o check-out');
+  const agenda1 = await avaliar(page, () => JSON.stringify(window.__banco.ler('auaulandia/medicacao-agenda/dolly teste__ana teste')));
+  assert.strictEqual(agenda1, agenda0, 'a agenda igual');
+});
+
+// ================================================================== A — 24/12 e 31/12 às 10h (plantão de dia, Day Care fechado)
+function casaFeriado(dia) {
+  const p = { n: 'Duque Teste', tutor: 'Rosa Teste', raca: 'SRD' }, k = KEY(p.n, p.tutor);
+  const d0 = new Date(dia + 'T12:00:00-03:00'); d0.setDate(d0.getDate() - 2);
+  const entrada = d0.getFullYear() + '-' + String(d0.getMonth() + 1).padStart(2, '0') + '-' + String(d0.getDate()).padStart(2, '0');
+  const banco = {};
+  banco['auaulandia/medicacao-agenda/' + k + '/itens'] = { cf: med('Confirmado Teste', ['10:00']), an: med('Antigo Teste', ['10:00'], { dataInicio: '2026-09-01' }) };
+  banco['auaulandia/medicacao-agenda/' + k + '/_ts'] = 1;
+  return { peludinhos: [p], estadias: { e1: est(p, { entrada, saida: '2027-01-05', medicacao: [{ nome: 'Confirmado Teste', agendaId: 'cf' }] }) }, banco, papel: 'plantonista', planilha: [p.n + ' / ' + p.tutor + ' / SRD'] };
+}
+async function alarmeAs(dia) {
+  const { page } = await pagina('feriado' + dia, dia + 'T10:00:30-03:00', casaFeriado(dia));
+  const F = await montarFila(page);
+  await avaliar(page, () => { try { despMedNaTela = false; } catch (e) { /* sem alarme */ } checarDespertadorMed(); });
+  await page.waitForFunction(() => { const d = document.getElementById('despMed'); return d && getComputedStyle(d).display !== 'none'; }, null, { timeout: 8000 }).catch(() => {});
+  await esperar(300);
+  const txt = await avaliar(page, () => { const d = document.getElementById('despMed'); return d && getComputedStyle(d).display !== 'none' ? d.innerText.replace(/\s+/g, ' ') : ''; });
+  return { F, txt };
+}
+prova('AC12-24', 'AC12: 24/12 às 10h00, a plantonista recebe o alarme do remédio confirmado das 10:00 e não recebe o da estadia passada', async () => {
+  const { F, txt } = await alarmeAs('2026-12-24');
+  assert.deepStrictEqual(F.fila, ['duque teste__rosa teste|cf|10:00']);
+  assert.ok(/Confirmado Teste/.test(txt) && !/Antigo Teste/.test(txt), 'o alarme: ' + txt);
+});
+prova('AC12-31', 'AC12: 31/12 às 10h00, idem', async () => {
+  const { F, txt } = await alarmeAs('2026-12-31');
+  assert.deepStrictEqual(F.fila, ['duque teste__rosa teste|cf|10:00']);
+  assert.ok(/Confirmado Teste/.test(txt) && !/Antigo Teste/.test(txt), 'o alarme: ' + txt);
+});
+
+// ================================================================== C — o check-in
+function casaCheckin() {
+  const S = casa(); S.papel = 'consultora'; return S;
+}
+const casaC = () => pagina('checkin', DIA + 'T09:30:00-03:00', casaCheckin());
+async function abrirCheckin(page, nome, atraso) {
+  await avaliar(page, (o) => {
+    window.__ref0 = window.__ref0 || DB.ref;
+    DB.ref = function (p) {
+      const r = window.__ref0(p);
+      if (o.atraso && /^auaulandia\/medicacao-agenda\/[^/]+\/itens$/.test(String(p))) { const once0 = r.once; r.once = function () { const a = arguments; return new Promise((res) => setTimeout(res, o.atraso)).then(() => once0.apply(r, a)); }; }
+      return r;
+    };
+    window.__banco.falhar(o.falhar ? ['auaulandia/medicacao-agenda/dolly teste__ana teste/itens'] : []);
+    window.__fb = []; window.__alertas = [];
+    if (!window.__fb0) { window.__fb0 = ciFaltandoBloqueios; window.__za0 = zAlertao; }
+    ciFaltandoBloqueios = function () { window.__fb.push({ parou: ciMedNaoEmUso().map((x) => x.nome).sort() }); return [{ t: 'a prova para aqui', f: 'ciMedEmUso' }]; };
+    zAlertao = function (t, l, op) { window.__alertas.push({ t, l, op: op || {} }); };
+    const i = PELUDINHOS.findIndex((x) => x.n === o.nome);
+    ciEscolher(i);
+  }, { nome, atraso: atraso || 0, falhar: atraso === 'falha' });
+}
+const lerCheckin = (page) => avaliar(page, () => ({
+  resp: segVal('ciMedEmUso') || '', status: (document.getElementById('ci-med-status') || {}).textContent || '', ci: (document.getElementById('ci-status') || {}).textContent || '',
+  tudoIgual: Array.from(document.querySelectorAll('button')).filter((b) => /Tudo igual/i.test(b.textContent)).length + ((document.getElementById('ciMedTudoIgual') || {}).innerHTML || '').length,
+  linhas: Array.from(document.querySelectorAll('#ciMeds .magitem[data-daficha="1"]')).map((el) => ((el.querySelector('[data-c=m]') || {}).value || '')).sort(),
+  fb: window.__fb.slice(), alertas: window.__alertas.map((a) => a.t),
+}));
+prova('AC15', 'AC15: no check-in novo da Dolly (remédios em vigor na agenda), a lista chega e a pergunta continua sem resposta; o Salvar cobra «Falta responder: ele está em uso de alguma medicação? Toque em Sim ou em Não.»', async () => {
+  const { page } = await casaC();
+  await abrirCheckin(page, 'Dolly Teste');
+  await esperar(600);
+  const c = await lerCheckin(page);
+  assert.deepStrictEqual(c.linhas, ['Colírio Optvet Teste', 'Zenrelia Teste'], 'a lista de antes chegou');
+  assert.strictEqual(c.resp, '', 'sem resposta');
+  const falta = await avaliar(page, () => window.__fb0().map((x) => x.t));
+  assert.ok(falta.indexOf('Falta responder: ele está em uso de alguma medicação? Toque em Sim ou em Não.') >= 0, falta.join(' | '));
+});
+prova('AC15-po', 'AC15 (@po): no Corrigir e no Acrescentar a resposta vem da estadia, menos na estadia lançada sem check-in (aba Hóspedes, ficha copiada): o «Sim» copiado não preenche a pergunta', async () => {
+  const { page } = await casaC();
+  await abrirCheckin(page, 'Dolly Teste');
+  await esperar(600);
+  const r = await avaliar(page, () => {
+    setSeg('ciMedEmUso', ''); ciRespostasDaEstadia({ origem: 'aba-hospedes', ficha_copiada_de: '2026-11-01', ficha: { medEmUso: 'Sim' } }); const a = segVal('ciMedEmUso') || '';
+    setSeg('ciMedEmUso', ''); ciRespostasDaEstadia({ origem: 'pernoite-recepcao', ficha: { medEmUso: 'Sim' }, _ultimaEdicao: { via: 'mudar-comida-remedio' } }); const b = segVal('ciMedEmUso') || '';
+    setSeg('ciMedEmUso', ''); ciRespostasDaEstadia({ origem: 'checkin', assinatura: 'x', ficha: { medEmUso: 'Sim' }, medicacao: [{ nome: 'Zenrelia Teste' }] }); const c = segVal('ciMedEmUso') || '';
+    setSeg('ciMedEmUso', ''); ciRespostasDaEstadia({ origem: 'aba-hospedes', ficha_copiada_de: '2026-11-01', ficha: { medEmUso: 'Sim' }, _ultimaEdicao: { quem: 'X', acrescentou: ['Y'] } }); const d = segVal('ciMedEmUso') || '';
+    return [a, b, c, d];
+  });
+  assert.deepStrictEqual(r, ['', '', 'Sim', 'Sim']);
+});
+prova('AC16', 'AC16: com os remédios de antes na lista, não existe o «Tudo igual — confirmar todos»; cada um tem «Confirmado» ou «Mudou»; o texto de ajuda não cita o «Tudo igual»', async () => {
+  const { page } = await casaC();
+  await abrirCheckin(page, 'Dolly Teste');
+  await esperar(600);
+  await avaliar(page, () => { setSeg('ciMedEmUso', 'Sim'); ciMedEmUsoChange(true); try { ciMedTudoIgualRender(); } catch (e) { /* a função pode nem existir */ } });
+  const c = await lerCheckin(page);
+  assert.strictEqual(c.tudoIgual, 0, 'sem o botão');
+  assert.strictEqual(c.status, 'Medicação que já está na ficha deste FILHOt — confirme com o tutor: Confirmado ou Mudou em cada item. O check-in não fecha sem isso.');
+  const porLinha = await avaliar(page, () => Array.from(document.querySelectorAll('#ciMeds .magitem[data-daficha="1"]')).map((el) => el.querySelectorAll('.ci-med-conf button').length));
+  assert.deepStrictEqual(porLinha, [2, 2]);
+});
+prova('AC17', 'AC17: a lista de antes atrasada 1,5 s; «Não» e Salvar: a tela mostra «Carregando os remédios de antes…», o salvar só segue depois de a lista chegar e os dois remédios que vieram ficam «já não toma mais»', async () => {
+  const { page } = await casaC();
+  await abrirCheckin(page, 'Dolly Teste', 1500);
+  await avaliar(page, () => { setSeg('ciMedEmUso', 'Não'); ciMedEmUsoChange(true); ciSalvar(); });
+  await esperar(200);
+  const antes = await lerCheckin(page);
+  assert.deepStrictEqual(antes.fb, [], 'o salvar esperou');
+  assert.strictEqual(antes.ci, 'Carregando os remédios de antes…');
+  await page.clock.fastForward(1600); await esperar(800);
+  const depois = await lerCheckin(page);
+  assert.deepStrictEqual(depois.fb, [{ parou: ['Colírio Optvet Teste', 'Zenrelia Teste'] }]);
+  assert.strictEqual(depois.resp, 'Não');
+});
+prova('AC17-falha', 'AC17: a leitura dos remédios de antes falha: a tela diz que não conseguiu ler e, só depois de a pessoa ler, o salvar segue com «Não»', async () => {
+  const { page } = await casaC();
+  await abrirCheckin(page, 'Dolly Teste', 'falha');
+  await esperar(500);
+  await avaliar(page, () => { setSeg('ciMedEmUso', 'Não'); ciMedEmUsoChange(true); ciSalvar(); });
+  await esperar(300);
+  const c = await lerCheckin(page);
+  assert.deepStrictEqual([c.alertas, c.fb], [['NÃO CONSEGUI LER OS REMÉDIOS DE ANTES'], []]);
+  await avaliar(page, () => { window.__alertas[0].op.aoFechar(); });
+  await esperar(300);
+  assert.deepStrictEqual((await lerCheckin(page)).fb, [{ parou: [] }]);
+  await avaliar(page, () => { window.__banco.falhar([]); });
+});
+prova('AC18-checkin', 'AC18: abrir o check-in, responder e salvar (até a validação) não grava nada em auaulandia/medicacao-agenda', async () => {
+  const { page } = await casaC();
+  const g = await avaliar(page, () => window.__banco.log.gravacoes.filter((x) => String(x.path).indexOf('auaulandia/medicacao-agenda') === 0).length);
+  assert.strictEqual(g, 0);
+});
+
+// ================================================================== rodar
+(async () => {
+  let ok = 0, falhou = 0, pulou = 0; const nomes = [];
+  const escolhidas = fila.filter((p) => !FILTRO.length || FILTRO.some((f) => p.id.indexOf(f) === 0));
+  if (chromium && escolhidas.some((p) => p.tela)) NAVEGADOR = await chromium.launch();
+  for (const p of escolhidas) {
+    if (p.tela && !NAVEGADOR) { pulou += 1; console.log('  - ' + p.id + ' PULADO (sem Playwright)'); continue; }
+    try { await p.fn(); ok += 1; console.log('  ✓ ' + p.id + ' ' + p.nome); }
+    catch (e) { falhou += 1; nomes.push(p.id); console.log('  ✗ ' + p.id + ' ' + p.nome + '\n      ' + String((e && e.message) || e).split('\n').slice(0, 6).join('\n      ')); }
+  }
+  for (const k of Object.keys(PAGINAS)) {
+    if (PAGINAS[k].erros.length) console.log('  (erros da página ' + k + ': ' + PAGINAS[k].erros.slice(0, 3).join(' | ') + ')');
+    await PAGINAS[k].ctx.close();
+  }
+  if (NAVEGADOR) await NAVEGADOR.close();
+  console.log('\nremedio-da-estadia209: ' + ok + ' passaram, ' + falhou + ' falharam' + (pulou ? (', ' + pulou + ' puladas') : '') + (nomes.length ? (' — ' + nomes.join(', ')) : ''));
+  process.exit(falhou ? 1 : 0);
+})();
