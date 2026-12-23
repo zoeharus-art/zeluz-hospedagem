@@ -1252,6 +1252,48 @@ prova('E2E-corrigir', 'QA6128v3-02 e 05: o Corrigir de verdade na estadia da aba
   assert.deepStrictEqual(doFilhot(await montarFila(page), K.nina), ['n1|10:00', 'n2|21:00'], 'depois do «Mudar comida e remédio»');
 });
 
+// ================================================================== S — o sinal da troca de ficha (Fase 0, 6.54 MC8 d)
+// O aparelho do Plantão que só RECEBE o sinal da troca (o ouvinte das estadias ainda não trouxe a estadia na ficha nova): o card
+// vai para a ficha certa (hospCardsDoSinal) e o índice das estadias DESTE aparelho também (hospIndiceDoSinal). Antes da correção, o
+// índice continuava apontando a ficha antiga, a regra não achava a estadia («sem estadia») e o Probiótico lançado durante a
+// hospedagem parava de tocar na ficha certa — o falso negativo. O remédio antigo (de antes da entrada) continua fora.
+const PS = { velha: { n: 'Sol Velha Teste', tutor: 'Duda Teste', raca: 'SRD' }, nova: { n: 'Sol Nova Teste', tutor: 'Duda Teste', raca: 'Spitz Alemão' }, outro: { n: 'Lia Outra Teste', tutor: 'Ivo Outro Teste', raca: 'SRD' } };
+const KS = { velha: KEY(PS.velha.n, PS.velha.tutor), nova: KEY(PS.nova.n, PS.nova.tutor) };
+function casaSinal() {
+  const banco = {};
+  // a agenda já está na ficha nova (a troca moveu), com o remédio confirmado no check-in, o lançado durante a estadia e o antigo
+  banco['auaulandia/medicacao-agenda/' + KS.nova + '/itens'] = {
+    l1: med('Lista Teste', ['08:00'], { trocado_de: KS.velha }),
+    mcr_n_probiotico_20261218: med('Probiótico Teste', ['10:00'], { dataInicio: '2026-12-18', trocado_de: KS.velha,
+      historico: [{ quem: 'Plantão Teste', quando: '18/12 18:00', acao: 'Lançou', ts: ms('2026-12-18T18:00:00') }] }),
+    velho: med('Velho Teste', ['16:00'], { dataInicio: '2026-11-01', trocado_de: KS.velha, historico: [{ quem: 'X', quando: '01/11 10:00', acao: 'Lançou', ts: ms('2026-11-01T10:00:00') }] }),
+  };
+  banco['auaulandia/medicacao-agenda/' + KS.nova + '/_ts'] = 1;
+  // o índice deste aparelho (e o banco, como o ouvinte o viu por último): a estadia ainda na ficha antiga
+  const E = { e_sol: est(PS.velha, { entrada: '2026-12-18', saida: '2026-12-23', medicacao: [{ nome: 'Lista Teste', agendaId: 'l1' }] }) };
+  // a planilha do dia tem outro FILHOt: o card da Sol é o da estadia (hospede, com a ficha), como no Plantão de verdade
+  return { peludinhos: [PS.velha, PS.nova, PS.outro], estadias: E, banco, papel: 'plantonista', planilha: [PS.outro.n + ' / ' + PS.outro.tutor + ' / ' + PS.outro.raca] };
+}
+prova('S-sinal-troca', 'Fase 0 (6.54 MC8 d): o aparelho que só recebe o sinal da troca de ficha — o card e o índice das estadias vão para a ficha certa; o confirmado no check-in e o Probiótico lançado durante a estadia tocam lá, o remédio antigo não', async () => {
+  const { page } = await pagina('sinal', DIA + 'T09:30:00-03:00', casaSinal());
+  await page.waitForFunction((k) => hospedes.some((h) => h.hospede && h.refKey === k), KS.velha, { timeout: 15000 });
+  await avaliar(page, (v) => { hospSinalAgenda(v, false); }, { tipo: 'troca', ts: ms('2026-12-20T09:00:00'), fase: 'feito', de: KS.velha, para: KS.nova, nome: PS.nova.n, tutor: PS.nova.tutor,
+    raca: PS.nova.raca, itens: ['l1', 'mcr_n_probiotico_20261218', 'velho'], estadia: 'e_sol' });
+  await page.waitForFunction(() => window.__banco.pendentes() === 0, null, { timeout: 10000 });
+  const F = await montarFila(page);
+  assert.deepStrictEqual(doFilhot(F, KS.nova), ['l1|08:00', 'mcr_n_probiotico_20261218|10:00'], 'na ficha certa: o confirmado e o lançado durante a estadia (o antigo, não)');
+  assert.deepStrictEqual(doFilhot(F, KS.velha), [], 'nada na ficha antiga');
+  const r = await avaliar(page, () => ({ card: hospedes.filter((h) => h.hospede).map((h) => [h.refKey, h.nome]), ref: (EST_TODAS.e_sol || {}).refKey, lido: CF_ESTADIAS_LIDO }));
+  assert.deepStrictEqual(r, { card: [[KS.nova, PS.nova.n]], ref: KS.nova, lido: true }, 'o card e o índice na ficha nova');
+  // o ouvinte das estadias chega (com o banco ainda antigo, a estadia na ficha velha): o índice volta a ser o do banco — ele manda
+  await reindexar(page);
+  assert.strictEqual(await avaliar(page, () => (EST_TODAS.e_sol || {}).refKey), KS.velha, 'o ouvinte regrava o índice inteiro com o que está no banco');
+  // a troca que não é desta estadia (outra estadia) e a exclusão não mexem no índice
+  const outros = await avaliar(page, (k) => [hospIndiceDoSinal({ tipo: 'troca', de: k.velha, para: k.nova, estadia: 'e_outra' }), hospIndiceDoSinal({ tipo: 'exclusao', de: k.velha, para: '', estadia: 'e_sol' }),
+    hospIndiceDoSinal({ tipo: 'troca', de: k.nova, para: k.velha, estadia: 'e_sol' }), (EST_TODAS.e_sol || {}).refKey], KS);
+  assert.deepStrictEqual(outros, [false, false, false, KS.velha]);
+});
+
 // ================================================================== rodar
 (async () => {
   let ok = 0, falhou = 0, pulou = 0; const nomes = [];

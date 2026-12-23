@@ -93285,6 +93285,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     hospMarcarMovidos(v.de, v.para, v.itens);
     if(primeira) return;
     try{ hospCardsDoSinal(v); }catch(e){} /* silencioso de propósito: a remontagem logo abaixo acerta a lista */
+    try{ hospIndiceDoSinal(v); }catch(e){} /* silencioso de propósito: o ouvinte das estadias acerta o índice quando chegar */
     try{ if(typeof carregarAgendaMedTodos==='function') carregarAgendaMedTodos(); }catch(e){} /* silencioso de propósito: o próximo carregamento resolve */
     try{ if(typeof hospRecarregarAgendar==='function') hospRecarregarAgendar(); }catch(e){} /* silencioso de propósito: o próximo carregamento resolve */
   }
@@ -93307,6 +93308,22 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     }
     if(mudou){ try{ if(typeof renderHosp==='function') renderHosp(); }catch(e){} } /* silencioso de propósito: redesenho de tela */
     return mudou;
+  }
+  // 6.128 (Fase 0, 6.54 MC8 d): na troca, o índice das estadias DESTE aparelho (EST_TODAS) segue o card: a estadia trocada passa
+  // a apontar a ficha nova na hora. O card ia para a ficha nova com o sinal, mas o índice só mudava quando o ouvinte das estadias
+  // chegasse; nesse meio-tempo (ou se ele não chegasse), a regra do remédio da estadia não achava a estadia dele («sem estadia») e
+  // o remédio lançado durante a hospedagem (o Probiótico) parava de tocar na ficha certa — o pior erro. Só muda a estadia do
+  // sinal, e só se ela ainda aponta a ficha antiga; o ouvinte, quando chega, regrava o índice inteiro com o que está no banco.
+  function hospIndiceDoSinal(v){
+    if(!v || v.tipo==='exclusao' || !v.estadia || !v.de || !v.para || String(v.para)===String(v.de)) return false;
+    if(typeof EST_TODAS==='undefined' || !EST_TODAS || typeof EST_TODAS!=='object') return false;
+    var est=EST_TODAS[v.estadia]; if(!est || typeof est!=='object' || String(est.refKey||'')!==String(v.de)) return false;
+    var nova=Object.assign({}, est, {refKey:String(v.para)});
+    if(v.nome) nova.nome=String(v.nome);
+    if(v.tutor) nova.tutor=String(v.tutor);
+    if(v.raca) nova.raca=String(v.raca);
+    EST_TODAS[v.estadia]=nova;
+    return true;
   }
   var HOSP_SINAL_LIGADO=false;
   function hospSinalAgendaOuvir(){
