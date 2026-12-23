@@ -21124,8 +21124,16 @@ return { criar };
   //     banco devolve as chaves em outra ordem ({inicial, modo, restante} × {modo, inicial, restante}; {} × {modo:'contavel'})
   //     (QA6128v2-02). O estoque não é dose, horário nem remédio: mexer só nele não faz o remédio da vez passada tocar.
   //     «Alterou dose, estoque» conta (a dose mudou).
+  //   «Horário mudou de A para B…» com A e B iguais depois da normHora («6:00, 22:00» × «06:00, 22:00») — o salvar sem
+  //     mudar nada de um remédio antigo gravado sem o zero da hora vira troca por datas com os mesmos horários (QA6128v3-01;
+  //     cobre também o dado que já está no banco). Horário diferente, ou que não se lê, conta.
   function medLinhaNaoMuda(acao){
-    return /^\s*(?:Parou de tomar|Ciente do término|Ainda preciso reavaliar|Alterou estoque\s*(?:\((?:ficha|check-in)\))?\s*$)/i.test(String(acao==null?'':acao));
+    var a=String(acao==null?'':acao);
+    if(/^\s*(?:Parou de tomar|Ciente do término|Ainda preciso reavaliar|Alterou estoque\s*(?:\((?:ficha|check-in)\))?\s*$)/i.test(a)) return true;
+    var m=/^\s*Horário mudou de (.+?) para (.+?)(?:\s+a partir de\b|\s+—|$)/.exec(a); if(!m) return false;
+    var hs=function(t){ var L=String(t).split(','), out=[]; for(var i=0;i<L.length;i++){ var h=normHora(L[i].trim()); if(!h || !/^\s*\d{1,2}(?::\d{2})?\s*$/.test(L[i])) return null; out.push(h); } return out.sort().join(','); };
+    var de=hs(m[1]), para=hs(m[2]);
+    return !!de && de===para;
   }
   // O dia mais recente em que o item foi criado ou mudado, pelo que as portas já gravam (não há carimbo único): os
   // milissegundos do id (novo_ do Plantão, fmn_ da Ficha › Medicamentos, vet_ do Cuidado Vet), o `historico` (ts, ou o
@@ -21660,6 +21668,33 @@ return { criar };
     if(el&&el.closest&&(el.closest('#ciMeds')||el.closest('#fmedItens'))) return canEditCheckinMed();
     return canEditMed();
   }
+  // 6.128 (QA6128v3-01) — PURA: a cópia do item só para a comparação do medDiffAcao, nos dois lados (o que a agenda tinha e o
+  // que o formulário montou), escrita do mesmo jeito. O banco devolve as chaves em outra ordem ({min, ref, rel} × {ref, rel, min}
+  // do coletarQuandoBox; o estoque idem), e o dado antigo guarda a hora sem o zero («6:00» × «06:00») e o nome com espaço
+  // sobrando: sem isto, o «Salvar agenda» do Plantão, o «Salvar medicamentos» da Ficha e o check-in, feitos SEM mudar nada,
+  // gravavam «Alterou quando dar, estoque» (ou «Alterou dose, horário») no histórico de todo remédio, e o remédio da estadia
+  // passada voltava a tocar (a linha contava como mudança de hoje). O `quando` vale pelo valor (ref, rel e min); o «fixo» é o
+  // mesmo que não ter `quando`; os horários, pela normHora; nome, dose, medida, observação e motivo, sem o espaço sobrando; o
+  // estoque sem `modo` é o «contável» ({} = {modo:'contavel'}), com as chaves em ordem. Nada é gravado com esta cópia: ela só
+  // decide se houve mudança. Uma mudança de verdade continua aparecendo (a hora diferente, o jantar no lugar do almoço).
+  function medNormParaDiff(it){
+    if(!it || typeof it!=='object') return it;
+    var ord=function(v){
+      if(Array.isArray(v)) return v.map(ord);
+      if(!v || typeof v!=='object') return v;
+      var o={}; Object.keys(v).sort().forEach(function(k){ if(v[k]!==undefined && v[k]!==null) o[k]=ord(v[k]); }); return o;
+    };
+    var c=Object.assign({}, it), tr=function(x){ return String(x==null?'':x).trim(); };
+    c.nome=tr(it.nome); c.q=tr(it.q); c.u=tr(it.u); c.obs=tr(it.obs); c.motivo=tr(it.motivo);
+    c.horarios=(Array.isArray(it.horarios)?it.horarios:[]).map(function(h){ return normHora(h)||tr(h); }).filter(Boolean);
+    var q=it.quando;
+    if(q && typeof q==='object' && q.ref && q.ref!=='fixo') c.quando={ref:String(q.ref), rel:(q.rel==='depois')?'depois':'antes', min:parseInt(q.min,10)||0};
+    else delete c.quando;
+    var e=(it.estoque && typeof it.estoque==='object')?Object.assign({}, it.estoque):{};
+    if(!e.modo) e.modo='contavel';
+    c.estoque=ord(e);
+    return c;
+  }
   // Compara a ficha anterior com a nova e devolve o texto do histórico ({acao}) — ou null se nada mudou.
   function medDiffAcao(prev,it){
     if(!prev || (!(prev.nome||'').trim() && !((prev.horarios||[]).length))) return 'Criou';
@@ -22123,7 +22158,8 @@ return { criar };
       const it=rg.itens[id];
       // Histórico por remédio (Fundação 1): cada mudança vira uma linha {quem, quando, acao}.
       // O remédio que trocou de horário por datas (6.54) já leva a linha da troca.
-      const acao=rg.trocados[id]?null:medDiffAcao(MED_AGENDA_ITENS[id], it);
+      // 6.128 (QA6128v3-01): os dois lados escritos do mesmo jeito (medNormParaDiff): salvar sem mudar não grava «Alterou …»
+      const acao=rg.trocados[id]?null:medDiffAcao(medNormParaDiff(MED_AGENDA_ITENS[id]), medNormParaDiff(it));
       if(acao){ const hist=Array.isArray(it.historico)?it.historico.slice():[]; hist.push({quem:quem, quando:(typeof agoraBR==='function'?agoraBR():new Date().toLocaleString('pt-BR')), acao:acao}); it.historico=hist; }
       ops.push(DB.ref('auaulandia/medicacao-agenda/'+key+'/itens/'+id).update(it));
     });
@@ -52166,7 +52202,8 @@ return { criar };
     Object.keys(rg.itens).forEach(function(id){
       const it=rg.itens[id];
       // o remédio que trocou de horário por datas (6.58, a régua) já leva a linha da troca no histórico
-      const acao=rg.trocados[id]?null:medDiffAcao(FMED_ITENS[id], it);
+      // 6.128 (QA6128v3-01): os dois lados escritos do mesmo jeito (medNormParaDiff): salvar sem mudar não grava «Alterou …»
+      const acao=rg.trocados[id]?null:medDiffAcao(medNormParaDiff(FMED_ITENS[id]), medNormParaDiff(it));
       if(acao){ const hist=Array.isArray(it.historico)?it.historico.slice():[]; hist.push({quem:quem, quando:agoraBR(), acao:acao+' (ficha)'}); it.historico=hist; }
       it.informado_por={quem:quem, quando:agoraBR(), ts:Date.now()};
     });
@@ -85639,7 +85676,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     catch(e){ return {ok:false, erro:e}; }
     Object.keys(rg.itens||{}).forEach(function(id){
       if(!lidos[id] || rg.trocados[id]) return;   // a troca por datas já leva a linha dela no histórico
-      var ac=medDiffAcao(lidos[id], rg.itens[id]);
+      var ac=medDiffAcao(medNormParaDiff(lidos[id]), medNormParaDiff(rg.itens[id]));   // 6.128 (QA6128v3-01): sem mudança, sem linha
       if(ac){ var h=Array.isArray(rg.itens[id].historico)?rg.itens[id].historico.slice():[]; h.push({quem:quem, quando:quando, acao:ac+' (check-in)'}); rg.itens[id].historico=h; }
     });
     P.medRegua={frases:(rg.frases||[]).slice(), trocados:Object.keys(rg.trocados||{}), novos:Object.keys(rg.novos||{})};
