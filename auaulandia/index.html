@@ -21098,35 +21098,60 @@ return { criar };
     return String(y)+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
   }
   // O dia de um `quando` do histórico: «dd/mm HH:MM» (agoraBR, sem ano: o ano é o da data mais recente que não passa de
-  // hoje — uma estadia não dura um ano) ou «dd/mm/aaaa, HH:MM:SS» (a reserva do «Salvar agenda», com ano). '' = não sei.
-  function medDiaDoQuando(q, hoje){
+  // hoje — uma estadia não dura um ano — nem do `teto`, o dia de uma linha datada que veio DEPOIS no histórico) ou
+  // «dd/mm/aaaa, HH:MM:SS» (a reserva do «Salvar agenda», com ano). '' = não sei.
+  function medDiaDoQuando(q, hoje, teto){
     var s=String(q==null?'':q).trim(), m, y, mo, d;
     if((m=/^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(s))){ y=+m[1]; mo=+m[2]; d=+m[3]; }
     else if((m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:$|[,\s])/.exec(s))){ d=+m[1]; mo=+m[2]; y=+m[3]; }
     else if((m=/^(\d{1,2})\/(\d{1,2})(?:$|\s)/.exec(s))){
-      d=+m[1]; mo=+m[2]; var hy=Number(String(hoje||'').slice(0,4)); if(!hy) return '';
-      y=hy; var este=medIsoValido(y, mo, d); if(!este || este>String(hoje)) y=hy-1;
+      d=+m[1]; mo=+m[2];
+      var lim=String(hoje||''); if(/^\d{4}-\d{2}-\d{2}$/.test(String(teto||'')) && String(teto)<lim) lim=String(teto);
+      var hy=Number(lim.slice(0,4)); if(!hy) return '';
+      // o 29/02 só existe de 4 em 4 anos: por isso a volta vai até 8 anos para trás
+      for(var k=0;k<=8;k++){ var este=medIsoValido(hy-k, mo, d); if(este && este<=lim) return este; }
+      return '';
     }
     else return '';
     return medIsoValido(y, mo, d);
   }
   // O dia mais recente em que o item foi criado ou mudado, pelo que as portas já gravam (não há carimbo único): os
   // milissegundos do id (novo_ do Plantão, fmn_ da Ficha › Medicamentos, vet_ do Cuidado Vet), o `historico` (ts, ou o
-  // `quando`), o «Voltou a tomar» (`retomadoEm`) e o «Parou de tomar» (`paradoEm`). O `informado_por.ts` NÃO conta: o
-  // «Salvar medicamentos» da Ficha carimba todos os itens a cada salvar. Linha do histórico sem data legível: naoSei.
+  // `quando`) e o «Voltou a tomar» (`retomadoEm`). O `informado_por.ts` NÃO conta: o «Salvar medicamentos» da Ficha
+  // carimba todos os itens a cada salvar. A PARADA também não conta (QA6128-01): o «Parou de tomar» (`paradoEm` e a linha
+  // do histórico que começa com «Parou de tomar») é a limpeza do remédio antigo, não remédio novo; ela grava a data de
+  // hoje e, se contasse, faria o remédio da estadia passada voltar a tocar no resto do dia. O «Desfez o "parou"» conta.
+  // O ano do «dd/mm» sem ano (QA6128-02): o histórico é gravado em ordem (cada porta copia a lista e acrescenta no fim),
+  // então a linha sem ano não passa do dia de uma linha datada que veio depois dela (o teto), nem fica antes do dia do id
+  // ou de uma linha datada que veio antes (o piso). Sem nenhuma linha datada depois, vale o ano mais recente que não passa
+  // de hoje: a linha sem ano é como o Plantão, a Ficha e o Cuidado Vet gravam a mudança de hoje, e o pior erro é o remédio
+  // mudado agora não tocar. Linha sem data legível, ou que não cabe entre o piso e o teto: naoSei (toca).
   function medDiaMudanca(it, id, hoje){
-    it=it||{}; var dias=[], naoSei=false;
-    var m=/^(?:novo|fmn|vet)_(\d{10,})_/.exec(String(id||'')); if(m){ var d0=medDiaLocalDe(m[1]); if(d0) dias.push(d0); }
+    it=it||{}; var dias=[], naoSei=false, piso='';
+    var m=/^(?:novo|fmn|vet)_(\d{10,})_/.exec(String(id||'')); if(m){ var d0=medDiaLocalDe(m[1]); if(d0){ dias.push(d0); piso=d0; } }
     var hs=it.historico; hs=Array.isArray(hs)?hs:((hs && typeof hs==='object')?Object.keys(hs).map(function(k){ return hs[k]; }):[]);
-    hs.forEach(function(h){
-      if(!h || typeof h!=='object') return;
-      var d=(Number(h.ts)>0)?medDiaLocalDe(h.ts):'';
-      if(!d && h.quando) d=medDiaDoQuando(h.quando, hoje);
-      if(d) dias.push(d); else naoSei=true;
+    // 1ª volta: o dia certo de cada linha (o ts, ou o `quando` com ano); a linha sem ano fica para a 2ª volta
+    var L=hs.map(function(h){
+      if(!h || typeof h!=='object') return null;
+      var d=(Number(h.ts)>0)?medDiaLocalDe(h.ts):'', q=String(h.quando==null?'':h.quando).trim(), semAno=false;
+      if(!d && q){ if(/^\d{1,2}\/\d{1,2}(?:$|\s)/.test(q)) semAno=true; else d=medDiaDoQuando(q, hoje); }
+      return {h:h, d:d, semAno:semAno, parada:/^\s*Parou de tomar/i.test(String(h.acao||''))};
+    });
+    // 2ª volta, de trás para a frente: a linha sem ano não passa do teto (o dia da linha que veio depois)
+    var teto='';
+    for(var i=L.length-1;i>=0;i--){
+      var x=L[i]; if(!x) continue;
+      if(x.semAno) x.d=medDiaDoQuando(x.h.quando, hoje, teto);
+      if(x.d && (!teto || x.d<teto)) teto=x.d;
+    }
+    // 3ª volta, em ordem: o piso (o dia do id e das linhas de antes); a parada fica fora dos dias
+    L.forEach(function(x){
+      if(!x) return;
+      if(!x.d || (x.semAno && piso && x.d<piso)){ naoSei=true; return; }
+      if(x.d>piso) piso=x.d;
+      if(!x.parada) dias.push(x.d);
     });
     if(/^\d{4}-\d{2}-\d{2}$/.test(String(it.retomadoEm||''))) dias.push(String(it.retomadoEm));
-    var pe=(it.paradoEm && typeof it.paradoEm==='object')?it.paradoEm:null;
-    if(pe){ var dp=/^\d{4}-\d{2}-\d{2}$/.test(String(pe.data||''))?String(pe.data):medDiaLocalDe(pe.ts); if(dp) dias.push(dp); }
     return {dia:dias.sort().pop()||'', naoSei:naoSei};
   }
   // O item está na lista do check-in? Pelo id que a lista guarda (ciMedsToLista) ou pelo nome (jsNorm: acento, maiúscula e
@@ -21147,11 +21172,13 @@ return { criar };
   }
   // A chave da agenda que a estadia aponta (a mesma limpeza de medAgendaKey). Depois da troca de ficha, é a ficha certa.
   function medEstadiaChave(e){ return String((e||{}).refKey||'').toLowerCase().replace(/[.#$\[\]\/]/g,'-'); }
-  // A estadia é deste FILHOt? Pela chave; sem chave na estadia, pelo nome E pelo tutor juntos (nunca só o tutor: irmãos).
+  // A estadia é deste FILHOt? Pela chave; sem chave na estadia (estadia antiga, ou FILHOt digitado à mão na aba Hóspedes),
+  // pela mesma régua da lista de hóspedes (hospMesmoFilhot): o nome igual e o tutor igual ou escrito de dois jeitos (a
+  // planilha traz só o primeiro nome: «Ana» e «Ana Maria Teste»; QA6128-04). Nunca só o tutor: irmãos têm nomes diferentes.
   function medEstadiaEhDoFilhot(e, h, key){
     var k=medEstadiaChave(e); if(k) return k===String(key||'');
-    var nE=jsNorm(String((e||{}).nome||''));
-    return !!nE && nE===jsNorm(String((h||{}).nome||'')) && jsNorm(String((e||{}).tutor||''))===jsNorm(String((h||{}).tutor||''));
+    e=e||{}; if(!jsNorm(String(e.nome||''))) return false;
+    return !!h && hospMesmoFilhot(h, {nome:e.nome||'', tutor:e.tutor||''});
   }
   // Check-in salvo: a estadia passou pelo formulário do check-in. A aba Hóspedes e a pernoite da recepção gravam estadia SEM
   // check-in (copiando a ficha da vez passada); elas só contam depois de passar pelo formulário (assinatura, entrega sem o
@@ -21169,7 +21196,8 @@ return { criar };
   }
   // A estadia que vale para o remédio de um FILHOt da lista de hoje (h, chave da agenda), no dia `hoje`:
   //   {modo:'lista', lista, entrada, …}  vale a lista do check-in e o mudado durante a estadia;
-  //   {modo:'aguardando', …}             nada toca (sem check-in salvo, sem estadia ativa, estadia encerrada ou vencida);
+  //   {modo:'aguardando', desde, …}      só toca o lançado ou mudado a partir de `desde` (sem check-in salvo, sem estadia
+  //                                      ativa, estadia encerrada ou vencida): o remédio da vez passada não toca;
   //   {modo:'tudo', …}                   como antes: toca o que está em vigor na agenda (índice sem ler, duas estadias
   //                                      ativas, estadia sem lista com «Sim» ou sem resposta, a mascote).
   // `aviso`: a frase para a ficha do Plantão. A estadia vencida sem baixa vale até 1 dia depois da saída (a janela do
@@ -21192,12 +21220,14 @@ return { criar };
         var sd=String(venc.e.saida);
         avisoDatas='A saída de '+nome+' era '+sd.slice(8,10)+'/'+sd.slice(5,7)+': confira as datas em Hóspedes';
         if(sd===addDiasISO(hoje,-1)) esc=venc;
-        else return {modo:'aguardando', motivo:'vencida', aviso:avisoDatas};
+        else return {modo:'aguardando', motivo:'vencida', desde:addDiasISO(hoje,-1), hoje:hoje, aviso:avisoDatas};
       }
     }
-    if(!esc) return {modo:'aguardando', motivo:(ativas.length?'fora-das-datas':'sem-estadia'), aviso:''};
+    // QA6128-03: o FILHOt está na lista de hoje (a planilha, a pernoite do Day Care lançada, a estadia sem check-in): o
+    // remédio lançado ou mudado na noite dele (de ontem para cá) toca; o da vez passada, não. A decisão está com a Adriana.
+    if(!esc) return {modo:'aguardando', motivo:(ativas.length?'fora-das-datas':'sem-estadia'), desde:addDiasISO(hoje,-1), hoje:hoje, aviso:''};
     var e=esc.e, base={id:esc.id, entrada:String(e.entrada||''), hoje:hoje, aviso:avisoDatas};
-    if(!medEstadiaPassouCheckin(e)) return Object.assign(base, {modo:'aguardando', motivo:'sem-checkin'});
+    if(!medEstadiaPassouCheckin(e)) return Object.assign(base, {modo:'aguardando', motivo:'sem-checkin', desde:(base.entrada||addDiasISO(hoje,-1))});
     var lista=medListaDaEstadia(e);
     if(lista.length) return Object.assign(base, {modo:'lista', lista:lista});
     if(String(((e.ficha||{}).medEmUso)||'')==='Não') return Object.assign(base, {modo:'lista', lista:[]});
@@ -21207,13 +21237,17 @@ return { criar };
   // O item da agenda (em vigor) toca nesta estadia? Na lista do check-in, ou criado ou mudado no dia da entrada ou depois.
   // A corrente inteira conta (medCorrenteDe): a troca de horário por datas e o «Voltou a tomar» criam o item novo com id
   // determinístico, sem os milissegundos, e o remédio confirmado continua tocando.
+  // Sem check-in salvo («aguardando»), não há lista: só o lançado ou mudado a partir de `ctx.desde` toca, e só com a data
+  // lida (a data ilegível não faz tocar o remédio de quem ainda não passou pelo check-in).
   function medValeNaEstadia(it, id, ctx, itens){
     if(!ctx || (ctx.modo!=='lista' && ctx.modo!=='aguardando')) return true;
-    if(ctx.modo==='aguardando') return false;
+    var agu=(ctx.modo==='aguardando');
+    if(agu && !/^\d{4}-\d{2}-\d{2}$/.test(String(ctx.desde||''))) return false;
     itens=itens||{};
     var cor=itens[id]?medCorrenteDe(itens, id):[]; if(!cor.length) cor=[String(id)];
     for(var i=0;i<cor.length;i++){
       var x=cor[i], ix=((String(x)===String(id))?it:itens[x])||{};
+      if(agu){ var ma=medDiaMudanca(ix, x, ctx.hoje); if(ma.dia && ma.dia>=String(ctx.desde)) return true; continue; }
       if(medNaListaDaEstadia(ix, x, ctx.lista)) return true;
       var mu=medDiaMudanca(ix, x, ctx.hoje);
       if(mu.naoSei){ try{ console.warn('[6.128] data do histórico ilegível em '+x+': o remédio toca (na dúvida, toca)'); }catch(e){} /* silencioso de propósito: o registro é para o QA */ return true; }
@@ -21257,7 +21291,7 @@ return { criar };
       var lido=(typeof CF_ESTADIAS_LIDO!=='undefined')&&CF_ESTADIAS_LIDO===true, todas=(typeof EST_TODAS!=='undefined'?EST_TODAS:{})||{}, dia=dataKeyAtual();
       return ((typeof hospedes!=='undefined' && hospedes)||[]).map(function(h){
         var key=medAgendaKey(h), c=medEstadiaDoFilhot(h, key, todas, lido, dia);
-        return key+'='+JSON.stringify([c.modo, c.id||'', c.entrada||'', c.aviso||'', (c.lista||[]).map(function(m){ return [m.agendaId||'', jsNorm(String(m.nome||''))]; })]);
+        return key+'='+JSON.stringify([c.modo, c.id||'', c.entrada||'', c.desde||'', c.aviso||'', (c.lista||[]).map(function(m){ return [m.agendaId||'', jsNorm(String(m.nome||''))]; })]);
       }).sort().join('\n');
     }catch(e){ return ''; } /* silencioso de propósito: sem a assinatura, a fila se refaz na próxima leitura da lista de hóspedes */
   }
@@ -41532,7 +41566,9 @@ return { criar };
       });
     }).then(function(){
       if(ger!==__medAgendaGeracao) return;          // outra carga começou depois: ela é que vale
-      MED_AGENDA_TODOS=lista; MED_AGENDA_DIA=diaCarga; MED_AGENDA_INTEIRA=!(__medAgendaFalhas>0); MED_AGENDA_SUSPENSOS=susp;
+      // QA6128-07: o índice das estadias sem ler marca o vigia «parcial», mas a fila dessa carga é a de antes (toca tudo):
+      // a agenda continua inteira para o descarte do adiado (medAdiadoForaDaAgenda).
+      MED_AGENDA_TODOS=lista; MED_AGENDA_DIA=diaCarga; MED_AGENDA_INTEIRA=!((__medAgendaFalhas-(estLido?0:1))>0); MED_AGENDA_SUSPENSOS=susp;
       if(typeof carregarMedAtrasadaGestora==='function') carregarMedAtrasadaGestora();
       medVigiaGravar();
     }).catch(function(e){ _logFalhaGrav('agenda de medicação do dia (carregarAgendaMedTodos)', e); });
