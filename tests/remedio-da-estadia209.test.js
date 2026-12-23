@@ -200,8 +200,9 @@ function casa() {
 // ================================================================== abrir o app e mexer nele
 let NAVEGADOR = null;
 const PAGINAS = {};
-async function abrir(quando, S) {
-  const ctx = await NAVEGADOR.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, timezoneId: 'America/Sao_Paulo' });
+// `tz`: o fuso do APARELHO (a página). Por padrão, São Paulo (a casa); a prova AC12-tz abre um aparelho em UTC (QA6128v2-09).
+async function abrir(quando, S, tz) {
+  const ctx = await NAVEGADOR.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, timezoneId: tz || 'America/Sao_Paulo' });
   const page = await ctx.newPage();
   const erros = [];
   page.on('pageerror', (e) => { const t = String((e && e.message) || e).slice(0, 200); if (!/prevSecVirar is not defined/.test(t)) erros.push(t); });
@@ -215,8 +216,8 @@ async function abrir(quando, S) {
   await esperar(800);
   return { ctx, page, erros };
 }
-async function pagina(nome, quando, S) {
-  if (!PAGINAS[nome]) PAGINAS[nome] = await abrir(quando, S);
+async function pagina(nome, quando, S, tz) {
+  if (!PAGINAS[nome]) PAGINAS[nome] = await abrir(quando, S, tz);
   return PAGINAS[nome];
 }
 const casaA = () => pagina('casa', DIA + 'T09:30:00-03:00', casa());
@@ -288,7 +289,7 @@ prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o re
   const i = html.indexOf('  const PERM={'), j = html.indexOf('\n  };\n', i);
   assert.strictEqual(sha(html.slice(i, j)), '8e76b5ec7361542d', 'a tabela PERM igual');
 }, false);
-const PURAS = ['medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
+const PURAS = ['medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
 prova('L3', 'AC12 e AC18: as funções novas da regra são puras (não leem nem gravam no banco, não usam toISOString nem cor escrita à mão) e nenhuma começa com ck, ckt ou pt', () => {
   PURAS.forEach((nm) => {
     const f = funcao(nm);
@@ -723,6 +724,196 @@ prova('AC10-duas', 'AC10 e AC5 (QA6128-05): a mascote sem estadia toca como ante
   const { page } = await casaQA();
   await tocarHospede(page, 'Duda Teste');
   assert.match((await lerFicha(page)).mag, /Há 2 hospedagens ativas deste FILHOt ao mesmo tempo\. Resolva em Hóspedes antes \(Gestão\)\./);
+});
+
+// ================================================================== volta 2 do QA (QA6128v2-01 a 09): a casa das provas novas
+// Caco: o check-out feito hoje (finalizada) e Enzo: a saída antecipada hoje (encerrada) — o lançado ou mudado ontem não toca
+// (QA6128v2-01); Beto: o check-out foi ontem e ele continua na planilha de hoje — só o lançado hoje toca. Vera: o «Ciente do
+// término» e o «Ainda preciso reavaliar» da vet numa receita da estadia passada (QA6128v2-03). Rex: a saída era ontem (sem
+// baixa) e há uma reserva para 27/12 (QA6128v2-04); Rui: a saída era ontem e há uma estadia mais nova, com check-out feito hoje
+// (QA6128v2-06). Noel: o «dd/mm» entre duas linhas datadas de anos diferentes (QA6128v2-05). Nilo: o check-in com «Não» feito
+// hoje (QA6128v2-07). Olga: sem check-in, a linha do histórico sem data legível (QA6128v2-08).
+const V = {
+  caco: { n: 'Caco Teste', tutor: 'Ugo Teste', raca: 'SRD' },
+  enzo: { n: 'Enzo Teste', tutor: 'Vado Teste', raca: 'SRD' },
+  beto: { n: 'Beto Teste', tutor: 'Davi Teste', raca: 'SRD' },
+  vera: { n: 'Vera Teste', tutor: 'Wal Teste', raca: 'SRD' },
+  rex: { n: 'Rex Teste', tutor: 'Yan Teste', raca: 'SRD' },
+  rui: { n: 'Rui Teste', tutor: 'Saulo Teste', raca: 'SRD' },
+  noel: { n: 'Noel Teste', tutor: 'Nara Teste', raca: 'SRD' },
+  nilo: { n: 'Nilo Teste', tutor: 'Otávio Teste', raca: 'SRD' },
+  olga: { n: 'Olga Teste', tutor: 'Pia Teste', raca: 'SRD' },
+};
+const KV = {}; Object.keys(V).forEach((k) => { KV[k] = KEY(V[k].n, V[k].tutor); });
+function casaV() {
+  const ag = {};
+  const lancou = (dia) => ({ quem: 'Recepção Teste', quando: dia.slice(8, 10) + '/' + dia.slice(5, 7) + ' 10:00', acao: 'Lançou', ts: ms(dia + 'T10:00:00') });
+  // Caco: o confirmado, o lançado ontem à noite pelo Plantão, o mudado ontem com ts (Mudar comida e remédio) e sem ts (agoraBR)
+  ag[KV.caco] = { c_ok: med('Caco Confirmado Teste', ['10:00']),
+    c_mud: med('Caco Mudou Ontem Teste', ['22:00'], { historico: [lancou('2026-11-01'), { quem: 'Recepção Teste', quando: '19/12 21:00', acao: 'Dose mudou de 1 para 2', ts: ms('2026-12-19T21:00:00') }] }),
+    c_mud2: med('Caco Plantão Ontem Teste', ['23:00'], { historico: [lancou('2026-11-01'), { quem: 'Plantonista Teste', quando: '19/12 22:00', acao: 'Alterou dose' }] }) };
+  ag[KV.caco]['novo_' + ms('2026-12-19T20:00:00') + '_cp'] = med('Caco Lançado Ontem Teste', ['21:00'], { dataInicio: '2026-12-19' });
+  ag[KV.enzo] = {}; ag[KV.enzo]['novo_' + ms('2026-12-19T20:00:00') + '_en'] = med('Enzo Lançado Ontem Teste', ['21:00'], { dataInicio: '2026-12-19' });
+  ag[KV.beto] = {};
+  ag[KV.beto]['novo_' + ms('2026-12-19T08:00:00') + '_b1'] = med('Beto Lançado na Saída Teste', ['21:00'], { dataInicio: '2026-12-19' });
+  ag[KV.beto]['novo_' + ms(DIA + 'T08:00:00') + '_b2'] = med('Beto Lançado Hoje Teste', ['21:30'], { dataInicio: DIA });
+  // Vera: duas receitas da vet de uma estadia passada que terminam hoje; numa, o «Ciente do término» hoje (agoraBR, sem ts);
+  // na outra, o «Ciente» ontem e o «Ainda preciso reavaliar» hoje (com ts)
+  ag[KV.vera] = { v_ok: med('Vera Confirmado Teste', ['08:00']) };
+  ag[KV.vera]['vet_' + ms('2026-11-10T09:00:00') + '_vt'] = med('Vera Receita Antiga Teste', ['14:00', '22:00'], { origem: 'vet', continuo: false, dataInicio: '2026-11-10', dataFim: DIA, fimCiente: true,
+    historico: [{ quem: 'Vet Teste', quando: '10/11 09:00', acao: 'Prescreveu', ts: ms('2026-11-10T09:00:00') }, { quem: 'Vet Teste', quando: '20/12 08:00', acao: 'Ciente do término', motivo: 'Última dose em 20/12/2026' }] });
+  ag[KV.vera]['vet_' + ms('2026-11-05T09:00:00') + '_vr'] = med('Vera Reavaliar Teste', ['15:00'], { origem: 'vet', continuo: false, dataInicio: '2026-11-05', dataFim: DIA,
+    historico: [{ quem: 'Vet Teste', quando: '05/11 09:00', acao: 'Prescreveu', ts: ms('2026-11-05T09:00:00') }, { quem: 'Vet Teste', quando: '19/12 10:00', acao: 'Ciente do término', motivo: 'Última dose em 20/12/2026' },
+      { quem: 'Vet Teste', quando: '20/12 08:30', acao: 'Ainda preciso reavaliar — o «Ciente do término» foi desfeito', motivo: 'rever', ts: ms(DIA + 'T08:30:00') }] });
+  ag[KV.rex] = { r_ok: med('Rex Confirmado Teste', ['10:00']), r_old: med('Rex Antigo Teste', ['11:00']) };
+  ag[KV.rui] = { u_a: med('Rui Estadia Vencida Teste', ['10:00']), u_b: med('Rui Pernoite Teste', ['11:00']) };
+  // Noel: «19/12» (sem ano) entre o Lançou de 2025 e uma linha com ts de 05/01/2026, e depois a parada de hoje (com ts): o
+  // teto do «19/12» é a linha datada mais PERTO depois dele (05/01/2026), não a mais longe (hoje) — o «19/12» é de 2025
+  ag[KV.noel] = { n_ok: med('Noel Confirmado Teste', ['08:00']),
+    n_teto: med('Noel Ano Passado Teste', ['09:30'], { continuo: false, dataInicio: '2025-11-18', dataFim: DIA, paradoEm: { quem: 'Recepção Teste', data: DIA, ts: ms(DIA + 'T08:10:00'), motivo: 'acabou' },
+      historico: [lancou('2025-11-18'), { quem: 'Plantonista Teste', quando: '19/12 08:30', acao: 'Mudou a dose' },
+        { quem: 'Recepção Teste', quando: '05/01 10:00', acao: 'Horário mudou de 09:00 para 09:30', ts: ms('2026-01-05T10:00:00') },
+        { quem: 'Recepção Teste', quando: '20/12 08:10', acao: 'Parou de tomar depois de hoje — acabou', ts: ms(DIA + 'T08:10:00') }] }) };
+  ag[KV.nilo] = {};
+  ag[KV.nilo]['novo_' + ms('2026-12-19T20:00:00') + '_na'] = med('Nilo Lançado Ontem Teste', ['10:00'], { dataInicio: '2026-12-19' });
+  ag[KV.nilo]['novo_' + ms(DIA + 'T09:00:00') + '_nb'] = med('Nilo Lançado Hoje Teste', ['11:00'], { dataInicio: DIA });
+  ag[KV.olga] = { o1: med('Olga Sem Data Teste', ['10:00'], { historico: [{ quem: 'X', acao: 'Mudou a dose' }] }), o2: med('Olga Data Ilegível Teste', ['11:00'], { historico: [{ quem: 'X', quando: 'ontem à tarde', acao: 'Mudou' }] }) };
+  const E = {
+    v_caco: est(V.caco, { entrada: '2026-12-18', saida: DIA, status: 'finalizada', checkout: { ts: ms(DIA + 'T08:00:00'), quem: 'Recepção Teste' }, medicacao: [{ nome: 'Caco Confirmado Teste', agendaId: 'c_ok' }] }),
+    // a saída antecipada grava status, saida, saida_real e encerradaEm (hospSaidaAntecipada)
+    v_enzo: est(V.enzo, { entrada: '2026-12-18', status: 'encerrada', saida: DIA, saida_real: DIA, encerradaEm: DIA, saida_antecipada: { em: DIA, noites: 3, por: 'Gestão Teste' } }),
+    v_beto: est(V.beto, { entrada: '2026-12-16', saida: '2026-12-19', status: 'finalizada', checkout: { ts: ms('2026-12-19T11:00:00'), quem: 'Recepção Teste' } }),
+    v_vera: est(V.vera, { entrada: '2026-12-18', saida: '2026-12-23', medicacao: [{ nome: 'Vera Confirmado Teste', agendaId: 'v_ok' }] }),
+    v_rex: est(V.rex, { entrada: '2026-12-15', saida: '2026-12-19', medicacao: [{ nome: 'Rex Confirmado Teste', agendaId: 'r_ok' }] }),
+    v_rex_reserva: { nome: V.rex.n, tutor: V.rex.tutor, refKey: KV.rex, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-27', saida: '2026-12-29', _ts: ms('2026-12-10T08:00:00') },
+    v_rui: est(V.rui, { entrada: '2026-12-15', saida: '2026-12-19', medicacao: [{ nome: 'Rui Estadia Vencida Teste', agendaId: 'u_a' }] }),
+    v_rui2: est(V.rui, { entrada: '2026-12-19', saida: DIA, status: 'finalizada', origem: 'pernoite-checkin', checkout: { ts: ms(DIA + 'T08:30:00'), quem: 'Recepção Teste' }, medicacao: [{ nome: 'Rui Pernoite Teste', agendaId: 'u_b' }], _ts: ms('2026-12-19T19:00:00') }),
+    v_noel: est(V.noel, { entrada: '2026-12-18', saida: '2026-12-26', medicacao: [{ nome: 'Noel Confirmado Teste', agendaId: 'n_ok' }] }),
+    v_nilo: est(V.nilo, { entrada: DIA, saida: '2026-12-23', ficha: { medEmUso: 'Não' }, _ts: ms(DIA + 'T08:30:00') }),
+    v_olga: { nome: V.olga.n, tutor: V.olga.tutor, refKey: KV.olga, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Sim' }, ficha_copiada_de: '2026-11-01', _ts: ms('2026-12-19T08:00:00') },
+  };
+  const banco = {};
+  Object.keys(ag).forEach((k) => { banco['auaulandia/medicacao-agenda/' + k + '/itens'] = ag[k]; banco['auaulandia/medicacao-agenda/' + k + '/_ts'] = 1; });
+  return { peludinhos: Object.keys(V).map((k) => V[k]), estadias: E, banco, papel: 'plantonista', planilha: Object.keys(V).map((k) => V[k].n + ' / ' + V[k].tutor + ' / ' + V[k].raca) };
+}
+const casaVA = () => pagina('casaV', DIA + 'T09:30:00-03:00', casaV());
+let FILAV = null;
+async function filaV() { if (!FILAV) { const { page } = await casaVA(); FILAV = await montarFila(page); } return FILAV; }
+prova('AC9-saiu', 'AC9 e a 89 (QA6128v2-01): depois do check-out (finalizada hoje) ou da saída antecipada (encerrada hoje), nada toca daquele FILHOt — nem o lançado ou mudado ontem; o check-out foi ontem e ele ainda está na planilha: só o lançado hoje toca; a ficha diz «Saiu da hospedagem: nenhum remédio toca»', async () => {
+  const F = await filaV();
+  assert.deepStrictEqual([doFilhot(F, KV.caco), doFilhot(F, KV.enzo)], [[], []], 'check-out e saída antecipada');
+  assert.deepStrictEqual(doFilhot(F, KV.beto), ['novo_' + ms(DIA + 'T08:00:00') + '_b2|21:30'], 'o check-out de ontem');
+  const esp = Object.keys((F.vigia && F.vigia.esperadas) || {}).filter((k) => k.indexOf(KV.caco) === 0 || k.indexOf(KV.enzo) === 0);
+  assert.deepStrictEqual(esp, [], 'nada no vigia');
+  const { page } = await casaVA();
+  await tocarHospede(page, 'Caco Teste');
+  const f = await lerFicha(page);
+  assert.match(f.mag, /Saiu da hospedagem: nenhum remédio toca\. Tomava: /);
+  assert.ok(/Caco Confirmado Teste/.test(f.mag) && /Caco Lançado Ontem Teste/.test(f.mag), f.mag);
+  assert.deepStrictEqual([f.dei, f.resumo.itens], [[], 0], 'sem «Dei agora» e fora da contagem');
+  assert.match(f.rel, /Caco Confirmado Teste[\s\S]*saiu da hospedagem/);
+  assert.ok(!/Aguardando check-in/.test(f.mag), 'não é «Aguardando check-in»');
+});
+prova('AC11-reserva', 'AC11 (QA6128v2-04 e 06): a saída era ontem (sem baixa) e há uma reserva para 27/12: o confirmado continua tocando; a saída era ontem e há uma estadia mais nova, com check-out feito hoje: nada toca', async () => {
+  const F = await filaV();
+  assert.deepStrictEqual(doFilhot(F, KV.rex), ['r_ok|10:00'], 'a reserva futura não é «estadia mais nova»');
+  assert.deepStrictEqual(doFilhot(F, KV.rui), [], 'a estadia mais nova é a que vale: ele saiu hoje');
+});
+prova('AC2-ciente', 'AC2 (QA6128v2-03): o «Ciente do término» da vet hoje e o «Ainda preciso reavaliar» que o desfaz não fazem a receita da estadia passada voltar a tocar', async () => {
+  const F = await filaV();
+  assert.deepStrictEqual(doFilhot(F, KV.vera), ['v_ok|08:00']);
+  const { page } = await casaVA();
+  const r = await avaliar(page, () => ['Ciente do término', 'Ainda preciso reavaliar — o «Ciente do término» foi desfeito', 'Parou de tomar — acabou', 'Alterou estoque', 'Alterou estoque (ficha)',
+    'Alterou estoque (check-in)', 'Alterou dose, estoque', 'Alterou dose', 'Reativou', 'Prescreveu', 'Lançou', 'Desfez o "parou" (troca de ficha da hospedagem): uso contínuo', '', null].map((a) => medLinhaNaoMuda(a)));
+  assert.deepStrictEqual(r, [true, true, true, true, true, true, false, false, false, false, false, false, false, false]);
+  // a linha que não muda o remédio, mesmo com a data que não se lê, não faz «não sei» (não faz tocar)
+  const n = await avaliar(page, (t) => medDiaMudanca({ nome: 'X', historico: [{ quando: '10/11 09:00', acao: 'Prescreveu', ts: t }, { quando: 'hoje cedo', acao: 'Ciente do término' }, { quando: '01/01 08:00', acao: 'Alterou estoque' }] }, 'vet_' + t + '_x', '2026-12-20'), ms('2026-11-10T09:00:00'));
+  assert.deepStrictEqual(n, { dia: '2026-11-10', naoSei: false });
+});
+prova('AC12-teto', 'AC12 (QA6128v2-05): o «dd/mm» sem ano entre duas linhas datadas de anos diferentes fica no ano da linha mais PERTO depois dele (não a mais longe)', async () => {
+  const F = await filaV();
+  assert.deepStrictEqual(doFilhot(F, KV.noel), ['n_ok|08:00'], 'o «19/12» de 2025 não toca');
+  const { page } = await casaVA();
+  const r = await avaliar(page, (k) => medDiaMudanca(MED_AGENDA_GERAL[k].itens.n_teto, 'n_teto', '2026-12-20'), KV.noel);
+  assert.deepStrictEqual(r, { dia: '2026-01-05', naoSei: false });
+});
+prova('AC5-nao', 'AC5 (a) (QA6128v2-07): o check-in com «Não» feito hoje: o remédio lançado ontem (antes do check-in) não toca; o lançado hoje toca', async () => {
+  const F = await filaV();
+  assert.deepStrictEqual(doFilhot(F, KV.nilo), ['novo_' + ms(DIA + 'T09:00:00') + '_nb|11:00']);
+});
+prova('AC4-semdata', 'AC4 (QA6128v2-08): sem check-in salvo, a linha do histórico sem data (ou com data que não se lê) não faz o remédio tocar — sem check-in, só o lançado com a data lida toca', async () => {
+  const F = await filaV();
+  assert.deepStrictEqual(doFilhot(F, KV.olga), []);
+});
+
+// QA6128v2-02: o «Salvar agenda» do Plantão e o «Salvar medicamentos» da Ficha, de ponta a ponta, no banco de mentira. Os dois
+// gravam «Alterou estoque» em todo item (medDiffAcao compara o estoque pelo texto): a linha existe no banco, e o remédio da
+// estadia passada continua fora da fila.
+const casaS = () => pagina('casaS', DIA + 'T09:30:00-03:00', casa());
+const histDe = (page, k) => avaliar(page, (kk) => { const it = window.__banco.ler('auaulandia/medicacao-agenda/' + kk + '/itens') || {}; const o = {}; Object.keys(it).sort().forEach((id) => { o[id] = (it[id].historico || []).map((h) => h.acao); }); return o; }, k);
+prova('AC3-salvar', 'AC3 (QA6128v2-02): o «Salvar agenda» do Plantão sem mudar nada grava «Alterou estoque» em todo item (o Colírio da Dolly também), e o Colírio da estadia passada continua fora da fila', async () => {
+  const { page } = await casaS();
+  await tocarHospede(page, 'Dolly Teste');
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'antes');
+  const e1 = await avaliar(page, async () => {
+    aplicarLogin({ monId: 'teste-gestao', pessoa: 'Gestão Teste', nome: 'Gestão', role: 'gestao' });
+    try { renderMedAgenda(); const p = salvarMedAgenda(); if (p && p.then) await p; } catch (e) { return 'ERRO ' + e.message; }
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return '';
+  });
+  assert.strictEqual(e1, '');
+  await page.clock.fastForward(4000); await esperar(300);
+  const h1 = await histDe(page, K.dolly);
+  assert.deepStrictEqual([h1.col1.slice(-1), h1.zen1.slice(-1)], [['Alterou estoque'], ['Alterou estoque']], 'o «Salvar agenda» passou e gravou: ' + JSON.stringify(h1));
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois do «Salvar agenda»');
+});
+// a Ficha › Medicamentos: o Colírio com estoque gravado na ordem do banco (as chaves em ordem alfabética); a dose do Zenrelia
+// muda (1 → 2) e o Colírio fica como está
+function casaFicha() {
+  const S = casa(); S.papel = 'gestao';
+  S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'].col1.estoque = { inicial: 30, modo: 'contavel', restante: 20 };
+  return S;
+}
+prova('AC3-ficha', 'AC3 (QA6128v2-02): o «Salvar medicamentos» da Ficha › Medicamentos mudando só a dose do Zenrelia grava «Alterou estoque (ficha)» no Colírio (o estoque na ordem do banco), e o Colírio da estadia passada continua fora da fila', async () => {
+  const { page } = await pagina('casaFicha', DIA + 'T09:30:00-03:00', casaFicha());
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'antes');
+  const e2 = await avaliar(page, async () => {
+    try {
+      pelAtual = PELUDINHOS.filter((p) => p.n === 'Dolly Teste')[0];
+      ['fmedItens', 'fmed-status'].forEach((id) => { if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); } });
+      zPergunta = function () { return Promise.resolve(true); };
+      FMED_KEY = ''; fmedRender();
+      await new Promise((ok) => setTimeout(ok, 800));
+      const q = document.querySelector('#fmedItens .magitem[data-id="zen1"] [data-c=q]'); if (!q) return 'sem a linha do Zenrelia';
+      q.value = '2';
+      await fmedSalvar();
+      await new Promise((ok) => setTimeout(ok, 1500));
+      return (document.getElementById('fmed-status') || {}).textContent || '';
+    } catch (e) { return 'ERRO ' + e.message; }
+  });
+  assert.ok(!/ERRO|sem a linha|✋|Nada mudou|Não consegui/.test(e2), 'o «Salvar medicamentos»: ' + e2);
+  await page.clock.fastForward(4000); await esperar(300);
+  const h2 = await histDe(page, K.dolly);
+  assert.deepStrictEqual([h2.col1.slice(-1), h2.zen1.slice(-1)], [['Alterou estoque (ficha)'], ['Alterou dose, estoque (ficha)']], 'o «Salvar medicamentos» gravou: ' + JSON.stringify(h2));
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois do «Salvar medicamentos»');
+});
+
+// QA6128v2-09: o aparelho em UTC (a página, não só o Node). Às 00h30 de 20/12 em UTC (21h30 de 19/12 em São Paulo), o dia do
+// aparelho é 20/12: o remédio lançado às 00h10 (UTC) é do dia da entrada e toca; o das 23h50 de 19/12 (UTC), não.
+function casaTZ() {
+  const p = { n: 'Fuso Teste', tutor: 'Tais Teste', raca: 'SRD' }, k = KEY(p.n, p.tutor);
+  const it = { f_ok: med('Fuso Confirmado Teste', ['08:00']) };
+  it['novo_' + Date.UTC(2026, 11, 20, 0, 10) + '_f1'] = med('Fuso Depois da Meia-Noite Teste', ['09:00'], { dataInicio: '2026-12-20' });
+  it['novo_' + Date.UTC(2026, 11, 19, 23, 50) + '_f2'] = med('Fuso Antes da Meia-Noite Teste', ['09:10'], { dataInicio: '2026-12-19' });
+  const banco = {}; banco['auaulandia/medicacao-agenda/' + k + '/itens'] = it; banco['auaulandia/medicacao-agenda/' + k + '/_ts'] = 1;
+  return { peludinhos: [p], estadias: { e1: est(p, { entrada: '2026-12-20', saida: '2026-12-23', medicacao: [{ nome: 'Fuso Confirmado Teste', agendaId: 'f_ok' }] }) }, banco, papel: 'plantonista', planilha: [p.n + ' / ' + p.tutor + ' / SRD'] };
+}
+prova('AC12-tz', 'AC12 (QA6128v2-09): o aparelho em UTC — o dia é o do aparelho (zHojeISO): o lançado às 00h10 (UTC) do dia da entrada toca; o das 23h50 da véspera (UTC), não', async () => {
+  const { page } = await pagina('fusoUTC', '2026-12-20T00:30:00Z', casaTZ(), 'UTC');
+  const r = await avaliar(page, (t) => [zHojeISO(), dataKeyAtual(), medDiaLocalDe(t[0]), medDiaLocalDe(t[1]), new Date().getTimezoneOffset()], [Date.UTC(2026, 11, 20, 0, 10), Date.UTC(2026, 11, 19, 23, 50)]);
+  assert.deepStrictEqual(r, ['2026-12-20', '2026-12-20', '2026-12-20', '2026-12-19', 0]);
+  const F = await montarFila(page);
+  assert.deepStrictEqual(F.fila, ['fuso teste__tais teste|f_ok|08:00', 'fuso teste__tais teste|novo_' + Date.UTC(2026, 11, 20, 0, 10) + '_f1|09:00']);
 });
 
 // ================================================================== rodar
