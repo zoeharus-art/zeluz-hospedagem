@@ -281,7 +281,7 @@ prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto 
 prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o registro da dose, o estoque e a tabela PERM com o mesmo texto do master (sha)', () => {
   const BASE = { medContinuosDaChave: '6766aae6579502d0', medResumoTexto: '551789abaf2d7564', medLinhaHTML: '68149afb812e8e93', medPreMarcarLanc: 'b27a0b872680ccfd',
     medDosesDoCheckinDia: 'd6be5cb6a05e045f', medDosesDosLancamentos: '9ea98a595f201f3e', medJuntarDoDia: '802a140db5bd3995', checarDespertadorMed: 'e4e9168382c7d8d8',
-    medVigiaGravar: '6b4476b3de05cec0', coFinalizar: '0c142a2f9c78346a', medVigenteEm: 'ece718f04ea09cff', medAgendaKey: 'd6e836f70f7f3cb4', medCorrenteDe: '35fe31d08cfa3217',
+    medVigiaGravar: '3d7e70f3ca54a181' /* Fase 0 (6.47, 4ª rodada): só a condição do «parcial» ganha «|| __medAgendaEstSemLer» (o índice das estadias sem ler); no master, '6b4476b3de05cec0' */, coFinalizar: '0c142a2f9c78346a', medVigenteEm: 'ece718f04ea09cff', medAgendaKey: 'd6e836f70f7f3cb4', medCorrenteDe: '35fe31d08cfa3217',
     registrarDoseAgendada: '849e2b40a4ed833a', salvarMedAgenda: '0355554c3489f42f' /* volta 4 (QA6128v3-01): só a linha do medDiffAcao, com medNormParaDiff nos dois lados; no master, '22d04de1ac504969' */, coletarMedAgendaForm: '1dbfce6b33a52ebd', renderEstoqueResumo: '0bba84486ba04e77',
     descontarEstoquePorDose: '7e81978227126404', tocarEstoqueAcabando: 'f950b6b0ca1cf5e7', ciMedMarcarParou: '26db070792e31d2a' };
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = sha(funcao(n)); });

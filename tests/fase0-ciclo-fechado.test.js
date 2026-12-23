@@ -41199,7 +41199,11 @@ provaAsync('6.66 P11 (AC1.2, AC1.7, guarda) — a Ficha › Medicamentos troca p
   igual(Object.keys(it).sort(), ['apq', 'mcr_t_apq_20261010'], JSON.stringify(Object.keys(it)));
   igual([await filaQA659f0(it, 9), await filaQA659f0(it, 10)], [['apq@08:00'], ['mcr_t_apq_20261010@20:00']]);
   const h = (t) => crypto658.createHash('sha256').update(t).digest('hex');
-  const BASE = { carregarAgendaMedTodos: 'deb5deb515266386da1daa0c4f6239f8b873e8dbc4e51c832008f93914ea1bcd', medVigenteEm: '9de3a1429cb6d81ebdf3733be5efec9f6d86dcf36628309731055c54dc45fcb7',
+  // Story 6.128 (AC2, AC10; decisão da coordenação de 23/12/2026): a carga do alarme (carregarAgendaMedTodos) mudou DE PROPÓSITO —
+  // o remédio de outra estadia, ou sem check-in salvo, não toca (medValeNaEstadia), e o índice das estadias sem ler marca o vigia
+  // «parcial» (__medAgendaEstSemLer). Só o sha dela mudou. Antes: 'deb5deb515266386da1daa0c4f6239f8b873e8dbc4e51c832008f93914ea1bcd'.
+  // As outras cinco funções continuam letra por letra iguais às da base.
+  const BASE = { carregarAgendaMedTodos: '232104f5ff9f5a776fba58b526a85705ec09d3695e02cd8780d266eebbf7fd5c', medVigenteEm: '9de3a1429cb6d81ebdf3733be5efec9f6d86dcf36628309731055c54dc45fcb7',
     medOntemTeto: '7da0747bd9e668e951d49e2875ce246844c381176f8593089f6bd47b2974fffe', medAgendaGravarItens: '25f628deb71f8375ac55b9fe5ca8cf3dc7e11a5c17bce3511daaf63139fe7dc8',
     mcrTravaAgenda: '64a75a2ee28d747166219568207a981836edc2cc383635dab2aee600e78708ef', ciMedEmVigor: '559210893b82e28014cbab120d8792a2dd236c7d3c041d5e88627cbc9ad7c901' };
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = h(run(n + '.toString()')); });

@@ -41607,9 +41607,10 @@ return { criar };
     var lista=[], susp={}, diaCarga=dataKeyAtual();   // o dia da lista de hóspedes desta carga (6.47, 4ª rodada: MED_AGENDA_DIA); susp: 5ª rodada
     __medAgendaFalhas=0;
     // 6.128 (resposta 89 da Adriana: «remédio antigo não toca e nem de quem não está na hospedagem»): o índice das
-    // estadias diz o que vale nesta estadia. Índice ainda não lido: toca como antes e o retrato do vigia sai «parcial».
+    // estadias diz o que vale nesta estadia. Índice ainda não lido: toca como antes e o retrato do vigia sai «parcial»,
+    // por um sinal próprio (__medAgendaEstSemLer, no fim da carga): a contagem das leituras falhadas (__medAgendaFalhas) e
+    // a MED_AGENDA_INTEIRA ficam como no master (são elas que decidem o descarte do adiado, também do Day Care).
     var estLido=(typeof CF_ESTADIAS_LIDO!=='undefined') && CF_ESTADIAS_LIDO===true, estTodas=(typeof EST_TODAS!=='undefined'?EST_TODAS:{})||{};
-    if(!estLido) __medAgendaFalhas++;
     const jobs=(hospedes||[]).map(function(h){
       const key=medAgendaKey(h); if(!key) return Promise.resolve();
       return DB.ref('auaulandia/medicacao-agenda/'+key+'/itens').once('value').then(function(s){
@@ -41662,7 +41663,8 @@ return { criar };
       if(ger!==__medAgendaGeracao) return;          // outra carga começou depois: ela é que vale
       // QA6128-07: o índice das estadias sem ler marca o vigia «parcial», mas a fila dessa carga é a de antes (toca tudo):
       // a agenda continua inteira para o descarte do adiado (medAdiadoForaDaAgenda).
-      MED_AGENDA_TODOS=lista; MED_AGENDA_DIA=diaCarga; MED_AGENDA_INTEIRA=!((__medAgendaFalhas-(estLido?0:1))>0); MED_AGENDA_SUSPENSOS=susp;
+      MED_AGENDA_TODOS=lista; MED_AGENDA_DIA=diaCarga; MED_AGENDA_INTEIRA=!(__medAgendaFalhas>0); MED_AGENDA_SUSPENSOS=susp;
+      __medAgendaEstSemLer=!estLido;
       if(typeof carregarMedAtrasadaGestora==='function') carregarMedAtrasadaGestora();
       medVigiaGravar();
     }).catch(function(e){ _logFalhaGrav('agenda de medicação do dia (carregarAgendaMedTodos)', e); });
@@ -41785,6 +41787,8 @@ return { criar };
   // (vigiaMedicacao no Apps Script) lê isto e cobra o que passou de 30 min sem registro —
   // mesmo com todos os celulares no bolso.
   var __medAgendaFalhas=0;
+  // 6.128 (AC10): a lista que está valendo foi montada sem o índice das estadias (toca tudo): o retrato sai «parcial».
+  var __medAgendaEstSemLer=false;
   function medVigiaGravar(){
     if(!DB) return;
     try{
@@ -41800,7 +41804,7 @@ return { criar };
       //  - alguma leitura falhou → NÃO apaga nada: acrescenta o que se sabe (update por
       //    dose) e carimba parcial:true, para a ponte avisar que a lista pode estar curta
       //  - tudo lido e zero dose → semDoses:true: a ponte distingue de "app fechado"
-      if(__medAgendaFalhas>0){
+      if(__medAgendaFalhas>0 || __medAgendaEstSemLer){
         var patch={ts:Date.now(), parcial:true};
         Object.keys(esperadas).forEach(function(id2){ patch['esperadas/'+id2]=esperadas[id2]; });
         no.update(patch).catch(function(e){ _logFalhaGrav('retrato do vigia (parcial)', e); });
