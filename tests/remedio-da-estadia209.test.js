@@ -960,6 +960,7 @@ function casaZ() {
   ag[KZ.ugo] = { u_ok: med('Ugo Confirmado Teste', ['21:00'], { historico: [lancou('2026-10-01')] }) };
   ag[KZ.caio] = {}; ag[KZ.caio]['novo_' + ms('2026-12-19T20:00:00') + '_ca'] = med('Caio Lançado Ontem Teste', ['20:00'], { dataInicio: '2026-12-19' });
   ag[KZ.ana2] = {}; ag[KZ.ana2]['novo_' + ms('2026-12-19T20:00:00') + '_an'] = med('Anita Lançado Ontem Teste', ['20:00'], { dataInicio: '2026-12-19' });
+  ag[KZ.ana2]['novo_' + ms(DIA + 'T08:30:00') + '_ah'] = med('Anita Lançado Hoje Teste', ['20:30'], { dataInicio: DIA });   // depois da baixa (08h00): com o fim em ontem, tocaria
   const abaH = (p, k, o) => Object.assign({ nome: p.n, tutor: p.tutor, refKey: k, status: 'ativa', origem: 'aba-hospedes', ficha_copiada_de: '2026-11-01', entrada: '2026-12-18', saida: '2026-12-23', ficha: { medEmUso: 'Sim' }, _ts: ms('2026-12-18T10:00:00') }, o);
   const E = {
     z_zara: est(Z.zara, { entrada: '2026-12-15', saida: '2026-12-19', status: 'finalizada', checkout: { ts: ms(DIA + 'T09:00:00'), quem: 'Recepção Teste' }, medicacao: [{ nome: 'Zara Confirmado Teste', agendaId: 'z_ok' }] }),
@@ -1000,7 +1001,7 @@ prova('Z-checkout-tarde', 'QA6128v3-03: a saída era ontem (sem baixa) e o check
 prova('Z-checkout-tarde2', 'QA6128v3-03: a saída era anteontem e o check-out foi feito HOJE: nada toca — nem o lançado ontem; a baixa lançada hoje com a data de ontem, idem', async () => {
   const F = await filaZ();
   assert.deepStrictEqual(doFilhot(F, KZ.zico), [], 'Zico (check-out hoje, saída anteontem)');
-  assert.deepStrictEqual(doFilhot(F, KZ.ana2), [], 'Anita (baixa lançada hoje, com a data de ontem)');
+  assert.deepStrictEqual(doFilhot(F, KZ.ana2), [], 'Anita (baixa lançada hoje, com a data de ontem): nem o lançado hoje');
 });
 prova('Z-cancelada', 'QA6128v3-04 (X07): o check-out foi hoje e há uma reserva cancelada mais nova (entrada ontem): nada toca — a cancelada não é a última estadia', async () => {
   assert.deepStrictEqual(doFilhot(await filaZ(), KZ.caio), []);
