@@ -21127,14 +21127,27 @@ return { criar };
   //   «Horário mudou de A para B…» com A e B iguais depois da normHora («6:00, 22:00» × «06:00, 22:00») — o salvar sem
   //     mudar nada de um remédio antigo gravado sem o zero da hora vira troca por datas com os mesmos horários (QA6128v3-01;
   //     cobre também o dado que já está no banco). Horário diferente, ou que não se lê, conta.
-  function medLinhaNaoMuda(acao){
+  //     QA6128v4-01: a linha só não conta quando, além dos horários, leva só o «a partir de …» (ou «já vale hoje») e o motivo
+  //     (o campo `motivo` da linha, ou, sem ele, o último trecho depois de « — »). Qualquer outro trecho — a dose mudada junto
+  //     («— dose 1 gota → 2 gotas, vale na próxima dose»), as doses perto, um texto que não se reconhece — conta (na dúvida, toca).
+  function medLinhaNaoMuda(acao, motivo){
     var a=String(acao==null?'':acao);
     if(/^\s*(?:Parou de tomar|Ciente do término|Ainda preciso reavaliar|Alterou estoque\s*(?:\((?:ficha|check-in)\))?\s*$)/i.test(a)) return true;
-    var m=/^\s*Horário mudou de (.+?) para (.+?)(?:\s+a partir de\b|\s+—|$)/.exec(a); if(!m) return false;
+    var m=/^\s*Horário mudou de (.+?) para (.+?)((?:\s+a partir de\b|\s+—)[\s\S]*)?$/.exec(a); if(!m) return false;
     var hs=function(t){ var L=String(t).split(','), out=[]; for(var i=0;i<L.length;i++){ var h=normHora(L[i].trim()); if(!h || !/^\s*\d{1,2}(?::\d{2})?\s*$/.test(L[i])) return null; out.push(h); } return out.sort().join(','); };
     var de=hs(m[1]), para=hs(m[2]);
-    return !!de && de===para;
+    if(!de || de!==para) return false;
+    var resto=String(m[3]||'').trim(), mot=String(motivo==null?'':motivo).trim();
+    if(mot){ if(resto.slice(-mot.length)!==mot) return false; resto=resto.slice(0, resto.length-mot.length).replace(/\s*—\s*$/, '').trim(); }
+    var seg=resto.split(/\s+—\s+|^—\s*/).map(function(x){ return x.trim(); }).filter(Boolean);
+    var quando=/^(?:(?:vale )?a partir de\b|já vale hoje\b)/i;
+    if(!mot && seg.length && !quando.test(seg[seg.length-1])){
+      var ult=seg.pop();
+      if(/→|->/.test(ult) || /^dose\b/i.test(ult)) return false;
+    }
+    return seg.every(function(x){ return quando.test(x) && !/→|->|\bdose\b|uma da outra/i.test(x); });
   }
+
   // O dia mais recente em que o item foi criado ou mudado, pelo que as portas já gravam (não há carimbo único): os
   // milissegundos do id (novo_ do Plantão, fmn_ da Ficha › Medicamentos, vet_ do Cuidado Vet), o `historico` (ts, ou o
   // `quando`) e o «Voltou a tomar» (`retomadoEm`). O `informado_por.ts` NÃO conta: o «Salvar medicamentos» da Ficha
@@ -21157,7 +21170,7 @@ return { criar };
       if(!h || typeof h!=='object') return null;
       var d=(Number(h.ts)>0)?medDiaLocalDe(h.ts):'', q=String(h.quando==null?'':h.quando).trim(), semAno=false;
       if(!d && q){ if(/^\d{1,2}\/\d{1,2}(?:$|\s)/.test(q)) semAno=true; else d=medDiaDoQuando(q, hoje); }
-      return {h:h, d:d, semAno:semAno, ignora:medLinhaNaoMuda(h.acao)};
+      return {h:h, d:d, semAno:semAno, ignora:medLinhaNaoMuda(h.acao, h.motivo)};
     });
     // 2ª volta, de trás para a frente: a linha sem ano não passa do teto (o dia da linha que veio depois)
     var teto='';
@@ -21717,7 +21730,7 @@ return { criar };
     c.nome=tr(it.nome); c.q=tr(it.q); c.u=tr(it.u); c.obs=tr(it.obs); c.motivo=tr(it.motivo);
     c.horarios=(Array.isArray(it.horarios)?it.horarios:[]).map(function(h){ return normHora(h)||tr(h); }).filter(Boolean);
     var q=it.quando;
-    if(q && typeof q==='object' && q.ref && q.ref!=='fixo') c.quando={ref:String(q.ref), rel:(q.rel==='depois')?'depois':'antes', min:parseInt(q.min,10)||0};
+    if(q && typeof q==='object' && q.ref && q.ref!=='fixo') c.quando={ref:String(q.ref), rel:(q.rel==='depois')?'depois':'antes', min:(q.min!=null)?(parseInt(q.min,10)||0):45};
     else delete c.quando;
     var e=(it.estoque && typeof it.estoque==='object')?Object.assign({}, it.estoque):{};
     if(!e.modo) e.modo='contavel';
@@ -89195,6 +89208,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       }
       var nm=p.nome||it.nome||'O remédio';
       var antes=(p.horarios||[]).slice(), depois=(it.horarios||[]).slice();
+      // 6.128 (QA6128v4-01): a hora antiga gravada sem o zero («6:00») e a do formulário («06:00») são o MESMO horário. Antes,
+      // a comparação crua fazia a troca por datas com os mesmos horários, o trocado não ganhava a linha do medDiffAcao e a dose
+      // ou a observação mudadas ficavam só dentro da linha «Horário mudou…». Agora o item fica com a hora como estava no banco
+      // (o registro da dose de hoje, magDoseId, continua casando) e segue como qualquer outro: o que mais mudou vai para a linha
+      // do medDiffAcao («Alterou dose», «Alterou observação»).
+      if(antes.length===depois.length && vetMedHorasIguais(antes, depois) && JSON.stringify(antes.slice().sort())!==JSON.stringify(depois.slice().sort())){
+        it=Object.assign({}, it, {horarios:antes.slice()}); out.itens[id]=it; depois=antes.slice();
+      }
       var mudouH=JSON.stringify(antes.slice().sort())!==JSON.stringify(depois.slice().sort());
       if(p.trocadoPor || p.estoqueMovidoPara){
         // A linha do remédio que já trocou de horário (a que toca hoje): o período e a troca ficam como estão
