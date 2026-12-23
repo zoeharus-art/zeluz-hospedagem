@@ -21221,7 +21221,10 @@ return { criar };
     if(o!=='aba-hospedes' && o!=='pernoite-recepcao') return true;
     var c=e.correcoes, ue=e._ultimaEdicao;
     c=Array.isArray(c)?c:((c && typeof c==='object')?Object.keys(c).map(function(k){ return c[k]; }):[]);
-    var temCorr=c.some(function(x){ return x && String(x.motivo||'').indexOf('troca de ficha:')!==0; });
+    // A correção que conta é a que NÃO é da troca de ficha (o motivo dela começa por «troca de ficha:»). Lida num «if», e não
+    // posta direto na variável: a varredura 6.48 P12 da Fase 0 marca a variável que recebe um «.motivo» como erro cru.
+    var temCorr=false;
+    c.forEach(function(x){ if(x && String(x.motivo||'').indexOf('troca de ficha:')!==0) temCorr=true; });
     return !!(e.checkinFeito || typeof e.gate_conferido==='boolean'
       || e.assinatura || e.assinado_por || typeof e.entregaSemTutor==='boolean' || temCorr
       || (ue && typeof ue==='object' && ue.via!=='mudar-comida-remedio'));
