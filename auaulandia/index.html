@@ -21226,6 +21226,24 @@ return { criar };
       || e.assinatura || e.assinado_por || typeof e.entregaSemTutor==='boolean' || temCorr
       || (ue && typeof ue==='object' && ue.via!=='mudar-comida-remedio'));
   }
+  // QA6128v3-03 — PURA: o dia em que a estadia encerrada acabou, para decidir «saiu» ('' = não sei). É o dia em que a
+  // Consultora de Bem-Estar REGISTROU a saída, e não só a data da saída: o check-out feito hoje de quem devia sair ontem (ou
+  // antes) é «saiu hoje» (nada toca), e não «acabou ontem» (que deixava tocar o lançado ontem e hoje e mostrava «Aguardando
+  // check-in» para quem já foi embora). Check-out (finalizada): o dia do `checkout.ts`; sem ele, a saída. Baixa e saída
+  // antecipada (encerrada): o maior entre a data lançada e o dia em que foi lançada (`encerradaTs`, `saida_antecipada.ts`).
+  function medEstadiaFimDia(e){
+    e=e||{}; var iso=/^\d{4}-\d{2}-\d{2}$/, st=String(e.status||'ativa'), dias=[];
+    var d=function(ts){ return (Number(ts)>0)?medDiaLocalDe(ts):''; };
+    if(st==='finalizada'){
+      var c=d((e.checkout||{}).ts); if(iso.test(c)) return c;
+      return iso.test(String(e.saida||''))?String(e.saida):'';
+    }
+    if(st==='encerrada'){
+      [String(e.encerradaEm||e.saida_real||e.saida||''), d(e.encerradaTs), d((e.saida_antecipada||{}).ts)].forEach(function(x){ if(iso.test(x)) dias.push(x); });
+      return dias.sort().pop()||'';
+    }
+    return '';
+  }
   // A estadia que vale para o remédio de um FILHOt da lista de hoje (h, chave da agenda), no dia `hoje`:
   //   {modo:'lista', lista, entrada, …}  vale a lista do check-in e o mudado durante a estadia;
   //   {modo:'aguardando', desde, …}      só toca o lançado ou mudado a partir de `desde` (sem check-in salvo, sem estadia,
@@ -21256,9 +21274,9 @@ return { criar };
         .sort(function(a, b){ return String(b.e.entrada||'').localeCompare(String(a.e.entrada||'')) || ((Number(b.e._ts)||0)-(Number(a.e._ts)||0)); })[0]||null;
       var stU=ult?String(ult.e.status||'ativa'):'';
       if(stU==='finalizada' || stU==='encerrada'){
-        // o dia em que ela acabou: o do check-out (ou a saída, se vier antes), ou o da saída antecipada ou da baixa; sem data
-        // nenhuma, a estadia acabou e não se sabe quando: nada toca (o status diz que ele saiu)
-        var fim=(typeof contatoEstadiaFim==='function')?contatoEstadiaFim(ult.e):'';
+        // o dia em que ela acabou: o do check-out, ou o da saída antecipada ou da baixa (o dia em que foi lançada, se for
+        // depois da data); sem data nenhuma, a estadia acabou e não se sabe quando: nada toca (o status diz que ele saiu)
+        var fim=medEstadiaFimDia(ult.e);   // QA6128v3-03: o dia em que o check-out (ou a baixa) foi registrado
         if(!/^\d{4}-\d{2}-\d{2}$/.test(fim) || fim>=hoje) return {modo:'saiu', motivo:stU, id:ult.id, hoje:hoje, aviso:''};
         if(addDiasISO(fim,1)>desdeSem) desdeSem=addDiasISO(fim,1);
       } else if(stU==='ativa' && ult.e.saida && String(ult.e.saida)<hoje){
@@ -21317,7 +21335,7 @@ return { criar };
     fora=fora||[];
     if(ctx.modo==='aguardando' || ctx.modo==='saiu'){
       var nomes=[]; fora.forEach(function(x){ var n=String((x.it||{}).nome||'').trim(); if(n && nomes.indexOf(n)<0) nomes.push(n); });
-      if(ctx.modo==='saiu') out+=linha('Saiu da hospedagem: nenhum remédio toca'+(nomes.length?('. Tomava: '+escAttr(nomes.join(', '))):''), 'var(--z-blue)');
+      if(ctx.modo==='saiu') out+=linha('Check-out feito: nenhum remédio toca'+(nomes.length?('. Tomava: '+escAttr(nomes.join(', '))):''), 'var(--z-blue)');
       else out+=linha(nomes.length?('Aguardando check-in — da última vez tomava: '+escAttr(nomes.join(', '))):'Aguardando check-in', 'var(--z-blue)');
       return out;
     }
@@ -24516,7 +24534,7 @@ return { criar };
       // em 29/07. Sumir sem dizer nada parece defeito do sistema: agora aparece como ENCERRADA.
       if(typeof medVigenteEm==='function' && !medVigenteEm(it)){ medsForaDeVigencia.push(Object.assign({__id:id,__motivo:(it.dataFim?('terminou em '+((typeof ciBRdata==='function')?ciBRdata(it.dataFim):it.dataFim)):'fora do período')}, it)); return; }
       // 6.128 (AC13): o remédio que não vale nesta estadia não é perguntado («Foi dado?»): vai para a lista de fora, com o motivo.
-      if(!medValeNaEstadia(it, id, ctxEst, MED_AGENDA_ITENS)){ medsForaDeVigencia.push(Object.assign({__id:id,__motivo:(ctxEst&&ctxEst.modo==='aguardando')?'aguardando check-in':((ctxEst&&ctxEst.modo==='saiu')?'saiu da hospedagem':'da estadia passada, não confirmado neste check-in')}, it)); return; }
+      if(!medValeNaEstadia(it, id, ctxEst, MED_AGENDA_ITENS)){ medsForaDeVigencia.push(Object.assign({__id:id,__motivo:(ctxEst&&ctxEst.modo==='aguardando')?'aguardando check-in':((ctxEst&&ctxEst.modo==='saiu')?'check-out feito':'da estadia passada, não confirmado neste check-in')}, it)); return; }
       meds.push(Object.assign({__id:id}, it)); }); }catch(e){ _logFalhaGrav('renderRelMedConfirm', e); }
     var temMeds=meds.length>0||medsForaDeVigencia.length>0;
     slots.forEach(function(slot){
