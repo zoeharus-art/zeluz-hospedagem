@@ -282,14 +282,14 @@ prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o re
   const BASE = { medContinuosDaChave: '6766aae6579502d0', medResumoTexto: '551789abaf2d7564', medLinhaHTML: '68149afb812e8e93', medPreMarcarLanc: 'b27a0b872680ccfd',
     medDosesDoCheckinDia: 'd6be5cb6a05e045f', medDosesDosLancamentos: '9ea98a595f201f3e', medJuntarDoDia: '802a140db5bd3995', checarDespertadorMed: 'e4e9168382c7d8d8',
     medVigiaGravar: '6b4476b3de05cec0', coFinalizar: '0c142a2f9c78346a', medVigenteEm: 'ece718f04ea09cff', medAgendaKey: 'd6e836f70f7f3cb4', medCorrenteDe: '35fe31d08cfa3217',
-    registrarDoseAgendada: '849e2b40a4ed833a', salvarMedAgenda: '22d04de1ac504969', coletarMedAgendaForm: '1dbfce6b33a52ebd', renderEstoqueResumo: '0bba84486ba04e77',
+    registrarDoseAgendada: '849e2b40a4ed833a', salvarMedAgenda: '0355554c3489f42f' /* volta 4 (QA6128v3-01): só a linha do medDiffAcao, com medNormParaDiff nos dois lados; no master, '22d04de1ac504969' */, coletarMedAgendaForm: '1dbfce6b33a52ebd', renderEstoqueResumo: '0bba84486ba04e77',
     descontarEstoquePorDose: '7e81978227126404', tocarEstoqueAcabando: 'f950b6b0ca1cf5e7', ciMedMarcarParou: '26db070792e31d2a' };
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = sha(funcao(n)); });
   assert.deepStrictEqual(agora, BASE);
   const i = html.indexOf('  const PERM={'), j = html.indexOf('\n  };\n', i);
   assert.strictEqual(sha(html.slice(i, j)), '8e76b5ec7361542d', 'a tabela PERM igual');
 }, false);
-const PURAS = ['medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
+const PURAS = ['medNormParaDiff', 'medEstadiaFimDia', 'medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
 prova('L3', 'AC12 e AC18: as funções novas da regra são puras (não leem nem gravam no banco, não usam toISOString nem cor escrita à mão) e nenhuma começa com ck, ckt ou pt', () => {
   PURAS.forEach((nm) => {
     const f = funcao(nm);
@@ -804,7 +804,7 @@ function casaV() {
 const casaVA = () => pagina('casaV', DIA + 'T09:30:00-03:00', casaV());
 let FILAV = null;
 async function filaV() { if (!FILAV) { const { page } = await casaVA(); FILAV = await montarFila(page); } return FILAV; }
-prova('AC9-saiu', 'AC9 e a 89 (QA6128v2-01): depois do check-out (finalizada hoje) ou da saída antecipada (encerrada hoje), nada toca daquele FILHOt — nem o lançado ou mudado ontem; o check-out foi ontem e ele ainda está na planilha: só o lançado hoje toca; a ficha diz «Saiu da hospedagem: nenhum remédio toca»', async () => {
+prova('AC9-saiu', 'AC9 e a 89 (QA6128v2-01): depois do check-out (finalizada hoje) ou da saída antecipada (encerrada hoje), nada toca daquele FILHOt — nem o lançado ou mudado ontem; o check-out foi ontem e ele ainda está na planilha: só o lançado hoje toca; a ficha diz «Check-out feito: nenhum remédio toca»', async () => {
   const F = await filaV();
   assert.deepStrictEqual([doFilhot(F, KV.caco), doFilhot(F, KV.enzo)], [[], []], 'check-out e saída antecipada');
   assert.deepStrictEqual(doFilhot(F, KV.beto), ['novo_' + ms(DIA + 'T08:00:00') + '_b2|21:30'], 'o check-out de ontem');
@@ -813,10 +813,10 @@ prova('AC9-saiu', 'AC9 e a 89 (QA6128v2-01): depois do check-out (finalizada hoj
   const { page } = await casaVA();
   await tocarHospede(page, 'Caco Teste');
   const f = await lerFicha(page);
-  assert.match(f.mag, /Saiu da hospedagem: nenhum remédio toca\. Tomava: /);
+  assert.match(f.mag, /Check-out feito: nenhum remédio toca\. Tomava: /);
   assert.ok(/Caco Confirmado Teste/.test(f.mag) && /Caco Lançado Ontem Teste/.test(f.mag), f.mag);
   assert.deepStrictEqual([f.dei, f.resumo.itens], [[], 0], 'sem «Dei agora» e fora da contagem');
-  assert.match(f.rel, /Caco Confirmado Teste[\s\S]*saiu da hospedagem/);
+  assert.match(f.rel, /Caco Confirmado Teste[\s\S]*check-out feito/);
   assert.ok(!/Aguardando check-in/.test(f.mag), 'não é «Aguardando check-in»');
 });
 prova('AC11-reserva', 'AC11 (QA6128v2-04 e 06): a saída era ontem (sem baixa) e há uma reserva para 27/12: o confirmado continua tocando; a saída era ontem e há uma estadia mais nova, com check-out feito hoje: nada toca', async () => {
@@ -853,12 +853,13 @@ prova('AC4-semdata', 'AC4 (QA6128v2-08): sem check-in salvo, a linha do históri
   assert.deepStrictEqual(doFilhot(F, KV.pia), ['p_dentro|10:00']);
 });
 
-// QA6128v2-02: o «Salvar agenda» do Plantão e o «Salvar medicamentos» da Ficha, de ponta a ponta, no banco de mentira. Os dois
-// gravam «Alterou estoque» em todo item (medDiffAcao compara o estoque pelo texto): a linha existe no banco, e o remédio da
-// estadia passada continua fora da fila.
+// QA6128v2-02 e QA6128v3-01: o «Salvar agenda» do Plantão e o «Salvar medicamentos» da Ficha, de ponta a ponta, no banco de
+// mentira. Até a volta 3, os dois gravavam «Alterou estoque» em todo item (medDiffAcao comparava o estoque pelo texto, e o banco
+// devolve as chaves em outra ordem). Desde a volta 4, os dois lados passam pela medNormParaDiff: o remédio que não mudou não
+// ganha linha nenhuma no histórico, e o remédio da estadia passada continua fora da fila.
 const casaS = () => pagina('casaS', DIA + 'T09:30:00-03:00', casa());
 const histDe = (page, k) => avaliar(page, (kk) => { const it = window.__banco.ler('auaulandia/medicacao-agenda/' + kk + '/itens') || {}; const o = {}; Object.keys(it).sort().forEach((id) => { o[id] = (it[id].historico || []).map((h) => h.acao); }); return o; }, k);
-prova('AC3-salvar', 'AC3 (QA6128v2-02): o «Salvar agenda» do Plantão sem mudar nada grava «Alterou estoque» em todo item (o Colírio da Dolly também), e o Colírio da estadia passada continua fora da fila', async () => {
+prova('AC3-salvar', 'AC3 (QA6128v2-02, QA6128v3-01): o «Salvar agenda» do Plantão sem mudar nada não grava linha nenhuma no histórico (nem «Alterou estoque»), e o Colírio da estadia passada continua fora da fila', async () => {
   const { page } = await casaS();
   await tocarHospede(page, 'Dolly Teste');
   assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'antes');
@@ -871,7 +872,9 @@ prova('AC3-salvar', 'AC3 (QA6128v2-02): o «Salvar agenda» do Plantão sem muda
   assert.strictEqual(e1, '');
   await page.clock.fastForward(4000); await esperar(300);
   const h1 = await histDe(page, K.dolly);
-  assert.deepStrictEqual([h1.col1.slice(-1), h1.zen1.slice(-1)], [['Alterou estoque'], ['Alterou estoque']], 'o «Salvar agenda» passou e gravou: ' + JSON.stringify(h1));
+  const g1 = await avaliar(page, () => window.__banco.log.gravacoes.filter((g) => /medicacao-agenda\/dolly teste__ana teste\/itens\/(col1|zen1)$/.test(String(g.path))).length);
+  assert.ok(g1 >= 2, 'o «Salvar agenda» passou e gravou os itens: ' + g1);
+  assert.deepStrictEqual(h1, { col1: ['Lançou'], zen1: [] }, 'sem mudança, sem linha nova: ' + JSON.stringify(h1));
   assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois do «Salvar agenda»');
 });
 // a Ficha › Medicamentos: o Colírio com estoque gravado na ordem do banco (as chaves em ordem alfabética); a dose do Zenrelia
@@ -881,7 +884,7 @@ function casaFicha() {
   S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'].col1.estoque = { inicial: 30, modo: 'contavel', restante: 20 };
   return S;
 }
-prova('AC3-ficha', 'AC3 (QA6128v2-02): o «Salvar medicamentos» da Ficha › Medicamentos mudando só a dose do Zenrelia grava «Alterou estoque (ficha)» no Colírio (o estoque na ordem do banco), e o Colírio da estadia passada continua fora da fila', async () => {
+prova('AC3-ficha', 'AC3 (QA6128v2-02, QA6128v3-01): o «Salvar medicamentos» da Ficha › Medicamentos mudando só a dose do Zenrelia grava «Alterou dose (ficha)» nele e nada no Colírio (o estoque na ordem do banco), e o Colírio da estadia passada continua fora da fila', async () => {
   const { page } = await pagina('casaFicha', DIA + 'T09:30:00-03:00', casaFicha());
   assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'antes');
   const e2 = await avaliar(page, async () => {
@@ -901,7 +904,7 @@ prova('AC3-ficha', 'AC3 (QA6128v2-02): o «Salvar medicamentos» da Ficha › Me
   assert.ok(!/ERRO|sem a linha|✋|Nada mudou|Não consegui/.test(e2), 'o «Salvar medicamentos»: ' + e2);
   await page.clock.fastForward(4000); await esperar(300);
   const h2 = await histDe(page, K.dolly);
-  assert.deepStrictEqual([h2.col1.slice(-1), h2.zen1.slice(-1)], [['Alterou estoque (ficha)'], ['Alterou dose, estoque (ficha)']], 'o «Salvar medicamentos» gravou: ' + JSON.stringify(h2));
+  assert.deepStrictEqual(h2, { col1: ['Lançou'], zen1: ['Alterou dose (ficha)'] }, 'o «Salvar medicamentos» gravou: ' + JSON.stringify(h2));
   assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois do «Salvar medicamentos»');
 });
 
@@ -921,6 +924,331 @@ prova('AC12-tz', 'AC12 (QA6128v2-09): o aparelho em UTC — o dia é o do aparel
   assert.deepStrictEqual(r, ['2026-12-20', '2026-12-20', '2026-12-20', '2026-12-19', 0]);
   const F = await montarFila(page);
   assert.deepStrictEqual(F.fila, ['fuso teste__tais teste|f_ok|08:00', 'fuso teste__tais teste|novo_' + Date.UTC(2026, 11, 20, 0, 10) + '_f1|09:00']);
+});
+
+// ================================================================== volta 4 (QA6128v3-01 a 06): a casa das provas novas
+// Vêm da volta 3 do QA (Z-*), mais as que matam os mutantes X07, X11, X12, X14 e X15 que sobreviviam à suíte.
+const Z = {
+  zara: { n: 'Zara Teste', tutor: 'Olga Teste', raca: 'SRD' },     // a saída era ontem e o check-out foi feito hoje
+  zico: { n: 'Zico Teste', tutor: 'Paula Teste', raca: 'SRD' },    // a saída era anteontem e o check-out foi feito hoje
+  alba: { n: 'Alba Teste', tutor: 'Rita Teste', raca: 'SRD' },     // aba Hóspedes → Acrescentar → Mudar comida e remédio (o dado de antes desta versão)
+  alma: { n: 'Alma Teste', tutor: 'Sara Teste', raca: 'SRD' },     // aba Hóspedes → Acrescentar (controle)
+  bia: { n: 'Bia Teste', tutor: 'Tina Teste', raca: 'SRD' },       // check-out de manhã e check-in novo no mesmo dia
+  vito: { n: 'Vito Teste', tutor: 'Úrsula Teste', raca: 'SRD' },   // a receita da vet suspensa e reativada hoje
+  saul: { n: 'Saul Teste', tutor: 'Gina Teste', raca: 'SRD' },     // último dia (saída hoje), antes do check-out
+  ilda: { n: 'Ilda Teste', tutor: 'Hugo Z Teste', raca: 'SRD' },   // entregue sem o tutor (sem assinatura), aba Hóspedes
+  ugo: { n: 'Ugo Teste', tutor: 'Vera Teste', raca: 'SRD' },       // aba Hóspedes refeita pelo formulário: só o assinado_por (X12)
+  caio: { n: 'Caio Teste', tutor: 'Xênia Teste', raca: 'SRD' },    // check-out hoje e uma reserva cancelada mais nova (X07)
+  ana2: { n: 'Anita Teste', tutor: 'Yara Teste', raca: 'SRD' },    // baixa lançada hoje com a data de ontem (encerrada)
+};
+const KZ = {}; Object.keys(Z).forEach((k) => { KZ[k] = KEY(Z[k].n, Z[k].tutor); });
+function casaZ() {
+  const ag = {};
+  const lancou = (dia) => ({ quem: 'Recepção Teste', quando: dia.slice(8, 10) + '/' + dia.slice(5, 7) + ' 10:00', acao: 'Lançou', ts: ms(dia + 'T10:00:00') });
+  ag[KZ.zara] = { z_ok: med('Zara Confirmado Teste', ['21:00']),
+    z_mud: med('Zara Mudou Hoje Teste', ['22:00'], { historico: [lancou('2026-11-01'), { quem: 'Recepção Teste', quando: '20/12 08:30', acao: 'Dose mudou de 1 para 2', ts: ms(DIA + 'T08:30:00') }] }) };
+  ag[KZ.zara]['novo_' + ms(DIA + 'T08:00:00') + '_za'] = med('Zara Lançado Hoje Teste', ['20:00'], { dataInicio: DIA });
+  ag[KZ.zico] = {}; ag[KZ.zico]['novo_' + ms('2026-12-19T20:00:00') + '_zi'] = med('Zico Lançado Ontem Teste', ['20:00'], { dataInicio: '2026-12-19' });
+  ag[KZ.alba] = { a_ok: med('Alba Confirmado Teste', ['21:00'], { historico: [lancou('2026-10-01')] }) };
+  ag[KZ.alma] = { m_ok: med('Alma Confirmado Teste', ['21:00'], { historico: [lancou('2026-10-01')] }) };
+  ag[KZ.bia] = { b_ok: med('Bia Confirmado Teste', ['21:00']), b_old: med('Bia Da Estadia Que Acabou Teste', ['22:00']) };
+  ag[KZ.vito] = { v_ok: med('Vito Confirmado Teste', ['08:00']) };
+  ag[KZ.vito]['vet_' + ms('2026-11-10T09:00:00') + '_vr'] = med('Vito Reativado Teste', ['14:00'], { origem: 'vet', dataInicio: '2026-11-10',
+    historico: [{ quem: 'Vet Teste', quando: '10/11 09:00', acao: 'Prescreveu' }, { quem: 'Vet Teste', quando: '20/11 09:00', acao: 'Suspendeu', motivo: 'x' }, { quem: 'Vet Teste', quando: '20/12 08:00', acao: 'Reativou', motivo: 'voltou' }] });
+  ag[KZ.saul] = { s_ok: med('Saul Confirmado Teste', ['21:00']), s_old: med('Saul Antigo Teste', ['22:00']) };
+  ag[KZ.ilda] = { i_ok: med('Ilda Confirmado Teste', ['21:00'], { historico: [lancou('2026-10-01')] }) };
+  ag[KZ.ugo] = { u_ok: med('Ugo Confirmado Teste', ['21:00'], { historico: [lancou('2026-10-01')] }) };
+  ag[KZ.caio] = {}; ag[KZ.caio]['novo_' + ms('2026-12-19T20:00:00') + '_ca'] = med('Caio Lançado Ontem Teste', ['20:00'], { dataInicio: '2026-12-19' });
+  ag[KZ.ana2] = {}; ag[KZ.ana2]['novo_' + ms('2026-12-19T20:00:00') + '_an'] = med('Anita Lançado Ontem Teste', ['20:00'], { dataInicio: '2026-12-19' });
+  const abaH = (p, k, o) => Object.assign({ nome: p.n, tutor: p.tutor, refKey: k, status: 'ativa', origem: 'aba-hospedes', ficha_copiada_de: '2026-11-01', entrada: '2026-12-18', saida: '2026-12-23', ficha: { medEmUso: 'Sim' }, _ts: ms('2026-12-18T10:00:00') }, o);
+  const E = {
+    z_zara: est(Z.zara, { entrada: '2026-12-15', saida: '2026-12-19', status: 'finalizada', checkout: { ts: ms(DIA + 'T09:00:00'), quem: 'Recepção Teste' }, medicacao: [{ nome: 'Zara Confirmado Teste', agendaId: 'z_ok' }] }),
+    z_zico: est(Z.zico, { entrada: '2026-12-12', saida: '2026-12-18', status: 'finalizada', checkout: { ts: ms(DIA + 'T09:10:00'), quem: 'Recepção Teste' } }),
+    // o Acrescentar de antes desta versão gravava `_ultimaEdicao:{quem,ts,acrescentou}`, a lista e o gate_conferido; depois, o
+    // «Mudar comida e remédio» REGRAVA `_ultimaEdicao` com via:'mudar-comida-remedio'. Sem o carimbo `checkinFeito` (de antes)
+    z_alba: abaH(Z.alba, KZ.alba, { medicacao: [{ nome: 'Alba Confirmado Teste', agendaId: 'a_ok' }], gate_conferido: true,
+      conferencia: { concluida: false, reaberta_em: ms('2026-12-18T10:00:00'), recebido_por: 'Recepção Teste' },
+      alteracoes: { a1: { quando: ms('2026-12-19T10:00:00'), quem: 'Gestão Teste', frases: ['Café: mudou'] } },
+      _ultimaEdicao: { quem: 'Gestão Teste', ts: ms('2026-12-19T10:00:00'), via: 'mudar-comida-remedio', aid: 'a1', mudou: ['Café: mudou'] }, _ts: ms('2026-12-19T10:00:00') }),
+    z_alma: abaH(Z.alma, KZ.alma, { medicacao: [{ nome: 'Alma Confirmado Teste', agendaId: 'm_ok' }], gate_conferido: true,
+      _ultimaEdicao: { quem: 'Recepção Teste', ts: ms('2026-12-18T10:00:00'), acrescentou: ['Medicação: Alma Confirmado Teste'] } }),
+    z_bia_velha: est(Z.bia, { entrada: '2026-12-10', saida: DIA, status: 'finalizada', checkout: { ts: ms(DIA + 'T08:00:00'), quem: 'Recepção Teste' }, medicacao: [{ nome: 'Bia Da Estadia Que Acabou Teste', agendaId: 'b_old' }], _ts: ms('2026-12-10T09:00:00') }),
+    z_bia_nova: est(Z.bia, { entrada: DIA, saida: '2026-12-25', medicacao: [{ nome: 'Bia Confirmado Teste', agendaId: 'b_ok' }], _ts: ms(DIA + 'T09:00:00') }),
+    z_vito: est(Z.vito, { entrada: '2026-12-18', saida: '2026-12-23', medicacao: [{ nome: 'Vito Confirmado Teste', agendaId: 'v_ok' }] }),
+    z_saul: est(Z.saul, { entrada: '2026-12-17', saida: DIA, medicacao: [{ nome: 'Saul Confirmado Teste', agendaId: 's_ok' }] }),
+    // o Corrigir com «Substituir» de antes desta versão, entregue sem o tutor: entregaSemTutor:true e assinatura null (sem o
+    // gate_conferido e sem o checkinFeito: só o entregaSemTutor diz que passou pelo formulário — mata o X11)
+    z_ilda: abaH(Z.ilda, KZ.ilda, { ficha_copiada_de: null, medicacao: [{ nome: 'Ilda Confirmado Teste', agendaId: 'i_ok' }], entregaSemTutor: true, assinatura: null, quemDeixou: 'Motorista Teste' }),
+    // idem com o tutor, mas sem a imagem da assinatura: só o assinado_por (mata o X12)
+    z_ugo: abaH(Z.ugo, KZ.ugo, { ficha_copiada_de: null, medicacao: [{ nome: 'Ugo Confirmado Teste', agendaId: 'u_ok' }], assinado_por: 'Vera Teste', assinatura: null }),
+    // Caio: o check-out foi hoje; a reserva cancelada (entrada ontem) é mais nova que a estadia — não é a «última estadia» (X07)
+    z_caio: est(Z.caio, { entrada: '2026-12-15', saida: DIA, status: 'finalizada', checkout: { ts: ms(DIA + 'T08:40:00'), quem: 'Recepção Teste' } }),
+    z_caio_canc: est(Z.caio, { entrada: '2026-12-19', saida: '2026-12-22', status: 'cancelada', _ts: ms('2026-12-19T07:00:00') }),
+    // Anita: a baixa lançada hoje às 08h com a data de ontem (status encerrada, encerradaEm ontem, encerradaTs hoje)
+    z_ana2: est(Z.ana2, { entrada: '2026-12-14', saida: '2026-12-19', status: 'encerrada', encerradaEm: '2026-12-19', encerradaPor: 'Gestão Teste', encerradaTs: ms(DIA + 'T08:00:00') }),
+  };
+  const banco = {};
+  Object.keys(ag).forEach((k) => { banco['auaulandia/medicacao-agenda/' + k + '/itens'] = ag[k]; banco['auaulandia/medicacao-agenda/' + k + '/_ts'] = 1; });
+  return { peludinhos: Object.keys(Z).map((k) => Z[k]), estadias: E, banco, papel: 'plantonista', planilha: Object.keys(Z).map((k) => Z[k].n + ' / ' + Z[k].tutor + ' / ' + Z[k].raca) };
+}
+const casaZA = () => pagina('casaZ', DIA + 'T09:30:00-03:00', casaZ());
+let FILAZ = null;
+async function filaZ() { if (!FILAZ) { const { page } = await casaZA(); FILAZ = await montarFila(page); } return FILAZ; }
+prova('Z-checkout-tarde', 'QA6128v3-03: a saída era ontem (sem baixa) e o check-out foi feito HOJE: nada toca — nem o lançado hoje pelo Plantão, nem o mudado hoje', async () => {
+  assert.deepStrictEqual(doFilhot(await filaZ(), KZ.zara), [], 'Zara (check-out hoje, saída ontem)');
+});
+prova('Z-checkout-tarde2', 'QA6128v3-03: a saída era anteontem e o check-out foi feito HOJE: nada toca — nem o lançado ontem; a baixa lançada hoje com a data de ontem, idem', async () => {
+  const F = await filaZ();
+  assert.deepStrictEqual(doFilhot(F, KZ.zico), [], 'Zico (check-out hoje, saída anteontem)');
+  assert.deepStrictEqual(doFilhot(F, KZ.ana2), [], 'Anita (baixa lançada hoje, com a data de ontem)');
+});
+prova('Z-cancelada', 'QA6128v3-04 (X07): o check-out foi hoje e há uma reserva cancelada mais nova (entrada ontem): nada toca — a cancelada não é a última estadia', async () => {
+  assert.deepStrictEqual(doFilhot(await filaZ(), KZ.caio), []);
+});
+prova('Z-acrescentar-mcr', 'QA6128v3-02: estadia da aba Hóspedes que passou pelo Acrescentar (de antes desta versão) e, depois, pelo «Mudar comida e remédio»: o remédio confirmado no Acrescentar continua tocando', async () => {
+  const F = await filaZ();
+  assert.deepStrictEqual(doFilhot(F, KZ.alma), ['m_ok|21:00'], 'controle: só o Acrescentar');
+  assert.deepStrictEqual(doFilhot(F, KZ.alba), ['a_ok|21:00'], 'Alba: Acrescentar e depois Mudar comida e remédio');
+});
+prova('Z-volta-mesmo-dia', 'QA3: check-out de manhã e check-in novo no mesmo dia: toca só a lista do check-in novo', async () => {
+  assert.deepStrictEqual(doFilhot(await filaZ(), KZ.bia), ['b_ok|21:00']);
+});
+prova('Z-vet-reativou', 'QA3: a receita da vet antiga, suspensa e reativada hoje (Cuidado Vet), toca (AC3 d)', async () => {
+  assert.deepStrictEqual(doFilhot(await filaZ(), KZ.vito), ['v_ok|08:00', 'vet_' + ms('2026-11-10T09:00:00') + '_vr|14:00']);
+});
+prova('Z-ultimo-dia', 'QA6128v3-04 (X14): no último dia (saída hoje), antes do check-out, o confirmado toca e o antigo não', async () => {
+  assert.deepStrictEqual(doFilhot(await filaZ(), KZ.saul), ['s_ok|21:00']);
+});
+prova('Z-sem-tutor', 'QA6128v3-04 (X11, X12): estadia da aba Hóspedes refeita pelo formulário — sem o tutor (entregaSemTutor, sem assinatura) ou só com o nome de quem assinou: o confirmado toca', async () => {
+  const F = await filaZ();
+  assert.deepStrictEqual(doFilhot(F, KZ.ilda), ['i_ok|21:00'], 'Ilda: entregaSemTutor');
+  assert.deepStrictEqual(doFilhot(F, KZ.ugo), ['u_ok|21:00'], 'Ugo: assinado_por');
+});
+prova('Z-ficha-checkout-tarde', 'QA6128v3-03 e 06: a ficha do Plantão da Zara (check-out hoje, saída ontem) diz «Check-out feito: nenhum remédio toca» e não «Aguardando check-in»; sem «Dei agora»', async () => {
+  const { page } = await casaZA();
+  await tocarHospede(page, 'Zara Teste');
+  const f = await lerFicha(page);
+  assert.match(f.mag, /Check-out feito: nenhum remédio toca\. Tomava: /, f.mag.slice(0, 400));
+  assert.ok(!/Aguardando check-in/.test(f.mag), 'sem «Aguardando check-in»: ' + f.mag.slice(0, 400));
+  assert.deepStrictEqual(f.dei, []);
+  assert.match(f.rel, /check-out feito/, 'o «Foi dado?» diz o motivo');
+});
+prova('Z-ficha-sem-ctx', 'QA6128v3-04 (X15): a regra da estadia falha ao abrir a ficha (erro dentro da medEstadiaDoFilhot): a ficha mostra como antes — o Colírio da Dolly com «Dei agora», sem o bloco da estadia passada (na dúvida, toca)', async () => {
+  const { page } = await casaA();
+  await avaliar(page, () => { window.__medEst0 = medEstadiaDoFilhot; window.medEstadiaDoFilhot = function () { throw new Error('prova: a regra falhou'); }; });
+  try {
+    await tocarHospede(page, 'Dolly Teste');
+    const f = await lerFicha(page);
+    assert.deepStrictEqual(f.passada, [], 'sem o bloco');
+    assert.deepStrictEqual(Array.from(new Set(f.dei)).sort(), ['Colírio Optvet Teste', 'Zenrelia Teste'], 'os dois com «Dei agora»: ' + JSON.stringify(f.dei) + ' ' + f.mag.slice(0, 300));
+  } finally {
+    await avaliar(page, () => { window.medEstadiaDoFilhot = window.__medEst0; });
+    await page.evaluate(() => { try { fecharPlantao(); } catch (e) { /* já fechada */ } });
+  }
+});
+prova('Z-fim-dia', 'QA6128v3-03: medEstadiaFimDia — o dia do check-out (checkout.ts), a saída sem ele; a baixa e a saída antecipada pelo maior entre a data e o dia em que foram lançadas', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, (t) => [
+    medEstadiaFimDia({ status: 'finalizada', saida: '2026-12-19', checkout: { ts: t.hoje } }),
+    medEstadiaFimDia({ status: 'finalizada', saida: '2026-12-22', checkout: { ts: t.hoje } }),
+    medEstadiaFimDia({ status: 'finalizada', saida: '2026-12-19' }),
+    medEstadiaFimDia({ status: 'finalizada' }),
+    medEstadiaFimDia({ status: 'encerrada', saida: '2026-12-19', encerradaEm: '2026-12-19', encerradaTs: t.hoje }),
+    medEstadiaFimDia({ status: 'encerrada', saida: '2026-12-19', saida_real: '2026-12-19', saida_antecipada: { em: '2026-12-19', ts: t.ontem } }),
+    medEstadiaFimDia({ status: 'encerrada', saida: '2026-12-19' }),
+    medEstadiaFimDia({ status: 'ativa', saida: '2026-12-19' }),
+  ], { hoje: ms(DIA + 'T09:00:00'), ontem: ms('2026-12-19T18:00:00') });
+  assert.deepStrictEqual(r, [DIA, DIA, '2026-12-19', '', DIA, '2026-12-19', '2026-12-19', '']);
+});
+
+prova('Z-passou', 'QA6128v3-02: medEstadiaPassouCheckin — o carimbo `checkinFeito` e o `gate_conferido` (só o formulário grava) valem mesmo com o `_ultimaEdicao` regravado pelo «Mudar comida e remédio»; sem eles, a aba Hóspedes e a pernoite da recepção continuam sem check-in', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => {
+    const mcr = { quem: 'Gestão Teste', ts: 1, via: 'mudar-comida-remedio' };
+    return [
+      medEstadiaPassouCheckin({ origem: 'aba-hospedes', checkinFeito: { ts: 1, quem: 'Recepção Teste', via: 'acrescentar' }, _ultimaEdicao: mcr }),
+      medEstadiaPassouCheckin({ origem: 'pernoite-recepcao', checkinFeito: { ts: 1, quem: 'Recepção Teste', via: 'corrigir' } }),
+      medEstadiaPassouCheckin({ origem: 'aba-hospedes', gate_conferido: false, _ultimaEdicao: mcr }),
+      medEstadiaPassouCheckin({ origem: 'aba-hospedes', ficha_copiada_de: '2026-11-01', _ultimaEdicao: mcr }),
+      medEstadiaPassouCheckin({ origem: 'pernoite-recepcao', gate_conferido: 'sim', _ultimaEdicao: mcr }),
+      medEstadiaPassouCheckin({ origem: 'aba-hospedes', correcoes: [{ motivo: 'troca de ficha: errada' }] }),
+    ];
+  });
+  assert.deepStrictEqual(r, [true, true, true, false, false, false]);
+});
+// QA6128v3-01: salvar sem mudar nada não grava «Alterou …» — o `quando` na ordem do banco, a hora antiga sem o zero, o nome com
+// espaço sobrando. A medNormParaDiff escreve os dois lados do mesmo jeito; a mudança de verdade continua aparecendo.
+prova('Z-norm', 'QA6128v3-01: medNormParaDiff + medDiffAcao — o `quando` em outra ordem, o «fixo», a hora «6:00», o nome com espaço e o estoque {} não são mudança; a hora, o jantar e a dose diferentes são', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => {
+    const base = { nome: 'Colírio Teste', q: '1', u: 'gota', horarios: ['06:00', '22:00'], quando: { ref: 'jantar', rel: 'antes', min: 30 }, estoque: { modo: 'contavel' } };
+    const d = (a, b) => medDiffAcao(medNormParaDiff(a), medNormParaDiff(b));
+    const c = (o) => Object.assign(JSON.parse(JSON.stringify(base)), o);
+    return [
+      d(c({ quando: { min: 30, ref: 'jantar', rel: 'antes' } }), base),
+      d(c({ horarios: ['6:00', '22:00'], nome: 'Colírio Teste ', q: ' 1' }), base),
+      d(c({ estoque: {} }), base),
+      d(c({ estoque: undefined }), base),
+      d(c({ quando: { ref: 'fixo' } }), c({ quando: undefined })),
+      d(c({ quando: { min: '30', ref: 'jantar', rel: 'antes' } }), base),
+      d(c({ horarios: ['07:00', '22:00'] }), base) || 'nada',
+      d(c({ quando: { min: 30, ref: 'almoco', rel: 'antes' } }), base) || 'nada',
+      d(c({ q: '2' }), base) || 'nada',
+      d(c({ estoque: { inicial: 30, modo: 'contavel', restante: 20 } }), c({ estoque: { modo: 'contavel', restante: 20, inicial: 30 } })),
+      d(null, base) || 'nada',
+    ];
+  });
+  assert.deepStrictEqual(r.slice(0, 6), [null, null, null, null, null, null], 'sem mudança: ' + JSON.stringify(r));
+  assert.ok(/hor/i.test(r[6]) && /quando/i.test(r[7]) && /dose/i.test(r[8]), 'as mudanças de verdade: ' + JSON.stringify(r.slice(6, 9)));
+  assert.strictEqual(r[9], null, 'o estoque em outra ordem');
+  assert.strictEqual(r[10], 'Criou');
+});
+prova('Z-linha-horario', 'QA6128v3-01 (o dado que já está no banco): «Horário mudou de 6:00, 22:00 para 06:00, 22:00 a partir de …» não é mudança; com hora diferente, ou que não se lê, é', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => ['Horário mudou de 6:00, 22:00 para 06:00, 22:00 a partir de 20/12',
+    'Horário mudou de 22:00, 6:00 para 06:00, 22:00 — vale a partir de hoje', 'Horário mudou de 6:00 para 07:00 a partir de 20/12',
+    'Horário mudou de — para 06:00 a partir de 20/12', 'Horário mudou de 6:00, 22:00 para 06:00 a partir de 20/12', 'Horário mudou de tarde para 06:00'].map((a) => medLinhaNaoMuda(a)));
+  assert.deepStrictEqual(r, [true, true, false, false, false, false]);
+});
+// o remédio ligado à refeição («30 min antes do jantar»): `quando` gravado na ordem do banco (chaves em ordem alfabética)
+function casaQuando() {
+  const S = casa();
+  S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'].col1 = med('Colírio Optvet Teste', ['18:00'], { u: 'gota', dataInicio: '2026-11-18',
+    quando: { min: 30, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', historico: [{ quem: 'Recepção Teste', quando: '18/11 10:00', acao: 'Lançou', ts: ms('2026-11-18T10:00:00') }] });
+  return S;
+}
+// o remédio antigo gravado com a hora sem o zero e o nome com espaço sobrando
+function casaLegado() {
+  const S = casa();
+  S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'].col1 = med('Colírio Optvet Teste ', ['6:00', '22:00'], { u: 'gota', dataInicio: '2026-11-18',
+    historico: [{ quem: 'Recepção Teste', quando: '18/11 10:00', acao: 'Lançou', ts: ms('2026-11-18T10:00:00') }] });
+  return S;
+}
+async function salvarAgendaSemMudar(page) {
+  await tocarHospede(page, 'Dolly Teste');
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'antes');
+  const e1 = await avaliar(page, async () => {
+    aplicarLogin({ monId: 'teste-gestao', pessoa: 'Gestão Teste', nome: 'Gestão', role: 'gestao' });
+    try { renderMedAgenda(); const p = salvarMedAgenda(); if (p && p.then) await p; } catch (e) { return 'ERRO ' + e.message; }
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return '';
+  });
+  assert.strictEqual(e1, '');
+  await page.clock.fastForward(4000); await esperar(300);
+}
+prova('Z-salvar-quando', 'QA6128v3-01: o «Salvar agenda» do Plantão sem mudar nada, com o remédio antigo ligado ao jantar (`quando` na ordem do banco): nenhuma linha nova, e o remédio da estadia passada continua fora da fila', async () => {
+  const { page } = await pagina('casaQuando', DIA + 'T09:30:00-03:00', casaQuando());
+  await salvarAgendaSemMudar(page);
+  const h1 = await histDe(page, K.dolly);
+  assert.deepStrictEqual(h1, { col1: ['Lançou'], zen1: [] }, 'sem linha nova');
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois do «Salvar agenda»');
+});
+prova('Z-salvar-legado', 'QA6128v3-01: o «Salvar agenda» sem mudar nada, com o remédio antigo gravado com «6:00» e o nome com espaço sobrando: o remédio da estadia passada continua fora da fila (a troca por datas com os mesmos horários não conta)', async () => {
+  const { page } = await pagina('casaLegado', DIA + 'T09:30:00-03:00', casaLegado());
+  await salvarAgendaSemMudar(page);
+  const h1 = await histDe(page, K.dolly);
+  const fila = doFilhot(await montarFila(page), K.dolly);
+  assert.deepStrictEqual(fila, ['zen1|08:00'], 'depois do «Salvar agenda» — histórico: ' + JSON.stringify(h1));
+});
+function casaQuandoFicha() { const S = casaQuando(); S.papel = 'gestao'; return S; }
+prova('Z-ficha-quando', 'QA6128v3-01: o «Salvar medicamentos» da Ficha mudando só a dose do Zenrelia, com o Colírio antigo ligado ao jantar: nada no Colírio, e ele continua fora da fila', async () => {
+  const { page } = await pagina('casaQuandoFicha', DIA + 'T09:30:00-03:00', casaQuandoFicha());
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'antes');
+  const e2 = await avaliar(page, async () => {
+    try {
+      pelAtual = PELUDINHOS.filter((p) => p.n === 'Dolly Teste')[0];
+      ['fmedItens', 'fmed-status'].forEach((id) => { if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); } });
+      zPergunta = function () { return Promise.resolve(true); };
+      FMED_KEY = ''; fmedRender();
+      await new Promise((ok) => setTimeout(ok, 800));
+      const q = document.querySelector('#fmedItens .magitem[data-id="zen1"] [data-c=q]'); if (!q) return 'sem a linha do Zenrelia';
+      q.value = '2';
+      await fmedSalvar();
+      await new Promise((ok) => setTimeout(ok, 1500));
+      return (document.getElementById('fmed-status') || {}).textContent || '';
+    } catch (e) { return 'ERRO ' + e.message; }
+  });
+  assert.ok(!/ERRO|sem a linha|✋|Nada mudou|Não consegui/.test(e2), 'o «Salvar medicamentos»: ' + e2);
+  await page.clock.fastForward(4000); await esperar(300);
+  const h2 = await histDe(page, K.dolly);
+  assert.deepStrictEqual(h2, { col1: ['Lançou'], zen1: ['Alterou dose (ficha)'] }, 'o histórico');
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois');
+});
+
+// QA6128v3-02 e 05: o «Acrescentar ao check-in dele» e o «Corrigir» DE VERDADE (o ciSalvar e o __ciGravar, no banco de mentira),
+// até a fila do alarme; depois, o «Mudar comida e remédio» regrava o `_ultimaEdicao` (o mesmo campo, o mesmo valor da L89528) e
+// o remédio continua tocando. A Nina é a estadia da aba Hóspedes, com o «Sim» copiado da vez passada e sem check-in.
+// Fora da prova (de propósito): os campos obrigatórios do check-in (ciFaltandoBloqueios → []), a pergunta do remédio da estadia
+// anterior (o medGate, que tem prova própria) e a janela «quem recebeu» (zTexto → 'Recepção Teste').
+async function ciPrepararGravar(page) {
+  await avaliar(page, () => {
+    ciFaltandoBloqueios = function () { return []; };
+    zTexto = function () { return Promise.resolve('Recepção Teste'); };
+    window.__escolhas = []; zEscolha = function (t) { window.__escolhas.push(t); };
+    MED_GATE_ULTIMO['auaulandia|' + ciKey()] = true;
+  });
+}
+async function ciEsperarGravar(page) {
+  for (let i = 0; i < 20; i++) { await page.clock.fastForward(1000); await esperar(150); if (await avaliar(page, () => !__ciSalvando && window.__banco.pendentes() === 0)) break; }
+  await esperar(300);
+}
+const reindexar = (page) => avaliar(page, () => { _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias') || {}))); });
+const mcrRegrava = (page, id) => avaliar(page, (i) => DB.ref('auaulandia/estadias/' + i).update({ _ultimaEdicao: { quem: 'Gestão Teste', ts: Date.now(), via: 'mudar-comida-remedio', aid: 'aprova', mudou: ['Café: mudou'] }, _ts: Date.now() }), id);
+prova('E2E-acrescentar', 'QA6128v3-02 e 05: o Acrescentar de verdade na estadia da aba Hóspedes (Nina) grava o carimbo `checkinFeito` e põe na fila o remédio confirmado; depois do «Mudar comida e remédio», ele continua tocando', async () => {
+  const { page } = await pagina('e2eAcr', DIA + 'T09:30:00-03:00', casaCheckin());
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.nina), [], 'antes: aguardando check-in');
+  await abrirCheckin(page, 'Nina Teste');
+  await esperar(600);
+  await avaliar(page, () => ciAcrescentarNoExistente('e_nina'));
+  await esperar(900);
+  await ciPrepararGravar(page);
+  const tela = await avaliar(page, () => {
+    setSeg('ciMedEmUso', 'Sim'); ciMedEmUsoChange(true);
+    const linhas = Array.from(document.querySelectorAll('#ciMeds .magitem[data-daficha="1"]'));
+    linhas.forEach((el) => { const b = el.querySelector('.ci-med-conf button[data-cf="ok"]'); if (b) ciMedConfirmar(b); });
+    const r = { modo: [ciEditandoId, ciCorrigindoId], linhas: linhas.map((el) => (el.querySelector('[data-c=m]') || {}).value || '').sort() };
+    ciSalvar();
+    return r;
+  });
+  assert.deepStrictEqual(tela, { modo: ['e_nina', null], linhas: ['Nina Gota Teste', 'Nina Remédio Teste'] }, 'a tela do Acrescentar');
+  await ciEsperarGravar(page);
+  const e = await avaliar(page, () => window.__banco.ler('auaulandia/estadias/e_nina'));
+  assert.ok(e && e.checkinFeito && e.checkinFeito.via === 'acrescentar' && Number(e.checkinFeito.ts) > 0, 'o carimbo: ' + JSON.stringify(e && e.checkinFeito) + ' ' + JSON.stringify(await avaliar(page, () => [(document.getElementById('ci-status') || {}).textContent, window.__escolhas])));
+  assert.deepStrictEqual((e.medicacao || []).map((m) => m.agendaId).sort(), ['n1', 'n2'], 'a lista do Acrescentar');
+  assert.deepStrictEqual(await histDe(page, K.nina), { n1: [], n2: [] }, 'confirmar sem mudar não grava «Alterou …» na agenda (QA6128v3-01, o check-in)');
+  await reindexar(page);
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.nina), ['n1|10:00', 'n2|21:00'], 'depois do Acrescentar');
+  await mcrRegrava(page, 'e_nina'); await esperar(200); await reindexar(page);
+  assert.strictEqual(await avaliar(page, () => window.__banco.ler('auaulandia/estadias/e_nina/_ultimaEdicao/via')), 'mudar-comida-remedio');
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.nina), ['n1|10:00', 'n2|21:00'], 'depois do «Mudar comida e remédio»');
+});
+prova('E2E-corrigir', 'QA6128v3-02 e 05: o Corrigir de verdade na estadia da aba Hóspedes (Nina) — com o motivo e o nome — grava o carimbo `checkinFeito` e põe na fila o remédio confirmado; depois do «Mudar comida e remédio», ele continua tocando', async () => {
+  const { page } = await pagina('e2eCorr', DIA + 'T09:30:00-03:00', casaCheckin());
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.nina), [], 'antes: aguardando check-in');
+  await abrirCheckin(page, 'Nina Teste');
+  await esperar(600);
+  await avaliar(page, () => ciCorrigirExistente('e_nina'));
+  await esperar(900);
+  await ciPrepararGravar(page);
+  const tela = await avaliar(page, () => {
+    setSeg('ciMedEmUso', 'Sim'); ciMedEmUsoChange(true);
+    const linhas = Array.from(document.querySelectorAll('#ciMeds .magitem[data-daficha="1"]'));
+    linhas.forEach((el) => { const b = el.querySelector('.ci-med-conf button[data-cf="ok"]'); if (b) ciMedConfirmar(b); });
+    document.getElementById('ciCorrigirMotivo').value = 'o tutor confirmou os dois remédios';
+    document.getElementById('ciCorrigirQuem').value = 'Recepção Teste';
+    const r = { modo: [ciEditandoId, ciCorrigindoId], linhas: linhas.map((el) => (el.querySelector('[data-c=m]') || {}).value || '').sort() };
+    ciSalvar();
+    return r;
+  });
+  assert.deepStrictEqual(tela, { modo: [null, 'e_nina'], linhas: ['Nina Gota Teste', 'Nina Remédio Teste'] }, 'a tela do Corrigir');
+  await ciEsperarGravar(page);
+  const e = await avaliar(page, () => window.__banco.ler('auaulandia/estadias/e_nina'));
+  assert.ok(e && e.checkinFeito && e.checkinFeito.via === 'corrigir' && e.checkinFeito.quem === 'Recepção Teste', 'o carimbo: ' + JSON.stringify(e && e.checkinFeito) + ' ' + JSON.stringify(await avaliar(page, () => [(document.getElementById('ci-status') || {}).textContent, window.__escolhas, window.__alertas.map((a) => a.t + ': ' + (a.l || []).join(' '))])));
+  assert.deepStrictEqual((e.medicacao || []).map((m) => m.agendaId).sort(), ['n1', 'n2'], 'a lista do Corrigir');
+  await reindexar(page);
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.nina), ['n1|10:00', 'n2|21:00'], 'depois do Corrigir');
+  await mcrRegrava(page, 'e_nina'); await esperar(200); await reindexar(page);
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.nina), ['n1|10:00', 'n2|21:00'], 'depois do «Mudar comida e remédio»');
 });
 
 // ================================================================== rodar
