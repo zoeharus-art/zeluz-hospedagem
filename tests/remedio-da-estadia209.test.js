@@ -282,14 +282,14 @@ prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o re
   const BASE = { medContinuosDaChave: '6766aae6579502d0', medResumoTexto: '551789abaf2d7564', medLinhaHTML: '68149afb812e8e93', medPreMarcarLanc: 'b27a0b872680ccfd',
     medDosesDoCheckinDia: 'd6be5cb6a05e045f', medDosesDosLancamentos: '9ea98a595f201f3e', medJuntarDoDia: '802a140db5bd3995', checarDespertadorMed: 'e4e9168382c7d8d8',
     medVigiaGravar: '3d7e70f3ca54a181' /* Fase 0 (6.47, 4ª rodada): só a condição do «parcial» ganha «|| __medAgendaEstSemLer» (o índice das estadias sem ler); no master, '6b4476b3de05cec0' */, coFinalizar: '0c142a2f9c78346a', medVigenteEm: 'ece718f04ea09cff', medAgendaKey: 'd6e836f70f7f3cb4', medCorrenteDe: '35fe31d08cfa3217',
-    registrarDoseAgendada: '849e2b40a4ed833a', salvarMedAgenda: '0355554c3489f42f' /* volta 4 (QA6128v3-01): só a linha do medDiffAcao, com medNormParaDiff nos dois lados; no master, '22d04de1ac504969' */, coletarMedAgendaForm: '1dbfce6b33a52ebd', renderEstoqueResumo: '0bba84486ba04e77',
+    registrarDoseAgendada: '849e2b40a4ed833a', salvarMedAgenda: '6ff5bc91a3a82215' /* volta 6 (QA6128v5-01): a linha do histórico pela medDiffAcaoDaTela (o período e o local da pomada também contam); na volta 4 (QA6128v3-01), '0355554c3489f42f', só a linha do medDiffAcao com medNormParaDiff nos dois lados; no master, '22d04de1ac504969' */, coletarMedAgendaForm: '1dbfce6b33a52ebd', renderEstoqueResumo: '0bba84486ba04e77',
     descontarEstoquePorDose: '7e81978227126404', tocarEstoqueAcabando: 'f950b6b0ca1cf5e7', ciMedMarcarParou: '26db070792e31d2a' };
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = sha(funcao(n)); });
   assert.deepStrictEqual(agora, BASE);
   const i = html.indexOf('  const PERM={'), j = html.indexOf('\n  };\n', i);
   assert.strictEqual(sha(html.slice(i, j)), '8e76b5ec7361542d', 'a tabela PERM igual');
 }, false);
-const PURAS = ['medNormParaDiff', 'medEstadiaFimDia', 'medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
+const PURAS = ['medNormParaDiff', 'medDiffAcaoDaTela', 'medEstadiaFimDia', 'medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
 prova('L3', 'AC12 e AC18: as funções novas da regra são puras (não leem nem gravam no banco, não usam toISOString nem cor escrita à mão) e nenhuma começa com ck, ckt ou pt', () => {
   PURAS.forEach((nm) => {
     const f = funcao(nm);
@@ -1518,6 +1518,193 @@ prova('Q4-checkout-noite-utc', 'QA6128v4-02 (fuso, aparelho em UTC às 01h00 de 
   const r = await avaliar(page, () => zHojeISO());
   const F = await montarFila(page);
   assert.deepStrictEqual([r, doFilhot(F, KQN.noite)], ['2026-12-21', []]);
+});
+
+// ================================================================== volta 6 (QA6128v5): o período e o local também são mudança
+// QA6128v5-01 (alta): o medDiffAcao não compara o início, o «tomar até», o «uso contínuo», a frequência nem o local da pomada. Mudar só
+// isso num remédio da estadia passada, pelo «Salvar agenda» do Plantão, não deixava linha no histórico, e o remédio mudado durante a
+// estadia não tocava (no master, toca). A linha agora é a da medDiffAcaoDaTela («Alterou período», «Alterou local»). As provas V6-fim,
+// V6-continuo e V6-inicio são as Q5-* do QA da volta 5 (qa6128/v5/t/qa5.test.js), copiadas e reforçadas com o histórico.
+function casaFim(extra) {
+  const S = casa();
+  S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'].col1 = med('Colírio Optvet Teste', ['06:00', '22:00'], Object.assign({ u: 'gota', dataInicio: '2026-11-18', continuo: false, dataFim: '2026-12-19',
+    historico: [{ quem: 'Recepção Teste', quando: '18/11 10:00', acao: 'Lançou', ts: ms('2026-11-18T10:00:00') }] }, extra || {}));
+  return S;
+}
+const colItem = (page) => avaliar(page, (k) => window.__banco.ler('auaulandia/medicacao-agenda/' + k + '/itens/col1') || {}, K.dolly);
+prova('V6-base', 'QA6128v5-01 (controle): o Colírio da estadia passada que acabou ontem não toca', async () => {
+  const { page } = await pagina('v6base', DIA + 'T09:30:00-03:00', casaFim());
+  assert.deepStrictEqual(colDe(await montarFila(page)), []);
+});
+prova('V6-fim-agenda', 'QA6128v5-01: o «Salvar agenda» do Plantão prolongando só o «tomar até» do Colírio (19/12 → 30/12) durante a estadia: a linha «Alterou período» e o Colírio toca (AC3a)', async () => {
+  const { page } = await pagina('v6fim', DIA + 'T09:30:00-03:00', casaFim());
+  await salvarAgendaMexendo(page, "var f=row.querySelector('[data-c=fim]'); if(!f) throw new Error('sem fim'); f.value='2026-12-30';");
+  const h = await histDe(page, K.dolly);
+  const it = await colItem(page);
+  const F = await montarFila(page);
+  assert.deepStrictEqual([it.dataFim, h.col1], ['2026-12-30', ['Lançou', 'Alterou período']], JSON.stringify(h));
+  assert.deepStrictEqual(colDe(F), ['col1|06:00', 'col1|22:00'], 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+prova('V6-continuo-agenda', 'QA6128v5-01: o «Salvar agenda» ligando só o «uso contínuo» do Colírio que acabou ontem: a linha «Alterou período» e o Colírio toca (AC3a)', async () => {
+  const { page } = await pagina('v6cont', DIA + 'T09:30:00-03:00', casaFim());
+  await salvarAgendaMexendo(page, "var c=row.querySelector('.mag-continuo'); if(!c) throw new Error('sem .mag-continuo'); c.classList.add('on');");
+  const h = await histDe(page, K.dolly);
+  const it = await colItem(page);
+  const F = await montarFila(page);
+  assert.deepStrictEqual([it.continuo, h.col1], [true, ['Lançou', 'Alterou período']], JSON.stringify(h));
+  assert.deepStrictEqual(colDe(F), ['col1|06:00', 'col1|22:00'], 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+prova('V6-inicio-agenda', 'QA6128v5-01: o «Salvar agenda» trazendo só o início do Colírio de 25/12 para hoje (20/12): a linha «Alterou período» e o Colírio toca (AC3a)', async () => {
+  const { page } = await pagina('v6ini', DIA + 'T09:30:00-03:00', casaFim({ continuo: true, dataFim: '', dataInicio: '2026-12-25' }));
+  assert.deepStrictEqual(colDe(await montarFila(page)), [], 'antes');
+  await salvarAgendaMexendo(page, "var f=row.querySelector('[data-c=ini]'); if(!f) throw new Error('sem ini'); f.value='2026-12-20';");
+  const h = await histDe(page, K.dolly);
+  const it = await colItem(page);
+  const F = await montarFila(page);
+  assert.deepStrictEqual([it.dataInicio, h.col1], ['2026-12-20', ['Lançou', 'Alterou período']], JSON.stringify(h));
+  assert.deepStrictEqual(colDe(F), ['col1|06:00', 'col1|22:00'], 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+prova('V6-freq-agenda', 'QA6128v5-01: o «Salvar agenda» mudando só a frequência do Colírio (todos os dias → só domingo, hoje): a linha «Alterou período» e o Colírio toca (AC3a)', async () => {
+  const { page } = await pagina('v6freq', DIA + 'T09:30:00-03:00', casaFim({ continuo: true, dataFim: '' }));
+  assert.deepStrictEqual(colDe(await montarFila(page)), [], 'antes: em vigor, mas da estadia passada');
+  await salvarAgendaMexendo(page, "var b=row.querySelector('.mag-freq'); if(!b) throw new Error('sem .mag-freq'); b.dataset.freqtipo='dias'; var d=row.querySelector('.mag-diaw[data-dw=dom]'); if(!d) throw new Error('sem dom'); d.classList.add('on');");
+  const h = await histDe(page, K.dolly);
+  const it = await colItem(page);
+  const F = await montarFila(page);
+  assert.deepStrictEqual([it.freq, h.col1], [{ tipo: 'dias', dias: ['dom'] }, ['Lançou', 'Alterou período']], JSON.stringify(h));
+  assert.deepStrictEqual(colDe(F), ['col1|06:00', 'col1|22:00'], 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+// salvar SEM mudar nada (o período gravado de jeitos que o formulário escreve diferente) não grava linha e não traz o remédio antigo
+prova('V6-sem-mudar-periodo', 'QA6128v5-01 (contra o remédio antigo tocar): o «Salvar agenda» sem mudar nada — «tomar até» em 30/12, os dias fora de ordem («sex, dom, seg»), o «fim» velho guardado com o «uso contínuo» ligado, a frequência «diario» gravada, a pomada com o local — nenhuma linha nova e nada da estadia passada toca', async () => {
+  const S = casaFim({ dataFim: '2026-12-30', freq: { tipo: 'dias', dias: ['sex', 'dom', 'seg'] } });
+  const it = S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'];
+  it.pom = med('Pomada Teste', ['09:00'], { u: 'pomada', q: '', local: 'orelha direita', continuo: true, dataFim: '2026-12-01', freq: { tipo: 'diario', dias: [] }, dataInicio: '2026-11-18',
+    historico: [{ quem: 'Recepção Teste', quando: '18/11 10:00', acao: 'Lançou', ts: ms('2026-11-18T10:00:00') }] });
+  const { page } = await pagina('v6sem', DIA + 'T09:30:00-03:00', S);
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'antes');
+  await salvarAgendaMexendo(page, '');
+  const h = await histDe(page, K.dolly);
+  assert.deepStrictEqual([h.col1, h.pom], [['Lançou'], ['Lançou']], JSON.stringify(h));
+  assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois');
+});
+// o local da pomada (fmedFrase mostra, o medDiffAcao não compara): pela Ficha e pelo Plantão
+function casaPomada() {
+  const S = casa(); S.papel = 'gestao';
+  S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'].col1 = med('Pomada Otológica Teste', ['21:00'], { u: 'pomada', q: '', local: 'orelha direita', dataInicio: '2026-11-18',
+    continuo: false, dataFim: '2026-12-19', historico: [{ quem: 'Recepção Teste', quando: '18/11 10:00', acao: 'Lançou', ts: ms('2026-11-18T10:00:00') }] });
+  return S;
+}
+prova('V6-local-ficha', 'QA6128v5-01: o «Salvar medicamentos» da Ficha mudando o local da pomada da estadia passada e prolongando o «tomar até»: a linha «Alterou período, local (ficha)» e a pomada toca (AC3b)', async () => {
+  const { page } = await pagina('v6locF', DIA + 'T09:30:00-03:00', casaPomada());
+  await fichaMexendo(page, "var l=row.querySelector('[data-c=local]'); if(!l) throw new Error('sem local'); l.value='orelha esquerda'; var f=row.querySelector('[data-c=fim]'); if(!f) throw new Error('sem fim'); f.value='2026-12-30';");
+  const h = await histDe(page, K.dolly);
+  const it = await colItem(page);
+  const F = await montarFila(page);
+  assert.deepStrictEqual([it.local, it.dataFim, h.col1], ['orelha esquerda', '2026-12-30', ['Lançou', 'Alterou período, local (ficha)']], JSON.stringify(h));
+  assert.deepStrictEqual(colDe(F), ['col1|21:00'], 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+prova('V6-local-agenda', 'QA6128v5-01: o «Salvar agenda» mudando só o local da pomada em vigor da estadia passada: a linha «Alterou local» e a pomada toca (AC3a)', async () => {
+  const S = casaPomada(); S.papel = 'plantonista'; S.banco['auaulandia/medicacao-agenda/' + K.dolly + '/itens'].col1.continuo = true;
+  const { page } = await pagina('v6locA', DIA + 'T09:30:00-03:00', S);
+  assert.deepStrictEqual(colDe(await montarFila(page)), [], 'antes');
+  await salvarAgendaMexendo(page, "var l=row.querySelector('[data-c=local]'); if(!l) throw new Error('sem local'); l.value='orelha esquerda';");
+  const h = await histDe(page, K.dolly);
+  const F = await montarFila(page);
+  assert.deepStrictEqual(h.col1, ['Lançou', 'Alterou local'], JSON.stringify(h));
+  assert.deepStrictEqual(colDe(F), ['col1|21:00'], 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+// a Ficha com SÓ o período mudado: o resumo (fmedResumo, como no master) não vê a data, diz «Nada mudou» e não grava nada — o remédio
+// no banco é o mesmo, e continua fora (o mesmo resultado que o master daria, sem nada gravado). É por isso que a Q5-fim-ficha do QA não
+// conseguia salvar a data.
+prova('V6-fim-ficha', 'QA6128v5-01 (controle): a Ficha com só o «tomar até» mudado diz «Nada mudou» e não grava nada na agenda', async () => {
+  const S = casaFim(); S.papel = 'gestao';
+  const { page } = await pagina('v6fimF', DIA + 'T09:30:00-03:00', S);
+  const st = await avaliar(page, async () => {
+    pelAtual = PELUDINHOS.filter((p) => p.n === 'Dolly Teste')[0];
+    ['fmedItens', 'fmed-status'].forEach((id) => { if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); } });
+    zPergunta = function () { return Promise.resolve(true); };
+    FMED_KEY = ''; fmedRender(); await new Promise((ok) => setTimeout(ok, 800));
+    const f = document.querySelector('#fmedItens .magitem[data-id="col1"] [data-c=fim]'); if (!f) return 'sem a linha';
+    f.value = '2026-12-30'; window.__banco.log.gravacoes.length = 0;
+    await fmedSalvar(); await new Promise((ok) => setTimeout(ok, 800));
+    return [(document.getElementById('fmed-status') || {}).textContent || '', window.__banco.log.gravacoes.filter((g) => String(g.path).indexOf('auaulandia/medicacao-agenda') === 0).length];
+  });
+  assert.deepStrictEqual(st, ['Nada mudou — não havia o que salvar.', 0]);
+  assert.deepStrictEqual([(await colItem(page)).dataFim, colDe(await montarFila(page))], ['2026-12-19', []]);
+});
+prova('V6-u-diff', 'QA6128v5-01: medDiffAcaoDaTela linha a linha — o período e o local contam; o «fim» com o «uso contínuo» ligado, os dias em outra ordem, o «diario» e o «dias» sem dia, a chave que o formulário não manda (o update não apaga) e o local de quem não é pomada não contam; «Criou» fica', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => {
+    const b = { nome: 'X', q: '1', u: 'gota', horarios: ['08:00'], dataInicio: '2026-11-18', continuo: false, dataFim: '2026-12-19', freq: { tipo: 'dias', dias: ['sex', 'seg'] } };
+    const m = (o) => Object.assign({}, b, o);
+    const sem = (o, ...cs) => { const x = m(o); cs.forEach((c) => { delete x[c]; }); return x; };
+    return [
+      medDiffAcaoDaTela(b, m({})),
+      medDiffAcaoDaTela(b, m({ dataFim: '2026-12-30' })),
+      medDiffAcaoDaTela(b, m({ dataInicio: '2026-12-20' })),
+      medDiffAcaoDaTela(b, sem({ continuo: true }, 'dataFim')),
+      medDiffAcaoDaTela(m({ continuo: true, dataFim: '2026-12-01' }), sem({ continuo: true }, 'dataFim')),
+      medDiffAcaoDaTela(b, m({ freq: { tipo: 'dias', dias: ['seg', 'sex'] } })),
+      medDiffAcaoDaTela(b, m({ freq: { tipo: 'alternado', dias: [] } })),
+      medDiffAcaoDaTela(m({ freq: { tipo: 'diario', dias: [] } }), sem({}, 'freq')),
+      medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: [] } }), sem({}, 'freq')),
+      medDiffAcaoDaTela(b, sem({}, 'dataInicio', 'freq', 'dataFim')),
+      medDiffAcaoDaTela(b, m({ q: '2', dataFim: '2026-12-30' })),
+      medDiffAcaoDaTela(m({ u: 'pomada', q: '', local: 'orelha' }), m({ u: 'pomada', q: '', local: 'pata' })),
+      medDiffAcaoDaTela(m({ local: 'orelha' }), m({ local: 'pata' })),
+      medDiffAcaoDaTela(null, m({})),
+      medDiffAcaoDaTela(b, m({ estoque: { modo: 'contavel', inicial: 5 }, dataFim: '2026-12-30' })),
+      // sem frequência no banco e «todos os dias» (ou «dias» sem dia) no lado novo: o mesmo (M6_08, M6_09)
+      medDiffAcaoDaTela(sem({}, 'freq'), m({ freq: { tipo: 'diario', dias: [] } })),
+      medDiffAcaoDaTela(sem({}, 'freq'), m({ freq: { tipo: 'dias', dias: [] } })),
+      // sem «tomar até», ligar o «uso contínuo» conta (M6_11)
+      medDiffAcaoDaTela(m({ dataFim: '' }), m({ dataFim: '', continuo: true })),
+    ];
+  });
+  assert.deepStrictEqual(r, [null, 'Alterou período', 'Alterou período', 'Alterou período', null, null, 'Alterou período', null, null, null,
+    'Alterou dose, período', 'Alterou local', null, 'Criou', 'Alterou estoque, período', null, null, 'Alterou período']);
+  // a linha «Alterou período» (e «… estoque, período») conta como mudança na leitura
+  const L = await avaliar(page, () => [medLinhaNaoMuda('Alterou período'), medLinhaNaoMuda('Alterou período (ficha)'), medLinhaNaoMuda('Alterou estoque, período'), medLinhaNaoMuda('Alterou local (ficha)')]);
+  assert.deepStrictEqual(L, [false, false, false, false]);
+});
+// QA6128v5-02 (W01): a mudança DE VERDADE de um horário, com o mesmo número de horários, não pode virar «a hora do banco»
+prova('V6-hora-agenda', 'QA6128v5-02: o «Salvar agenda» mudando um horário que ainda não passou (22:00 → 23:00) do Colírio da estadia passada: a hora nova fica gravada, a linha da mudança vai para o histórico e o Colírio toca às 23:00', async () => {
+  const { page } = await pagina('v6hora', DIA + 'T09:30:00-03:00', casa());
+  await salvarAgendaMexendo(page, "var hs=row.querySelectorAll('[data-c=h]'); var a=Array.from(hs).filter(function(x){ return /22/.test(x.value); })[0]; if(!a) throw new Error('sem 22:00'); a.value='23:00';");
+  const h = await histDe(page, K.dolly);
+  const it = await colItem(page);
+  const F = await montarFila(page);
+  assert.deepStrictEqual([it.horarios, h.col1], [['06:00', '10:00', '14:00', '23:00'], ['Lançou', 'Alterou horário']], JSON.stringify(h));
+  assert.ok(colDe(F).indexOf('col1|23:00') >= 0 && colDe(F).indexOf('col1|22:00') < 0, 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+prova('V6-hora-legado', 'QA6128v5-02: o Colírio antigo gravado com «6:00, 22:00» mudando 6:00 → 07:00 às 09:30 (já passou: troca por datas, começa amanhã): a linha «Horário mudou de 6:00, 22:00 para …» vai para o histórico e o Colírio toca hoje às 22:00', async () => {
+  const { page } = await pagina('v6horaL', DIA + 'T09:30:00-03:00', casaLegado());
+  await salvarAgendaMexendo(page, "var hs=row.querySelectorAll('[data-c=h]'); var a=Array.from(hs).filter(function(x){ return /^0?6/.test(x.value); })[0]; if(!a) throw new Error('sem 6:00'); a.value='07:00';");
+  const it = await itensDe(page, K.dolly);
+  const F = await montarFila(page);
+  const ult = ((it.col1 || {}).historico || []).slice(-1)[0] || {};
+  assert.ok(/^Horário mudou de 6:00, 22:00 para 07:00, 22:00/.test(String(ult.acao)), 'a linha: ' + JSON.stringify(ult));
+  assert.deepStrictEqual(it.col1.horarios, ['6:00', '22:00'], 'hoje continua o horário de antes');
+  assert.ok(colDe(F).indexOf('col1|22:00') >= 0, 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+// QA6128v5-03 (W08): a estadia vencida há DOIS dias (saída anteontem, sem baixa) é «aguardando», como a de 5 dias: nada da lista toca
+const PV = { duda: { n: 'Duda Vencida Teste', tutor: 'Téo Teste', raca: 'SRD' } };
+const KPV = { duda: KEY(PV.duda.n, PV.duda.tutor) };
+function casaVencida2() {
+  const banco = {};
+  banco['auaulandia/medicacao-agenda/' + KPV.duda + '/itens'] = { d1: med('Duda Remédio Teste', ['10:00']), d2: med('Duda Antigo Teste', ['10:10']) };
+  banco['auaulandia/medicacao-agenda/' + KPV.duda + '/_ts'] = 1;
+  const E = { e_duda: est(PV.duda, { entrada: '2026-12-14', saida: '2026-12-18', medicacao: [{ nome: 'Duda Remédio Teste', agendaId: 'd1' }] }) };
+  return { peludinhos: [PV.duda], estadias: E, banco, papel: 'plantonista', planilha: [PV.duda.n + ' / ' + PV.duda.tutor + ' / ' + PV.duda.raca] };
+}
+prova('V6-vencida-2dias', 'QA6128v5-03, AC11: a saída era anteontem (18/12) e ninguém deu baixa: nada da lista toca, e a ficha diz a frase das datas e «Aguardando check-in»', async () => {
+  const { page } = await pagina('v6venc2', DIA + 'T09:30:00-03:00', casaVencida2());
+  assert.deepStrictEqual(doFilhot(await montarFila(page), KPV.duda), []);
+  await tocarHospede(page, PV.duda.n);
+  const f = await lerFicha(page);
+  assert.match(f.mag, /A saída de Duda Vencida Teste era 18\/12: confira as datas em Hóspedes\./);
+  assert.match(f.mag, /Aguardando check-in — da última vez tomava: /);
+  assert.deepStrictEqual(f.dei, []);
 });
 
 // ================================================================== rodar
