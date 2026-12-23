@@ -21737,6 +21737,35 @@ return { criar };
     c.estoque=ord(e);
     return c;
   }
+  // 6.128 (QA6128v5-01) — PURA: a linha do histórico do «Salvar agenda» do Plantão e do «Salvar medicamentos» da Ficha. É a do
+  // medDiffAcao (os dois lados pela medNormParaDiff), mais o que ele não compara e muda quando o remédio é dado: o PERÍODO (início,
+  // «tomar até», «uso contínuo» e a frequência) e o LOCAL da pomada. Sem isto, prolongar o «tomar até», ligar o «uso contínuo» ou
+  // trazer o início para hoje de um remédio da estadia passada não deixava linha nenhuma, e o remédio mudado durante a estadia não
+  // tocava (o pior erro). O lado novo é o que FICA no banco: as duas portas gravam item a item com update (a chave que o formulário
+  // não manda continua como estava), então salvar sem mudar nada, ou apagar um campo que o update não apaga, não grava linha. O «fim»
+  // não conta com o «uso contínuo» ligado; a frequência «todos os dias» (ou «dias» sem dia) é o mesmo que não ter frequência, e os dias
+  // valem em qualquer ordem. «Criou» fica como está.
+  function medDiffAcaoDaTela(prev, it){
+    var a=medDiffAcao(medNormParaDiff(prev), medNormParaDiff(it));
+    if(a==='Criou' || !prev || typeof prev!=='object') return a;
+    var fica=Object.assign({}, prev, it||{}), tr=function(x){ return String(x==null?'':x).trim(); };
+    var periodo=function(x){
+      var f=x.freq, fq='';
+      if(f && typeof f==='object' && f.tipo && f.tipo!=='diario'){
+        var d=f.dias; d=Array.isArray(d)?d:((d && typeof d==='object')?Object.keys(d).map(function(k){ return d[k]; }):[]);
+        d=d.map(tr).filter(Boolean).sort();
+        if(!(f.tipo==='dias' && !d.length)) fq=tr(f.tipo)+':'+d.join(',');
+      }
+      var c=!!x.continuo;   // a mesma leitura do medVigenteEm
+      return JSON.stringify([tr(x.dataInicio), c, c?'':tr(x.dataFim), fq]);
+    };
+    var local=function(x){ return medEhLocal(x.u)?tr(x.local):''; };
+    var mud=[];
+    if(periodo(prev)!==periodo(fica)) mud.push('período');
+    if(local(prev)!==local(fica)) mud.push('local');
+    if(!mud.length) return a;
+    return a?(a+', '+mud.join(', ')):('Alterou '+mud.join(', '));
+  }
   // Compara a ficha anterior com a nova e devolve o texto do histórico ({acao}) — ou null se nada mudou.
   function medDiffAcao(prev,it){
     if(!prev || (!(prev.nome||'').trim() && !((prev.horarios||[]).length))) return 'Criou';
@@ -22201,7 +22230,8 @@ return { criar };
       // Histórico por remédio (Fundação 1): cada mudança vira uma linha {quem, quando, acao}.
       // O remédio que trocou de horário por datas (6.54) já leva a linha da troca.
       // 6.128 (QA6128v3-01): os dois lados escritos do mesmo jeito (medNormParaDiff): salvar sem mudar não grava «Alterou …»
-      const acao=rg.trocados[id]?null:medDiffAcao(medNormParaDiff(MED_AGENDA_ITENS[id]), medNormParaDiff(it));
+      // QA6128v5-01: também o período (início, «tomar até», «uso contínuo», frequência) e o local da pomada (medDiffAcaoDaTela)
+      const acao=rg.trocados[id]?null:medDiffAcaoDaTela(MED_AGENDA_ITENS[id], it);
       if(acao){ const hist=Array.isArray(it.historico)?it.historico.slice():[]; hist.push({quem:quem, quando:(typeof agoraBR==='function'?agoraBR():new Date().toLocaleString('pt-BR')), acao:acao}); it.historico=hist; }
       ops.push(DB.ref('auaulandia/medicacao-agenda/'+key+'/itens/'+id).update(it));
     });
@@ -52249,7 +52279,8 @@ return { criar };
       const it=rg.itens[id];
       // o remédio que trocou de horário por datas (6.58, a régua) já leva a linha da troca no histórico
       // 6.128 (QA6128v3-01): os dois lados escritos do mesmo jeito (medNormParaDiff): salvar sem mudar não grava «Alterou …»
-      const acao=rg.trocados[id]?null:medDiffAcao(medNormParaDiff(FMED_ITENS[id]), medNormParaDiff(it));
+      // QA6128v5-01: também o período (início, «tomar até», «uso contínuo», frequência) e o local da pomada (medDiffAcaoDaTela)
+      const acao=rg.trocados[id]?null:medDiffAcaoDaTela(FMED_ITENS[id], it);
       if(acao){ const hist=Array.isArray(it.historico)?it.historico.slice():[]; hist.push({quem:quem, quando:agoraBR(), acao:acao+' (ficha)'}); it.historico=hist; }
       it.informado_por={quem:quem, quando:agoraBR(), ts:Date.now()};
     });
