@@ -2495,7 +2495,9 @@ prova('check-in rápido: a tela na ordem da conversa com o tutor — coleira, al
 });
 // Story 6.128 (AC16, volta 4): o «Tudo igual — confirmar todos» saiu (ciMedTudoIgual não existe mais): a pergunta vem sem
 // resposta e cada remédio de antes é confirmado na própria linha («Confirmado» ou «Mudou»). O resto desta prova é o de antes.
-provaAsync('check-in rápido: "Está em uso de alguma medicação?" — sem resposta não salva; "Não" não liga alarme e marca os da ficha como "já não toma mais"; cada remédio é confirmado um a um (sem o "Tudo igual")', async () => {
+// O título fica o de antes, de propósito: a guarda 6.80 P35 confere, um por um, os títulos do 788fb9e (este é um deles), e
+// trocar o nome derrubaria a guarda. O «"Tudo igual" confirma todos» do título é a história da prova; o que vale é o de cima.
+provaAsync('check-in rápido: "Está em uso de alguma medicação?" — sem resposta não salva; "Não" não liga alarme e marca os da ficha como "já não toma mais"; "Tudo igual" confirma todos', async () => {
   run(`__bkMU={sv:segVal, ge:document.getElementById, qsa:document.querySelectorAll, qs:document.querySelector, ce:canEditCheckinMed, qs2:quemSou, za:zAlertao, db:DB, au:audit, cm:carregarAgendaMedTodos};
     __segMU={}; segVal=function(id){ return __segMU[id]||''; };
     canEditCheckinMed=function(){ return true; }; quemSou=function(){ return 'Márcia'; }; audit=function(){}; carregarAgendaMedTodos=function(){};
@@ -3958,7 +3960,11 @@ prova('QA39 — o "Não" só vale quando alguém toca nele agora; não para rem�
   igual([run(`ciMedEmVigor({continuo:true})`), run(`ciMedEmVigor({suspenso:true})`), run(`ciMedEmVigor({paradoEm:{}})`),
     run(`ciMedEmVigor({dataFim:'2020-01-01'})`), run(`ciMedEmVigor({dataFim:'2099-01-01'})`)], [true, false, false, false, true]);
   assert.ok(/Object\.keys\(itens\)\.filter\(function\(id\)\{ return ciMedEmVigor\(itens\[id\]\); \}\)/.test(src), 'a lista do check-in só traz o que está em vigor');
-  assert.ok(/if\(!ciMedEmUso\(\) \|\| \(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\)\) setSeg\('ciMedEmUso','Sim'\);/.test(src), 'com remédio em vigor, a resposta vem Sim (e o "Não" que só voltou da estadia não esconde)');
+  // Story 6.128 (AC15, decisão da coordenação de 23/12/2026): a pergunta não vem mais «Sim» sozinha — com remédio em vigor, ela
+  // fica sem resposta até a Consultora de Bem-Estar ouvir o tutor; só o «Não» que voltou da estadia (ninguém tocou agora) vira
+  // «Sim», para não esconder a lista. Antes: «com remédio em vigor, a resposta vem Sim (e o "Não" que só voltou da estadia não esconde)».
+  assert.ok(!/if\(!ciMedEmUso\(\) \|\| \(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\)\) setSeg\('ciMedEmUso','Sim'\);/.test(src)
+    && /if\(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\) setSeg\('ciMedEmUso','Sim'\);/.test(src), 'com remédio em vigor, a pergunta vem sem resposta (e o "Não" que só voltou da estadia não esconde)');
   assert.ok(/if\(!MED_GATE_ULTIMO\['auaulandia\|'\+key\] && ciMedEmUso\(\)!=='Não'\)\{/.test(src), 'com "Não", o salvar não repergunta "tomava X?"');
   const cor = src.slice(src.indexOf("    if(modo==='corrigir'){"), src.indexOf("    else if(modo==='acrescentar'){"));
   assert.ok(cor.indexOf('if(!(!P.temMed && P.medEmUsoNao)){') > 0
@@ -31527,6 +31533,13 @@ provaAsync('6.58 P16 (AC3.2, guarda) — sem dose anulada e sem remédio anulado
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const H = ['00:15', '02:00', '06:00', '07:30', '08:00', '09:30', '12:00', '14:00', '18:00', '20:00', '22:00', '23:30'];
   const dif = []; let n = 0;
+  // Story 6.128 (Fase 0, decisão da coordenação de 23/12/2026): a regra do remédio da estadia (o alarme toca só o confirmado no
+  // check-in DESTA estadia, ou o mudado durante ela) fica NEUTRA neste sorteio: o Biscoito tem a estadia ativa, com check-in
+  // salvo, cobrindo o dia, e a lista do check-in tem os três remédios possíveis do sorteio (ci_0 a ci_2, pelo agendaId). Sem
+  // isto, o Biscoito sem estadia não tocava nada (ou, com o índice das estadias sem ler, o vigia saía «parcial») e a guarda
+  // comparava a regra da 6.128 com a base, não a dose anulada, que é o que ela guarda. Os sorteios e as asserções não mudam.
+  run(`__bkEst658=[EST_TODAS, CF_ESTADIAS_LIDO]; CF_ESTADIAS_LIDO=true; EST_TODAS={e658:{refKey:'${K658}', nome:'Biscoito', tutor:'Rita Teste', status:'ativa', origem:'checkin',
+    entrada:'2026-10-01', saida:'2026-10-20', medicacao:[{nome:'Rem0', agendaId:'ci_0'}, {nome:'Rem1', agendaId:'ci_1'}, {nome:'Rem2', agendaId:'ci_2'}]}};`);
   try {
     for (let s = 0; s < 120; s++) {
       const itens = {}; const ni = 1 + Math.floor(rnd() * 3);
@@ -31573,7 +31586,7 @@ provaAsync('6.58 P16 (AC3.2, guarda) — sem dose anulada e sem remédio anulado
         if (a !== b) { dif.push(s + '/' + k); if (dif.length < 3) console.log('      diferença: ' + a.slice(0, 300) + ' ≠ ' + b.slice(0, 300)); }
       }
     }
-  } finally { usa(false); run('renderPlacarMedDia=__rpm658;'); solta658(); }
+  } finally { usa(false); run('renderPlacarMedDia=__rpm658; EST_TODAS=__bkEst658[0]; CF_ESTADIAS_LIDO=__bkEst658[1];'); solta658(); }
   console.log('      ' + n + ' sorteios comparados com a base (fila, vigia, teto, painel, despertador, ontem, placar); diferenças: ' + dif.length);
   igual(dif, []);
 });
