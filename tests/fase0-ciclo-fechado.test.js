@@ -2493,7 +2493,9 @@ prova('check-in rápido: a tela na ordem da conversa com o tutor — coleira, al
   igual([run(`ciColeiraTexto({tem:'Sim', qual:'Seresto'})`), run(`ciColeiraTexto({tem:'Sim', qual:''})`), run(`ciColeiraTexto({tem:'Não'})`), run('ciColeiraTexto(null)')],
     ['Sim — Seresto', 'Sim (qual não foi dito)', 'Não', '']);
 });
-provaAsync('check-in rápido: "Está em uso de alguma medicação?" — sem resposta não salva; "Não" não liga alarme e marca os da ficha como "já não toma mais"; "Tudo igual" confirma todos', async () => {
+// Story 6.128 (AC16, volta 4): o «Tudo igual — confirmar todos» saiu (ciMedTudoIgual não existe mais): a pergunta vem sem
+// resposta e cada remédio de antes é confirmado na própria linha («Confirmado» ou «Mudou»). O resto desta prova é o de antes.
+provaAsync('check-in rápido: "Está em uso de alguma medicação?" — sem resposta não salva; "Não" não liga alarme e marca os da ficha como "já não toma mais"; cada remédio é confirmado um a um (sem o "Tudo igual")', async () => {
   run(`__bkMU={sv:segVal, ge:document.getElementById, qsa:document.querySelectorAll, qs:document.querySelector, ce:canEditCheckinMed, qs2:quemSou, za:zAlertao, db:DB, au:audit, cm:carregarAgendaMedTodos};
     __segMU={}; segVal=function(id){ return __segMU[id]||''; };
     canEditCheckinMed=function(){ return true; }; quemSou=function(){ return 'Márcia'; }; audit=function(){}; carregarAgendaMedTodos=function(){};
@@ -2513,14 +2515,16 @@ provaAsync('check-in rápido: "Está em uso de alguma medicação?" — sem resp
     // sem resposta: o salvar pede, e é a primeira coisa da lista
     let f = JSON.parse(JSON.stringify(run('ciFaltando()')));
     assert.strictEqual(f[0].f, 'ciMedEmUso', JSON.stringify(f.map((x) => x.t)));
-    // "Tudo igual — confirmar todos (2)" e o toque confirma os dois
+    // 6.128 (AC16): com «Sim», nenhum botão «Tudo igual»; cada remédio é confirmado no próprio «Confirmado»
     run(`__segMU.ciMedEmUso='Sim'; ciMedTudoIgualRender();`);
-    assert.ok(/Tudo igual — confirmar todos \(2\)/.test(run('__elsMU.ciMedTudoIgual.innerHTML')));
-    run('ciMedTudoIgual();');
+    assert.strictEqual(run('__elsMU.ciMedTudoIgual.innerHTML'), '', 'sem o botão «Tudo igual»');
+    assert.strictEqual(run(`typeof ciMedTudoIgual`), 'undefined', 'o «confirmar todos» não existe mais');
+    run(`ciMedConfirmar(__linhasMU[0].querySelector('.ci-med-conf button[data-cf="ok"]'));`);
+    igual([run('__linhasMU[0].dataset.conf'), run('__linhasMU[1].dataset.conf')], ['ok', ''], 'confirmar um não confirma o outro');
+    run(`ciMedConfirmar(__linhasMU[1].querySelector('.ci-med-conf button[data-cf="ok"]'));`);
     igual([run('__linhasMU[0].dataset.conf'), run('__linhasMU[1].dataset.conf')], ['ok', 'ok']);
-    assert.strictEqual(run('__elsMU.ciMedTudoIgual.innerHTML'), '', 'confirmados, o botão sai');
     // sem permissão: aviso na página (não o alert nativo) e nada muda
-    run(`__linhasMU[0].dataset.conf=''; canEditCheckinMed=function(){ return false; }; ciMedTudoIgual();`);
+    run(`__linhasMU[0].dataset.conf=''; canEditCheckinMed=function(){ return false; }; ciMedConfirmar(__linhasMU[0].querySelector('.ci-med-conf button[data-cf="ok"]'));`);
     assert.ok(run('__alMU.length') === 1 && /SÓ QUEM CUIDA DA MEDICAÇÃO/.test(run('__alMU[0]')) && run('__linhasMU[0].dataset.conf') === '');
     run('canEditCheckinMed=function(){ return true; };');
     // "Não": nada vai para a estadia nem para o alarme, e a validação da ficha não cobra
@@ -3986,12 +3990,14 @@ prova('QA39 — o "Não" só vale quando alguém toca nele agora; não para rem�
     // o toque de verdade: agora sim, "parou"
     run(`__sgN.ciMedEmUso='Não'; ciMedEmUsoChange(true);`);
     igual(JSON.parse(JSON.stringify(run('ciMedNaoEmUso()'))), [{ id: 'a1', nome: 'Antibiótico X' }]);
-    // "Tudo igual" não passa por cima de quem tocou em "Mudou"
+    // Story 6.128 (AC16, volta 4): sem o «Tudo igual», o «Mudou» de uma linha não é passado por cima — confirmar a outra
+    // linha (um a um) só mexe nela
     run(`__sgN.ciMedEmUso='Sim'; __bkN.cs=ciMedConfSet; __csN=[]; ciMedConfSet=function(b, v){ __csN.push(v); b.__el.dataset.conf=v; };
       __rowsN=[{dataset:{id:'m1', daficha:'1', conf:'mudou'}}, {dataset:{id:'m2', daficha:'1', conf:''}}];
-      __rowsN.forEach(function(r){ var bt={__el:r}; r.querySelector=function(){ return bt; }; }); ciMedTudoIgual();`);
+      __rowsN.forEach(function(r){ var bt={__el:r}; r.querySelector=function(){ return bt; }; }); ciMedConfirmar(__rowsN[1].querySelector());`);
     assert.strictEqual(run('__rowsN[0].dataset.conf'), 'mudou', 'o "Mudou" fica');
-    igual([run('__rowsN[1].dataset.conf'), run('__csN.length')], ['ok', 1], 'só o que faltava é confirmado');
+    igual([run('__rowsN[1].dataset.conf'), run('__csN.length')], ['ok', 1], 'só a linha tocada é confirmada');
+    assert.strictEqual(run(`typeof ciMedTudoIgual`), 'undefined', 'o «confirmar todos» não existe mais');
     run('ciMedConfSet=__bkN.cs;');
   } finally { run('segVal=__bkN.sv; setSeg=__bkN.ss; document.getElementById=__bkN.ge; document.querySelectorAll=__bkN.qsa; canEditCheckinMed=__bkN.ce; zAlertao=__bkN.za; ciEditandoId=__bkN.ed; ciColeiraAplicar=__bkN.ca; CI_MED_NAO_TOCADO=false;'); }
 });
