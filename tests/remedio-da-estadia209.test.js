@@ -434,7 +434,9 @@ prova('AC10', 'AC10: o índice das estadias ainda não chegou: toca o que está 
   assert.deepStrictEqual(doFilhot(F, K.dolly), ['col1|06:00', 'col1|10:00', 'col1|14:00', 'col1|22:00', 'zen1|08:00']);
   assert.deepStrictEqual(doFilhot(F, K.nina).length, 2);
   assert.strictEqual(F.vigia.parcial, true, 'o vigia marcado «parcial»');
-  assert.strictEqual(F.inteira, false);
+  // QA6128-07: a fila dessa carga é a de antes (toca tudo), então a agenda continua «inteira» para o descarte do adiado
+  // (medAdiadoForaDaAgenda): o índice sem ler só marca o vigia «parcial».
+  assert.strictEqual(F.inteira, true, 'MED_AGENDA_INTEIRA');
   await montarFila(page);   // de volta ao índice lido
 });
 prova('AC8', 'AC8 e AC9: sem recarregar, em até 10 s no aparelho da plantonista — o Acrescentar põe o Colírio na fila, o Corrigir tira o Zenrelia e o check-out cala a Dolly; a agenda no banco continua igual', async () => {
@@ -581,6 +583,146 @@ prova('AC18-checkin', 'AC18: abrir o check-in, responder e salvar (até a valida
   const { page } = await casaC();
   const g = await avaliar(page, () => window.__banco.log.gravacoes.filter((x) => String(x.path).indexOf('auaulandia/medicacao-agenda') === 0).length);
   assert.strictEqual(g, 0);
+});
+
+// ================================================================== volta 1 do QA (QA6128-01 a 05): a casa das provas novas
+// Dora: o «Parou de tomar» no remédio da estadia passada (a limpeza certa) não o faz voltar a tocar (QA6128-01); a mudança de
+// hoje gravada só com «dd/mm HH:MM» (sem ts) toca. Natal: o «dd/mm» sem ano de um FILHOt que se hospeda todo Natal
+// (QA6128-02). Sol: estadia sem refKey e a planilha com o primeiro nome do tutor (QA6128-04). Ceu: a pernoite do Day Care
+// lançada, ainda sem check-in, e Vivi: a estadia da aba Hóspedes sem check-in — o lançado na noite dele toca, o da vez passada
+// não (QA6128-03). Repolho (a mascote), Teca (estadia sem o campo status) e Duda (duas estadias ativas) (QA6128-05).
+const Q = {
+  dora: { n: 'Dora Teste', tutor: 'Edu Teste', raca: 'SRD' },
+  natal: { n: 'Natal Teste', tutor: 'Noel Teste', raca: 'SRD' },
+  sol: { n: 'Sol Teste', tutor: 'Ana Maria Teste', raca: 'SRD' },
+  ceu: { n: 'Ceu Teste', tutor: 'Ines Teste', raca: 'SRD' },
+  vivi: { n: 'Vivi Teste', tutor: 'Otto Teste', raca: 'SRD' },
+  repolho: { n: 'Repolho', tutor: 'Zêluz Teste', raca: 'SRD' },
+  teca: { n: 'Teca Teste', tutor: 'Paz Teste', raca: 'SRD' },
+  duda: { n: 'Duda Teste', tutor: 'Rita Teste', raca: 'SRD' },
+};
+const KQ = {}; Object.keys(Q).forEach((k) => { KQ[k] = KEY(Q[k].n, Q[k].tutor); });
+function casaQ() {
+  const ag = {};
+  const lancou = (dia) => ({ quem: 'Recepção Teste', quando: dia.slice(8, 10) + '/' + dia.slice(5, 7) + ' 10:00', acao: 'Lançou', ts: ms(dia + 'T10:00:00') });
+  ag[KQ.dora] = {
+    d_ok: med('Dora Confirmado Teste', ['08:00']),
+    // fmedParou (Ficha › Medicamentos): dataFim = hoje, paradoEm de hoje e a linha «Parou de tomar — …» com agoraBR (sem ts)
+    d_fmed: med('Dora Parou Ficha Teste', ['06:00', '14:00', '22:00'], { continuo: false, dataFim: DIA, dataInicio: '2026-11-18',
+      paradoEm: { quem: 'Gestão Teste', data: DIA, quando: '20/12 08:00', ts: ms(DIA + 'T08:00:00'), motivo: 'o tutor disse que não usa mais' },
+      historico: [lancou('2026-11-18'), { quem: 'Gestão Teste', quando: '20/12 08:00', acao: 'Parou de tomar — o tutor disse que não usa mais' }] }),
+    // mcrParou («Parou de tomar depois de hoje», Mudar comida e remédio): a linha com ts
+    d_mcr: med('Dora Parou Mudar Teste', ['15:00'], { continuo: false, dataFim: DIA, dataInicio: '2026-11-18',
+      paradoEm: { quem: 'Recepção Teste', data: DIA, quando: '20/12 08:10', ts: ms(DIA + 'T08:10:00'), motivo: 'acabou' },
+      historico: [lancou('2026-11-18'), { quem: 'Recepção Teste', quando: '20/12 08:10', acao: 'Parou de tomar depois de hoje — acabou', motivo: 'acabou', ts: ms(DIA + 'T08:10:00') }] }),
+    // a dose mudada HOJE pelo Plantão («Salvar agenda»: agoraBR, sem ts): toca
+    d_hoje: med('Dora Mudou Hoje Teste', ['16:00'], { dataInicio: '2026-11-18', historico: [lancou('2026-11-18'), { quem: 'Plantonista Teste', quando: '20/12 08:00', acao: 'Mudou a dose' }] }),
+  };
+  ag[KQ.natal] = {
+    n_ok: med('Natal Confirmado Teste', ['08:00']),
+    // a dose mudada em 19/12/2025 (sem ts) e uma linha com ts depois dela (05/01/2026): o «19/12» é de 2025
+    n_ano: med('Natal Ano Passado Teste', ['09:00'], { dataInicio: '2025-11-18', historico: [lancou('2025-11-18'), { quem: 'Plantonista Teste', quando: '19/12 08:30', acao: 'Mudou a dose' },
+      { quem: 'Recepção Teste', quando: '05/01 10:00', acao: 'Mudou o horário (Mudar comida e remédio)', ts: ms('2026-01-05T10:00:00') }] }),
+  };
+  ag[KQ.sol] = { s1: med('Sol Remédio Teste', ['10:00']), s_old: med('Sol Antigo Teste', ['10:30']) };
+  ag[KQ.ceu] = { c_old: med('Ceu Contínuo Teste', ['21:00']) };
+  ag[KQ.ceu]['novo_' + ms(DIA + 'T08:00:00') + '_zz'] = med('Ceu Lançado Hoje Teste', ['22:00'], { dataInicio: DIA });
+  ag[KQ.vivi] = { v_old: med('Vivi Antigo Teste', ['10:00']) };
+  ag[KQ.vivi]['novo_' + ms('2026-12-19T20:00:00') + '_vv'] = med('Vivi Lançado na Noite Teste', ['09:00'], { dataInicio: '2026-12-19' });
+  ag[KQ.repolho] = { r1: med('Repolho Remédio Teste', ['10:00']) };
+  ag[KQ.teca] = { t_ok: med('Teca Confirmado Teste', ['08:00']), t_old: med('Teca Antigo Teste', ['09:00']) };
+  ag[KQ.duda] = { du_ok: med('Duda Confirmado Teste', ['08:00']), du_old: med('Duda Antigo Teste', ['09:00']) };
+  const E = {
+    q_dora: est(Q.dora, { entrada: '2026-12-18', saida: '2026-12-23', medicacao: [{ nome: 'Dora Confirmado Teste', agendaId: 'd_ok' }] }),
+    q_natal: est(Q.natal, { entrada: '2026-12-18', saida: '2026-12-26', medicacao: [{ nome: 'Natal Confirmado Teste', agendaId: 'n_ok' }] }),
+    // sem refKey (estadia antiga, ou digitada à mão na aba Hóspedes)
+    q_sol: { nome: Q.sol.n, tutor: Q.sol.tutor, status: 'ativa', origem: 'checkin', assinatura: 'x', entrada: '2026-12-18', saida: '2026-12-26', medicacao: [{ nome: 'Sol Remédio Teste', agendaId: 's1' }], _ts: ms('2026-12-18T09:00:00') },
+    q_vivi: { nome: Q.vivi.n, tutor: Q.vivi.tutor, refKey: KQ.vivi, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Sim' }, ficha_copiada_de: '2026-11-01', _ts: ms('2026-12-19T08:00:00') },
+    q_teca: (() => { const e = est(Q.teca, { entrada: '2026-12-19', saida: '2026-12-22', medicacao: [{ nome: 'Teca Confirmado Teste', agendaId: 't_ok' }] }); delete e.status; return e; })(),
+    q_duda1: est(Q.duda, { entrada: '2026-12-18', saida: '2026-12-22', medicacao: [{ nome: 'Duda Confirmado Teste', agendaId: 'du_ok' }] }),
+    q_duda2: est(Q.duda, { entrada: '2026-12-19', saida: '2026-12-21', medicacao: [{ nome: 'Duda Confirmado Teste', agendaId: 'du_ok' }], _ts: ms('2026-12-19T09:00:00') }),
+  };
+  const banco = {};
+  Object.keys(ag).forEach((k) => { banco['auaulandia/medicacao-agenda/' + k + '/itens'] = ag[k]; banco['auaulandia/medicacao-agenda/' + k + '/_ts'] = 1; });
+  banco['daycare/pernoites/' + DIA] = { [KQ.ceu]: { nome: Q.ceu.n, status: 'aguardando' } };
+  const naPlanilha = ['dora', 'natal', 'vivi', 'repolho', 'teca', 'duda'].map((k) => Q[k].n + ' / ' + Q[k].tutor + ' / ' + Q[k].raca).concat(['Sol Teste / Ana / SRD']);
+  return { peludinhos: Object.keys(Q).map((k) => Q[k]), estadias: E, banco, papel: 'plantonista', planilha: naPlanilha };
+}
+const casaQA = () => pagina('casaQ', DIA + 'T09:30:00-03:00', casaQ());
+let FILAQ = null;
+async function filaQ() { if (!FILAQ) { const { page } = await casaQA(); FILAQ = await montarFila(page); } return FILAQ; }
+prova('AC2-parou', 'AC2 (QA6128-01): o «Parou de tomar» feito hoje num remédio da estadia passada (Ficha › Medicamentos, sem ts; Mudar comida e remédio, com ts) não o faz voltar a tocar; nem a fila, nem o vigia', async () => {
+  const F = await filaQ();
+  assert.deepStrictEqual(doFilhot(F, KQ.dora), ['d_hoje|16:00', 'd_ok|08:00']);
+  const esp = Object.keys((F.vigia && F.vigia.esperadas) || {}).filter((k) => k.indexOf(KQ.dora) === 0).sort();
+  assert.deepStrictEqual(esp, [KQ.dora + '__d_hoje_16-00', KQ.dora + '__d_ok_08-00']);
+});
+prova('AC3-hoje', 'AC3 (QA6128-05, QM03): a dose mudada hoje pelo Plantão, gravada só com «20/12 08:00» (sem ts), toca', async () => {
+  const F = await filaQ();
+  assert.ok(doFilhot(F, KQ.dora).indexOf('d_hoje|16:00') >= 0, JSON.stringify(doFilhot(F, KQ.dora)));
+});
+prova('AC12-ano', 'AC12 (QA6128-02): o «dd/mm» sem ano não passa da linha datada que veio depois (o FILHOt que se hospeda todo Natal); sem linha datada depois, toca (na dúvida); fora do piso, «não sei»', async () => {
+  const F = await filaQ();
+  assert.deepStrictEqual(doFilhot(F, KQ.natal), ['n_ok|08:00'], 'o «19/12» de 2025 não toca');
+  const { page } = await casaQA();
+  const r = await avaliar(page, (o) => {
+    const ctx = { modo: 'lista', lista: [], entrada: '2026-12-18', hoje: '2026-12-20' };
+    const L = (h) => ({ nome: 'X', historico: h });
+    return {
+      // a linha datada depois (05/01/2026) põe o «19/12» em 2025
+      teto: medDiaMudanca(L([{ quando: '18/11 10:00', ts: o.a }, { quando: '19/12 08:30' }, { quando: '05/01 10:00', ts: o.b }]), 'a1', '2026-12-20'),
+      // duas linhas sem ano em ordem: «19/12» e depois «05/01» — a de 19/12 é de 2025
+      ordem: medDiaMudanca(L([{ quando: '19/12 08:30' }, { quando: '05/01 10:00' }]), 'a1', '2026-12-20'),
+      // a linha «dd/mm/aaaa» depois também é teto
+      comAno: medDiaMudanca(L([{ quando: '19/12 08:30' }, { quando: '05/01/2026, 10:00:00' }]), 'a1', '2026-12-20').dia,
+      // sem linha datada depois: o ano mais recente (a mudança de agora, sem ts, não pode calar)
+      semTeto: medValeNaEstadia(L([{ quando: '18/11 10:00' }, { quando: '19/12 08:30' }]), 'a1', ctx, null),
+      // o piso: o id do Plantão de 19/12/2026 e uma linha «18/12» (sem ano) depois dele — não cabe: «não sei», toca
+      piso: medDiaMudanca(L([{ quando: '18/12 10:00' }]), 'novo_' + o.c + '_ab', '2026-12-20'),
+      // a linha de hoje sem ts (QM03)
+      hoje: medDiaDoQuando('20/12 08:00', '2026-12-20'),
+      // 29/02 sem ano: o último 29/02 que não passa de hoje
+      bis: medDiaDoQuando('29/02 10:00', '2026-12-20'),
+      // a parada não conta, o «Desfez o "parou"» conta
+      parou: medDiaMudanca(L([{ quando: '18/11 10:00', ts: o.a2 }, { quando: '20/12 08:00', acao: 'Parou de tomar — acabou' }]), 'a1', '2026-12-20').dia,
+      desfez: medDiaMudanca(L([{ quando: '18/11 10:00', ts: o.a2 }, { quando: '19/12 09:40', acao: 'Desfez o "parou" (troca de ficha da hospedagem): uso contínuo' }]), 'a1', '2026-12-20').dia,
+      paradoEm: medDiaMudanca(Object.assign(L([{ quando: '18/11 10:00', ts: o.a2 }]), { paradoEm: { data: '2026-12-20', ts: o.d } }), 'a1', '2026-12-20').dia,
+    };
+  }, { a: ms('2025-11-18T10:00:00'), b: ms('2026-01-05T10:00:00'), c: ms('2026-12-19T09:00:00'), a2: ms('2026-11-18T10:00:00'), d: ms('2026-12-20T08:00:00') });
+  assert.deepStrictEqual(r, {
+    teto: { dia: '2026-01-05', naoSei: false }, ordem: { dia: '2026-01-05', naoSei: false }, comAno: '2026-01-05', semTeto: true,
+    piso: { dia: '2026-12-19', naoSei: true }, hoje: '2026-12-20', bis: '2024-02-29', parou: '2026-11-18', desfez: '2026-12-19', paradoEm: '2026-11-18',
+  });
+});
+prova('AC1-semref', 'AC1 (QA6128-04): estadia sem refKey e a planilha com o primeiro nome do tutor («Ana» × «Ana Maria Teste»): o confirmado toca; a outra «Sol Teste», de outro tutor, não conta como dela', async () => {
+  const F = await filaQ();
+  assert.deepStrictEqual(doFilhot(F, KQ.sol), ['s1|10:00']);
+  // a régua de hospMesmoFilhot: o tutor escrito de dois jeitos é o mesmo; outro tutor (com os dois preenchidos) é outro FILHOt
+  const { page } = await casaQA();
+  const r = await avaliar(page, (k) => {
+    const h = hospedes.filter((x) => medAgendaKey(x) === k && x.nome === 'Sol Teste')[0];
+    return [h.tutor, medEstadiaEhDoFilhot({ nome: 'Sol Teste', tutor: 'Ana Maria Teste' }, h, k), medEstadiaEhDoFilhot({ nome: 'sol  teste', tutor: 'ANA' }, h, k),
+      medEstadiaEhDoFilhot({ nome: 'Sol Teste', tutor: 'Bruno Teste' }, h, k), medEstadiaEhDoFilhot({ nome: 'Solange Teste', tutor: 'Ana Maria Teste' }, h, k),
+      medEstadiaEhDoFilhot({ nome: 'Sol Teste', tutor: 'Ana Maria Teste', refKey: 'outra__chave' }, h, k)];
+  }, KQ.sol);
+  assert.deepStrictEqual(r, ['Ana', true, true, false, false, false]);
+});
+prova('AC4-noite', 'AC4 e AC14 (QA6128-03): sem check-in salvo — a pernoite do Day Care lançada e a estadia da aba Hóspedes —, o remédio lançado na noite dele toca; o da vez passada continua sem tocar e fica no «Aguardando check-in»', async () => {
+  const F = await filaQ();
+  assert.deepStrictEqual(doFilhot(F, KQ.ceu), ['novo_' + ms(DIA + 'T08:00:00') + '_zz|22:00'], 'a pernoite do Day Care');
+  assert.deepStrictEqual(doFilhot(F, KQ.vivi), ['novo_' + ms('2026-12-19T20:00:00') + '_vv|09:00'], 'a estadia da aba Hóspedes');
+  const { page } = await casaQA();
+  await tocarHospede(page, 'Vivi Teste');
+  const f = await lerFicha(page);
+  assert.match(f.mag, /Aguardando check-in — da última vez tomava: Vivi Antigo Teste/);
+  assert.deepStrictEqual(f.dei, ['Vivi Lançado na Noite Teste'], 'o «Dei agora» só no lançado na noite');
+});
+prova('AC10-duas', 'AC10 e AC5 (QA6128-05): a mascote sem estadia toca como antes; a estadia sem o campo status vale como ativa; duas estadias ativas ao mesmo tempo tocam tudo, com o aviso na ficha', async () => {
+  const F = await filaQ();
+  assert.deepStrictEqual([doFilhot(F, KQ.repolho), doFilhot(F, KQ.teca), doFilhot(F, KQ.duda)], [['r1|10:00'], ['t_ok|08:00'], ['du_ok|08:00', 'du_old|09:00']]);
+  const { page } = await casaQA();
+  await tocarHospede(page, 'Duda Teste');
+  assert.match((await lerFicha(page)).mag, /Há 2 hospedagens ativas deste FILHOt ao mesmo tempo\. Resolva em Hóspedes antes \(Gestão\)\./);
 });
 
 // ================================================================== rodar
