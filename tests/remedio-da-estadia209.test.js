@@ -289,7 +289,7 @@ prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o re
   const i = html.indexOf('  const PERM={'), j = html.indexOf('\n  };\n', i);
   assert.strictEqual(sha(html.slice(i, j)), '8e76b5ec7361542d', 'a tabela PERM igual');
 }, false);
-const PURAS = ['medNormParaDiff', 'medDiffAcaoDaTela', 'medNormItemInteiro', 'medFreqParaDiff', 'medEstadiaFimDia', 'medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
+const PURAS = ['medNormParaDiff', 'medDiffAcaoDaTela', 'medNormItemInteiro', 'medFreqParaDiff', 'medEstadiaFimDia', 'medLinhaNaoMuda', 'medLinhaSoDaRefeicao', 'medTrocaSoDaRefeicao', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
 prova('L3', 'AC12 e AC18: as funções novas da regra são puras (não leem nem gravam no banco, não usam toISOString nem cor escrita à mão) e nenhuma começa com ck, ckt ou pt', () => {
   PURAS.forEach((nm) => {
     const f = funcao(nm);
@@ -1975,10 +1975,8 @@ prova('V8-legado-sem-mudar', 'QA6128v7 (a Q7 do QA): o «Salvar agenda» sem mud
     out.push([oque, h.slice(1), colDe(await montarFila(page))]);
   }
   console.log('      [v8-legado] ' + out.map((o) => o[0] + ': ' + (o[1].join(' | ') || 'nenhuma linha') + (o[2].length ? ' · TOCA' : ' · não toca')).join('\n      [v8-legado] '));
-  // o estoque «pote» sem o nível e a quantidade como texto gravam só «Alterou estoque», que não é receita e não toca (decisão da volta 2;
-  // registrado no Dev Agent Record, volta 8): o QA também o aceitou na volta 7
-  const SO_ESTOQUE = { 'o estoque «pote» sem o nível': 1, 'o estoque com a quantidade como texto («20»)': 1 };
-  assert.deepStrictEqual(out, V8_LEGADO.map((c) => [c[0], SO_ESTOQUE[c[0]] ? ['Alterou estoque'] : [], []]));
+  // volta 9 (QA6128v8-04): o estoque «pote» sem o nível e a quantidade como texto também não gravam linha (na volta 8, «Alterou estoque»)
+  assert.deepStrictEqual(out, V8_LEGADO.map((c) => [c[0], [], []]));
 });
 // a Ficha salva de verdade porque o Zenrelia (confirmado) muda; o Colírio antigo fica como estava, ou muda só numa chave que o
 // resumo da Ficha não vê
@@ -2221,6 +2219,184 @@ prova('V8-u-diff', 'QA6128v7-01 e 02: medDiffAcaoDaTela e a linha do check-in �
   assert.deepStrictEqual(r, [null, 'Alterou horário, quando dar', null, 'Alterou horário, quando dar', null, 'Alterou horário',
     null, 'Alterou outros dados', 'Alterou outros dados', null, 'Alterou origem', null, 'Alterou horário', null, 'Alterou período', null, 'Alterou período', 'Alterou período', null,
     'Alterou origem', 'Alterou origem', null]);
+});
+
+// ================================================================== volta 9 do dev (QA independente, volta 8): a refeição mudada à noite e de madrugada
+// QA6128v8-01: o jantar muda em Configurações (18:30 → 19:30) e, à noite (o horário de hoje já passou) ou de madrugada, alguém salva sem
+// mexer no Colírio da estadia passada ligado ao jantar. A agenda segue a refeição como no master (a troca por datas: hoje 18:00, amanhã
+// 19:00; a 6.62 QA662-12 da Fase 0 guarda isso), mas essa troca não é mudança do remédio: a linha dela leva a marca `soRefeicao` e não
+// conta para a estadia. O Colírio antigo não toca e o 18:00 de hoje não entra na fila. Mudar de verdade (a observação, a dose, os
+// minutos) continua tocando; o remédio confirmado no check-in, ligado ao jantar, continua tocando.
+const v9Estado = (page) => avaliar(page, (k) => {
+  const itens = window.__banco.ler('auaulandia/medicacao-agenda/' + k + '/itens') || {};
+  const h = hospedes.filter((x) => x.nome === 'Dolly Teste')[0] || currentHosp;
+  const ctx = medEstadiaDoFilhot(h, k, EST_TODAS || {}, CF_ESTADIAS_LIDO === true, dataKeyAtual());
+  const o = {};
+  Object.keys(itens).sort().forEach((id) => {
+    const it = itens[id];
+    o[id] = { linhas: (it.historico || []).slice(1).map((x) => x.acao), marca: (it.historico || []).slice(1).map((x) => x.soRefeicao === true),
+      vale: medValeNaEstadia(it, id, ctx, itens), h: it.horarios, ini: it.dataInicio || '', fim: it.dataFim || '' };
+  });
+  return { ctx: ctx && ctx.modo, o };
+}, K.dolly);
+const v9Col = (E) => Object.keys(E.o).filter((id) => /col1/.test(id));
+const V9_LINHA = /^Horário mudou de 18:00 para 19:00 a partir de segunda, 21\/12 — /;
+// a troca da refeição como no master, sem nenhuma linha «Alterou», e o Colírio antigo (os dois itens da corrente) sem valer
+function v9SoRefeicao(E, F, rotulo) {
+  const ids = v9Col(E);
+  assert.deepStrictEqual(ids, ['col1', 'mcr_t_col1_20261221'], rotulo + ': a troca por datas da refeição, como no master');
+  assert.deepStrictEqual([E.o.col1.h, E.o.col1.fim, E.o.mcr_t_col1_20261221.h, E.o.mcr_t_col1_20261221.ini], [['18:00'], DIA, ['19:00'], '2026-12-21'], rotulo + ': hoje 18:00, amanhã 19:00');
+  assert.ok(E.o.col1.linhas.length === 1 && V9_LINHA.test(E.o.col1.linhas[0]) && E.o.col1.marca[0] === true, rotulo + ': só a linha da troca, com a marca: ' + JSON.stringify(E.o.col1));
+  assert.ok(ids.every((id) => !E.o[id].linhas.some((l) => /^Alterou/.test(l))), rotulo + ': nenhuma linha «Alterou»');
+  assert.deepStrictEqual([ids.filter((id) => E.o[id].vale), F], [[], []], rotulo + ': o Colírio da estadia passada não vale e não está na fila');
+}
+const v9Plantao = async (page, mexer) => { await v7Plantao(page, mexer); return [await v9Estado(page), colDe(await montarFila(page))]; };
+const v9Ficha = async (page, mexer) => { const st = await v8Ficha(page, mexer); await page.clock.fastForward(4000); await esperar(300); return [await v9Estado(page), colDe(await montarFila(page)), st]; };
+for (const [id, hora, porta] of [['V9-ref-noite', '21:00', 'plantao'], ['V9-ref-noite-ficha', '21:00', 'ficha'], ['V9-ref-madrugada', '05:30', 'plantao'], ['V9-ref-madrugada-ficha', '05:30', 'ficha']]) {
+  prova(id, 'QA6128v8-01: o jantar muda em Configurações (19:30) e, às ' + hora + ', ' + (porta === 'ficha' ? 'a Ficha salva mudando só o Zenrelia' : 'o Plantão salva a agenda sem mexer') + ': a agenda segue a refeição (amanhã 19:00), sem linha «Alterou», e o Colírio da estadia passada não toca (nem o 18:00 de hoje)', async () => {
+    const S = casa(); if (porta === 'ficha') S.papel = 'gestao';
+    const { page } = await pagina('v9' + id, DIA + 'T' + hora + ':00-03:00', S);
+    await v7Repor(page, v7Base(QJ));
+    await v8Jantar(page, '19:30');
+    const [E, F, st] = porta === 'ficha' ? await v9Ficha(page, '') : await v9Plantao(page, '');
+    await v8Jantar(page, '18:30');
+    console.log('      [' + id + '] ' + (st ? st.slice(0, 120) + ' · ' : '') + JSON.stringify(E.o));
+    v9SoRefeicao(E, F, id);
+  });
+}
+// contra o falso negativo: à noite, com a refeição mudada, o que muda de verdade continua tocando
+const V9_MUDA = [
+  ['V9-ref-noite-obs', 'plantao', 'a observação', VALOR('obs', 'Com comida Teste')],
+  ['V9-ref-noite-dose', 'plantao', 'a quantidade', VALOR('q', '2')],
+  ['V9-ref-noite-min', 'plantao', 'os minutos (30 → 15)', QUANDO('min', '15')],
+  ['V9-ref-noite-ficha-dose', 'ficha', 'a quantidade', VALOR('q', '2')],
+  ['V9-ref-madrugada-obs', 'plantao', 'a observação (05:30)', VALOR('obs', 'Com comida Teste')],
+];
+for (const [id, porta, oque, mexer] of V9_MUDA) {
+  prova(id, 'QA6128v8-01 (contra o falso negativo): com o jantar a 19:30, ' + (/05:30/.test(oque) ? 'de madrugada' : 'às 21:00') + ', mudar de verdade ' + oque + ' do Colírio pel' + (porta === 'ficha' ? 'a Ficha' : 'o Plantão') + ' faz ele valer e tocar', async () => {
+    const S = casa(); if (porta === 'ficha') S.papel = 'gestao';
+    const hora = /05:30/.test(oque) ? '05:30' : '21:00';
+    const { page } = await pagina('v9m' + id, DIA + 'T' + hora + ':00-03:00', S);
+    await v7Repor(page, v7Base(QJ));
+    await v8Jantar(page, '19:30');
+    const [E, F] = porta === 'ficha' ? await v9Ficha(page, mexer) : await v9Plantao(page, mexer);
+    await v8Jantar(page, '18:30');
+    console.log('      [' + id + '] ' + JSON.stringify(E.o) + ' · fila ' + F.join(','));
+    assert.ok(v9Col(E).some((x) => E.o[x].vale), 'o Colírio mudado não vale: ' + JSON.stringify(E.o));
+    assert.ok(F.length > 0, 'o Colírio mudado não está na fila');
+    assert.ok(v9Col(E).every((x) => !E.o[x].marca.some(Boolean)), 'a linha da troca não pode levar a marca da refeição quando outra coisa mudou: ' + JSON.stringify(E.o));
+  });
+}
+prova('V9-ref-noite-confirmado', 'QA6128v8-01 (AC1, contra o falso negativo): o Zenrelia confirmado no check-in, ligado ao jantar; o jantar muda (19:30) e o Plantão salva às 21:00 sem mexer: a troca da refeição continua a corrente e o Zenrelia toca hoje às 18:00 (atrasado) e amanhã às 19:00', async () => {
+  const { page } = await pagina('v9conf', DIA + 'T21:00:00-03:00', casa());
+  await avaliar(page, (a) => { window.__banco.poe('auaulandia/medicacao-agenda/' + a.k + '/itens', { col1: a.col, zen1: a.zen }); }, { k: K.dolly, col: v7Base(), zen: Object.assign(v7Zen(), QJ) });
+  await v8Jantar(page, '19:30');
+  await v7Plantao(page, '');
+  const E = await v9Estado(page);
+  const F = await montarFila(page);
+  await v8Jantar(page, '18:30');
+  const zs = Object.keys(E.o).filter((x) => /zen1/.test(x));
+  console.log('      [v9-conf] ' + JSON.stringify(E.o) + ' · fila ' + doFilhot(F, K.dolly).join(','));
+  assert.deepStrictEqual([zs, zs.map((x) => E.o[x].vale), doFilhot(F, K.dolly).filter((x) => /zen1/.test(x))], [['mcr_t_zen1_20261221', 'zen1'], [true, true], ['zen1|18:00']]);
+});
+prova('V9-ref-checkin-noite', 'QA6128v8-01 (a porta do check-in, ciMedPreparar, às 21:00): com o jantar a 19:30, o Colírio trazido sem mudar vira a troca da refeição com a marca (não conta); com os minutos mudados, a troca sem a marca (conta)', async () => {
+  const { page } = await pagina('v9ci', DIA + 'T21:00:00-03:00', casa());
+  const r = await avaliar(page, async (k) => {
+    const antes = REF_HORAS.jantar; REF_HORAS = Object.assign({}, REF_HORAS, { jantar: '19:30' });
+    const guardado = { nome: 'Colírio Optvet Teste', q: '1', u: 'gota', horarios: ['18:00'], quando: { min: 30, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', tipo: 'medicamento', origem: 'tutor', continuo: true, dataInicio: '2026-11-18', historico: [{ quem: 'R', quando: '18/11 10:00', acao: 'Lançou', ts: new Date('2026-11-18T10:00:00-03:00').getTime() }] };
+    const daTela = (min) => { const q = { min: min, ref: 'jantar', rel: 'antes' }; return { nome: 'Colírio Optvet Teste', q: '1', u: 'gota', horarios: [medQuandoHorario(q)], quando: q, derivado_de: 'quando', tipo: 'medicamento', origem: 'tutor', continuo: true, dataInicio: '2026-11-18' }; };
+    const uma = async (min) => {
+      const P = { key: k, meds: { col1: daTela(min) }, medLido: { key: k, itens: { col1: JSON.parse(JSON.stringify(guardado)) } }, medCarregados: {} };
+      let res;
+      try { res = await ciMedPreparar('novo', P); } catch (e) { return 'ERRO ' + e.message; }
+      if (!res || !res.ok) return 'não preparou: ' + JSON.stringify(res && (res.recusa || (res.erro && res.erro.message)));
+      const F = P.medFinal;
+      return Object.keys(F).sort().map((id) => [id, (F[id].historico || []).slice(1).map((h) => [h.acao.slice(0, 33), h.soRefeicao === true]), medDiaMudanca(F[id], id, dataKeyAtual()).dia]);
+    };
+    const out = [await uma(30), await uma(15)];
+    REF_HORAS = Object.assign({}, REF_HORAS, { jantar: antes });
+    return out;
+  }, K.dolly);
+  console.log('      [v9-checkin] ' + JSON.stringify(r));
+  const L = 'Horário mudou de 18:00 para 19:00';
+  assert.deepStrictEqual(r, [
+    [['col1', [[L, true]], '2026-11-18'], ['mcr_t_col1_20261221', [[L, true]], '2026-11-18']],
+    [['col1', [['Horário mudou de 18:00 para 19:15', false]], DIA], ['mcr_t_col1_20261221', [['Horário mudou de 18:00 para 19:15', false]], DIA]],
+  ]);
+});
+prova('V9-u-regua', 'QA6128v8-01 — a régua (mcrAgendaRegua) e a medDiaMudanca, puras: a troca só da refeição leva a marca, e só ela; a linha com a marca não conta; com a dose junto, conta', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, (dia) => {
+    const antes = REF_HORAS.jantar; REF_HORAS = Object.assign({}, REF_HORAS, { jantar: '19:30' });
+    const QJ9 = (min) => ({ quando: { min: min, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', horarios: [medQuandoHorario({ min: min, ref: 'jantar', rel: 'antes' })] });
+    const b = { nome: 'Colírio Teste', q: '1', u: 'gota', tipo: 'medicamento', origem: 'tutor', continuo: true, dataInicio: '2026-11-18', historico: [{ quem: 'R', quando: '18/11 10:00', acao: 'Lançou', ts: new Date('2026-11-18T10:00:00-03:00').getTime() }] };
+    const prev = Object.assign({}, b, { quando: { min: 30, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', horarios: ['18:00'] });
+    const caso = (form, min, porta) => {
+      const g = mcrAgendaRegua({ col1: form }, { col1: prev }, {}, dia, min, 'Teste', '20/12 21:00', 1, porta);
+      const nv = Object.keys(g.novos)[0] || '';
+      const L = ((g.itens.col1 || {}).historico || []).slice(1);
+      return [!!g.trocados.col1, nv, L.map((x) => x.soRefeicao === true), (g.itens.col1.horarios || []).join(',')];
+    };
+    const f = (o) => Object.assign({}, b, QJ9(30), o || {});
+    const out = [
+      caso(f(), 1260),                                    // 0 sem mexer, 21:00: a troca da refeição, com a marca
+      caso(f({ obs: 'Com comida Teste' }), 1260),          // 1 a observação mudou junto: sem a marca
+      caso(f({ q: '2' }), 1260),                           // 2 a dose mudou junto: sem a marca
+      caso(Object.assign({}, b, QJ9(15)), 1260),           // 3 os minutos mudaram: sem a marca
+      caso(f(), 1260, 'checkin'),                          // 4 a porta do check-in, sem mexer: com a marca
+      caso(f(), 1260, 'ficha'),                            // 5 a Ficha, sem mexer: com a marca
+      caso(f(), 570),                                      // 6 de manhã (09:30): vale hoje, sem troca (como na volta 8)
+      caso(f({ origem: 'vet' }), 1260, 'ficha'),           // 7 a origem mudou junto: sem a marca
+      caso(f({ horarios: ['20:00'] }), 1260),              // 8 a mesma regra, mas a hora nova não é a que a refeição dá: sem a marca
+    ];
+    // o horário fixo mudado de verdade à noite: troca sem a marca
+    const fx = mcrAgendaRegua({ col1: Object.assign({}, b, { horarios: ['19:00'] }) }, { col1: Object.assign({}, b, { horarios: ['18:00'] }) }, {}, dia, 1260, 'Teste', '20/12 21:00', 1);
+    out.push([!!fx.trocados.col1, ((fx.itens.col1.historico || []).slice(1)).map((x) => x.soRefeicao === true)]);
+    REF_HORAS = Object.assign({}, REF_HORAS, { jantar: antes });
+    const hj = new Date(dia + 'T21:00:00-03:00').getTime();
+    const linha = (o) => Object.assign({ quem: 'T', quando: '20/12 21:00', ts: hj, acao: 'Horário mudou de 18:00 para 19:00 a partir de segunda, 21/12 — Salvar agenda do Plantão: o horário de hoje já passou ou está perto demais', motivo: 'Salvar agenda do Plantão: o horário de hoje já passou ou está perto demais' }, o);
+    const dm = (l) => medDiaMudanca(Object.assign({}, b, { historico: b.historico.concat([l]) }), 'col1', dia).dia;
+    out.push([
+      dm(linha({ soRefeicao: true })),                                                                                 // a linha da refeição: não conta
+      dm(linha({})),                                                                                                   // sem a marca: conta
+      dm(linha({ soRefeicao: true, acao: 'Horário mudou de 18:00 para 19:00 a partir de segunda, 21/12 — dose 1 gota → 2 gotas, vale na próxima dose — Salvar agenda do Plantão: o horário de hoje já passou ou está perto demais' })),  // a dose junto: conta
+      dm(linha({ soRefeicao: true, acao: 'Alterou observação' })),                                                     // a marca numa linha que não é da troca: conta
+      dm(linha({ soRefeicao: 'sim' })),                                                                                // a marca só vale como true
+      dm(linha({ soRefeicao: true, motivo: 'Salvar agenda do Plantão: a dose das 18:00 de hoje já foi dada', acao: 'Horário mudou de 18:00 para 19:00 a partir de segunda, 21/12 — Salvar agenda do Plantão: a dose das 18:00 de hoje já foi dada' })),  // a «dose» do motivo não conta
+    ]);
+    return out;
+  }, DIA);
+  const T = 'mcr_t_col1_20261221';
+  assert.deepStrictEqual(r, [
+    [true, T, [true], '18:00'], [true, T, [false], '18:00'], [true, T, [false], '18:00'], [true, T, [false], '18:00'], [true, T, [true], '18:00'], [true, T, [true], '18:00'],
+    [false, '', [], '19:00'], [true, T, [false], '18:00'], [true, T, [false], '18:00'], [true, [false]],
+    ['2026-11-18', DIA, DIA, DIA, DIA, '2026-11-18'],
+  ]);
+});
+// QA6128v8-04: o estoque gravado num jeito que a tela mostra igual não é mudança
+prova('V9-estoque-legado', 'QA6128v8-04: o «Salvar agenda» sem mudar, com o estoque «pote» sem o nível (a tela mostra «Cheio») e com a quantidade como texto («20»): nenhuma linha; o nível e a quantidade mudados de verdade continuam gravando «Alterou estoque»', async () => {
+  const { page } = await pagina('v9est', DIA + 'T09:30:00-03:00', casa());
+  const out = [];
+  for (const [oque, extra, mexer] of [
+    ['pote sem o nível', { estoque: { modo: 'naocontavel' } }, ''],
+    ['a quantidade como texto', { estoque: { modo: 'contavel', inicial: '20', restante: 20 } }, ''],
+    ['pote: o nível mudado para «Pela metade»', { estoque: { modo: 'naocontavel' } }, "row.querySelector('.mag-est-nivel button[data-n=metade]').click();"],
+    ['a quantidade mudada (20 → 30)', { estoque: { modo: 'contavel', inicial: '20', restante: 20 } }, VALOR('einicial', '30')],
+  ]) {
+    await v7Repor(page, v7Base(extra));
+    await v7Plantao(page, mexer);
+    out.push([oque, ((await histDe(page, K.dolly)).col1 || []).slice(1), colDe(await montarFila(page))]);
+  }
+  console.log('      [v9-estoque] ' + JSON.stringify(out));
+  assert.deepStrictEqual(out, [['pote sem o nível', [], []], ['a quantidade como texto', [], []], ['pote: o nível mudado para «Pela metade»', ['Alterou estoque'], []], ['a quantidade mudada (20 → 30)', ['Alterou estoque'], []]]);
+  const u = await avaliar(page, () => [
+    medDiffAcaoDaTela({ nome: 'X', horarios: ['08:00'], estoque: { modo: 'naocontavel' } }, { nome: 'X', horarios: ['08:00'], estoque: { modo: 'naocontavel', nivel: 'cheio' } }),
+    medDiffAcaoDaTela({ nome: 'X', horarios: ['08:00'], estoque: { modo: 'naocontavel' } }, { nome: 'X', horarios: ['08:00'], estoque: { modo: 'naocontavel', nivel: 'poucos' } }),
+    medDiffAcaoDaTela({ nome: 'X', horarios: ['08:00'], estoque: { modo: 'contavel', inicial: '20', restante: '20' } }, { nome: 'X', horarios: ['08:00'], estoque: { modo: 'contavel', inicial: 20, restante: 20 } }),
+    medDiffAcaoDaTela({ nome: 'X', horarios: ['08:00'], estoque: { modo: 'contavel', inicial: '20' } }, { nome: 'X', horarios: ['08:00'], estoque: { modo: 'contavel', inicial: 30 } }),
+    medDiffAcaoDaTela({ nome: 'X', horarios: ['08:00'], estoque: { modo: 'contavel', inicial: 'vinte' } }, { nome: 'X', horarios: ['08:00'], estoque: { modo: 'contavel' } }),
+  ]);
+  assert.deepStrictEqual(u, [null, 'Alterou estoque', null, 'Alterou estoque', null]);
 });
 
 // ================================================================== rodar
