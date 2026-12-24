@@ -1092,7 +1092,8 @@ prova('Z-norm', 'QA6128v3-01: medNormParaDiff + medDiffAcao — o `quando` em ou
       d(c({ estoque: undefined }), base),
       d(c({ quando: { ref: 'fixo' } }), c({ quando: undefined })),
       d(c({ quando: { min: '30', ref: 'jantar', rel: 'antes' } }), base),
-      d(c({ horarios: ['07:00', '22:00'] }), base) || 'nada',
+      // volta 8 (QA6128v7-01): com o `quando`, a hora é a derivada da refeição nos dois lados; a hora diferente é mudança no horário fixo
+      d(c({ horarios: ['07:00', '22:00'], quando: undefined }), c({ quando: undefined })) || 'nada',
       d(c({ quando: { min: 30, ref: 'almoco', rel: 'antes' } }), base) || 'nada',
       d(c({ q: '2' }), base) || 'nada',
       d(c({ estoque: { inicial: 30, modo: 'contavel', restante: 20 } }), c({ estoque: { modo: 'contavel', restante: 20, inicial: 30 } })),
@@ -1417,7 +1418,8 @@ prova('V5-u-norm', 'QA6128v4-02 (N03, N04, N06, N20): medNormParaDiff + medDiffA
     const d = (x) => medDiffAcao(medNormParaDiff(b), medNormParaDiff(Object.assign({}, b, x)));
     return [d({}), d({ quando: { ref: 'jantar', rel: 'antes', min: 60 } }), d({ quando: { ref: 'jantar', rel: 'depois', min: 30 } }), d({ nome: 'Colírio Forte Teste' }), d({ obs: 'olho esquerdo' })];
   });
-  assert.deepStrictEqual(r, [null, 'Alterou quando dar', 'Alterou quando dar', 'Alterou dose', 'Alterou observação']);
+  // volta 8 (QA6128v7-01): o min e o antes/depois mudam também a hora derivada da refeição, e a linha diz «horário, quando dar»
+  assert.deepStrictEqual(r, [null, 'Alterou horário, quando dar', 'Alterou horário, quando dar', 'Alterou dose', 'Alterou observação']);
 });
 // QA6128v4-05: o `quando` sem o `min` (o formulário mostra 45): salvar sem mudar não é «Alterou quando dar»
 function casaSemMin() {
@@ -1433,7 +1435,7 @@ prova('V5-sem-min', 'QA6128v4-05: o «Salvar agenda» sem mudar nada, com o rem�
   assert.deepStrictEqual(h, { col1: ['Lançou'], zen1: [] }, 'sem linha nova');
   assert.deepStrictEqual(doFilhot(await montarFila(page), K.dolly), ['zen1|08:00'], 'depois do «Salvar agenda»');
   assert.strictEqual(await avaliar(page, () => medDiffAcao(medNormParaDiff({ nome: 'X', q: '1', u: 'gota', horarios: ['17:45'], quando: { ref: 'jantar', rel: 'antes' } }),
-    medNormParaDiff({ nome: 'X', q: '1', u: 'gota', horarios: ['17:45'], quando: { ref: 'jantar', rel: 'antes', min: 30 } }))), 'Alterou quando dar', 'o min guardado diferente do que o formulário mostra continua sendo mudança');
+    medNormParaDiff({ nome: 'X', q: '1', u: 'gota', horarios: ['17:45'], quando: { ref: 'jantar', rel: 'antes', min: 30 } }))), 'Alterou horário, quando dar', 'o min guardado diferente do que o formulário mostra continua sendo mudança (volta 8: e a hora derivada também muda)');
 });
 prova('V5-legado-dose-dada', 'QA6128v4-01: o «Salvar agenda» mudando a dose do remédio antigo «6:00» cuja dose das 6:00 já foi dada hoje: a hora fica «6:00» (o registro da dose de hoje continua casando) e não nasce item de troca', async () => {
   const S = casaLegado();
