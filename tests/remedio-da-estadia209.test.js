@@ -2362,6 +2362,7 @@ prova('V9-u-regua', 'QA6128v8-01 — a régua (mcrAgendaRegua) e a medDiaMudanca
       dm(linha({ soRefeicao: true, acao: 'Horário mudou de 18:00 para 19:00 a partir de segunda, 21/12 — dose 1 gota → 2 gotas, vale na próxima dose — Salvar agenda do Plantão: o horário de hoje já passou ou está perto demais' })),  // a dose junto: conta
       dm(linha({ soRefeicao: true, acao: 'Alterou observação' })),                                                     // a marca numa linha que não é da troca: conta
       dm(linha({ soRefeicao: 'sim' })),                                                                                // a marca só vale como true
+      dm(linha({ soRefeicao: true, acao: 'Alterou observação', motivo: '' })),                                         // a marca numa linha que não é da troca, sem o motivo: conta
       dm(linha({ soRefeicao: true, motivo: 'Salvar agenda do Plantão: a dose das 18:00 de hoje já foi dada', acao: 'Horário mudou de 18:00 para 19:00 a partir de segunda, 21/12 — Salvar agenda do Plantão: a dose das 18:00 de hoje já foi dada' })),  // a «dose» do motivo não conta
     ]);
     return out;
@@ -2370,7 +2371,7 @@ prova('V9-u-regua', 'QA6128v8-01 — a régua (mcrAgendaRegua) e a medDiaMudanca
   assert.deepStrictEqual(r, [
     [true, T, [true], '18:00'], [true, T, [false], '18:00'], [true, T, [false], '18:00'], [true, T, [false], '18:00'], [true, T, [true], '18:00'], [true, T, [true], '18:00'],
     [false, '', [], '19:00'], [true, T, [false], '18:00'], [true, T, [false], '18:00'], [true, [false]],
-    ['2026-11-18', DIA, DIA, DIA, DIA, '2026-11-18'],
+    ['2026-11-18', DIA, DIA, DIA, DIA, DIA, '2026-11-18'],
   ]);
 });
 // QA6128v8-04: o estoque gravado num jeito que a tela mostra igual não é mudança
