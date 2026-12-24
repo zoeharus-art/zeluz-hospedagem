@@ -21762,6 +21762,13 @@ return { criar };
       var n=parseInt(e[k].replace(/\D/g,''),10);
       if(isFinite(n) && n>=0) e[k]=n; else delete e[k];
     });
+    // volta 10 (QA6128v9-03): o restante como o formulário o grava (coletarEstoqueEl) — ele só guarda o restante do banco quando o banco
+    // tem o modo «contável» e o restante e a quantidade como número; senão, grava o restante igual à quantidade (sem quantidade, nada).
+    // O contável sem o restante, ou com o restante ou a quantidade como texto, salvo sem mexer não é «Alterou estoque».
+    var e0=(it.estoque && typeof it.estoque==='object')?it.estoque:{};
+    if(e.modo==='contavel' && !(e0.modo==='contavel' && typeof e0.restante==='number' && typeof e0.inicial==='number')){
+      if(typeof e.inicial==='number') e.restante=e.inicial; else delete e.restante;
+    }
     c.estoque=ord(e);
     return c;
   }
@@ -89314,11 +89321,24 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // digitar a hora quando há refeição) e nada mais do remédio mudou, pela mesma comparação que a porta usa para a linha do histórico (o
   // check-in, a linha do medDiffAcao; as outras, o item inteiro da medDiffAcaoDaTela, que também lê a hora derivada pelos dois lados).
   // Qualquer outra mudança junto: não (a troca conta, e o remédio toca).
+  // Volta 10 (QA6128v9-01): a marca não depende da forma do dado antigo. A regra da refeição dos dois lados é lida pela MESMA cópia
+  // normalizada que a comparação da porta usa (medNormParaDiff: o min que falta vale 45, como o formulário; o min como texto, o rel que
+  // falta), e não pela medQuandoRegra crua (que lê o min que falta como 0 e continua igual para os outros chamadores). Assim não existe
+  // uma segunda régua: se a comparação da porta não vê mudança, a regra da refeição também é a mesma.
   function medTrocaSoDaRefeicao(p, it, depois, porta){
-    var rg=medQuandoRegra(p); if(!rg || rg!==medQuandoRegra(it)) return false;
+    if(!p || typeof p!=='object' || !it || typeof it!=='object') return false;
+    var np=medNormParaDiff(p), ni=medNormParaDiff(it);
+    if(!np.quando || !ni.quando || JSON.stringify(np.quando)!==JSON.stringify(ni.quando)) return false;
     var hd=medHorariosDe(it); if(!hd.length || !vetMedHorasIguais(hd, depois)) return false;
-    var a=(porta==='checkin')?medDiffAcao(medNormParaDiff(p), medNormParaDiff(it)):medDiffAcaoDaTela(p, it);
+    var a=(porta==='checkin')?medDiffAcao(np, ni):medDiffAcaoDaTela(p, it);
     return !a;
+  }
+  // 6.128 (volta 10, QA6128v9-01) — PURA: a dose mudou na troca por datas? Os dois lados como o formulário os grava (medNormParaDiff: a
+  // quantidade e a medida sem o espaço sobrando; na pomada a dose é o local e a quantidade guardada não conta). A dose antiga guardada
+  // na pomada («1») ou com espaço («1 ») não é dose nova: antes, a troca ganhava «dose X → X, vale na próxima dose» e não levava a marca.
+  function medDoseMudouNaTroca(p, it){
+    var np=medNormParaDiff(p||{}), ni=medNormParaDiff(it||{});
+    return np.q!==ni.q || np.u!==ni.u;
   }
   function mcrAgendaMantemHorario(it, p, antes){
     var o=Object.assign({}, it, {horarios:antes});
@@ -89404,7 +89424,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         out.frases.push(nm+': já existe outro remédio na agenda no lugar do horário novo: o horário continua '+antes.join(', ')+'. Confira a lista e salve de novo.');
         return;
       }
-      var doseMudou=(String(p.q||'')!==String(it.q||'') || (p.u||'')!==(it.u||''));
+      var doseMudou=medDoseMudouNaTroca(p, it);   // 6.128 (volta 10, QA6128v9-01): a dose como o formulário a grava
       var doseTxt=doseMudou?('dose '+medDoseTxt(p)+' → '+medDoseTxt(it)+', vale na próxima dose'):'';
       var tr=mcrTrocaPorDatas({antigoId:id, antigo:p, base:it, periodoDe:it, novoId:novoId, horarios:depois, inicio:regra.inicio, hoje:hoje,
         quem:quem, motivo:rotulo+': '+porque, extra:doseTxt, quando:quando, ts:ts, dosesHoje:mcrDosesHojeRestantes(p, id, hoje, log),

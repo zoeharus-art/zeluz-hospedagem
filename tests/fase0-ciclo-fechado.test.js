@@ -41933,7 +41933,9 @@ provaAsync('6.66 P38 (AC17, AC18, guarda) — a área protegida e as declaraçõ
   // 6.128 (volta 9 do dev, QA6128v8-01): a troca por datas que veio só do horário da refeição mudado em Configurações leva a marca
   // `soRefeicao` na linha dela (a agenda segue a refeição como antes; a regra da estadia não conta essa linha como remédio mudado).
   // Na volta 5, '630f21c28a18e20d…'; na base, 'b4b9b00c706caae8…' (o valor acima).
-  BASE.mcrAgendaRegua = 'f7e3542e21ea3264278a5e5580c1e158716bcbf97915b3e208183c3e32dde267';
+  // 6.128 (volta 10 do dev, QA6128v9-01): a dose da troca por datas comparada como o formulário a grava (medDoseMudouNaTroca: a
+  // pomada com a quantidade antiga guardada e a dose com espaço não são dose nova). Na volta 9, 'f7e3542e21ea3264…'.
+  BASE.mcrAgendaRegua = '2c9e258183e646c03a9d79f235a40c84bba0b11f24355a6b07c002cd54a0dedf';
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = h(run(n + '.toString()')); });
   igual(agora, BASE, 'letra por letra iguais às da base c71e55d');
   const src = fs.readFileSync(__filename, 'utf8');
