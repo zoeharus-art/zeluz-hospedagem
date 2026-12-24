@@ -289,7 +289,7 @@ prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o re
   const i = html.indexOf('  const PERM={'), j = html.indexOf('\n  };\n', i);
   assert.strictEqual(sha(html.slice(i, j)), '8e76b5ec7361542d', 'a tabela PERM igual');
 }, false);
-const PURAS = ['medNormParaDiff', 'medDiffAcaoDaTela', 'medEstadiaFimDia', 'medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
+const PURAS = ['medNormParaDiff', 'medDiffAcaoDaTela', 'medNormItemInteiro', 'medFreqParaDiff', 'medEstadiaFimDia', 'medLinhaNaoMuda', 'medDiaLocalDe', 'medDiaDoQuando', 'medDiaMudanca', 'medNaListaDaEstadia', 'medListaDaEstadia', 'medEstadiaChave', 'medEstadiaEhDoFilhot', 'medEstadiaPassouCheckin', 'medEstadiaDoFilhot', 'medValeNaEstadia', 'medEstadiaFichaHTML'];
 prova('L3', 'AC12 e AC18: as funções novas da regra são puras (não leem nem gravam no banco, não usam toISOString nem cor escrita à mão) e nenhuma começa com ck, ckt ou pt', () => {
   PURAS.forEach((nm) => {
     const f = funcao(nm);
@@ -1648,7 +1648,7 @@ prova('V6-u-diff', 'QA6128v5-01: medDiffAcaoDaTela linha a linha — o período 
       medDiffAcaoDaTela(b, m({ freq: { tipo: 'alternado', dias: [] } })),
       medDiffAcaoDaTela(m({ freq: { tipo: 'diario', dias: [] } }), sem({}, 'freq')),
       medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: [] } }), sem({}, 'freq')),
-      medDiffAcaoDaTela(b, sem({}, 'dataInicio', 'freq', 'dataFim')),
+      medDiffAcaoDaTela(b, sem({}, 'dataInicio', 'freq', 'dataFim')),   // volta 7: o formulário mostrava as três; vir sem elas é a pessoa apagando (na dúvida, toca)
       medDiffAcaoDaTela(b, m({ q: '2', dataFim: '2026-12-30' })),
       medDiffAcaoDaTela(m({ u: 'pomada', q: '', local: 'orelha' }), m({ u: 'pomada', q: '', local: 'pata' })),
       medDiffAcaoDaTela(m({ local: 'orelha' }), m({ local: 'pata' })),
@@ -1661,7 +1661,7 @@ prova('V6-u-diff', 'QA6128v5-01: medDiffAcaoDaTela linha a linha — o período 
       medDiffAcaoDaTela(m({ dataFim: '' }), m({ dataFim: '', continuo: true })),
     ];
   });
-  assert.deepStrictEqual(r, [null, 'Alterou período', 'Alterou período', 'Alterou período', null, null, 'Alterou período', null, null, null,
+  assert.deepStrictEqual(r, [null, 'Alterou período', 'Alterou período', 'Alterou período', null, null, 'Alterou período', null, null, 'Alterou período',
     'Alterou dose, período', 'Alterou local', null, 'Criou', 'Alterou estoque, período', null, null, 'Alterou período']);
   // a linha «Alterou período» (e «… estoque, período») conta como mudança na leitura
   const L = await avaliar(page, () => [medLinhaNaoMuda('Alterou período'), medLinhaNaoMuda('Alterou período (ficha)'), medLinhaNaoMuda('Alterou estoque, período'), medLinhaNaoMuda('Alterou local (ficha)')]);
@@ -1705,6 +1705,246 @@ prova('V6-vencida-2dias', 'QA6128v5-03, AC11: a saída era anteontem (18/12) e n
   assert.match(f.mag, /A saída de Duda Vencida Teste era 18\/12: confira as datas em Hóspedes\./);
   assert.match(f.mag, /Aguardando check-in — da última vez tomava: /);
   assert.deepStrictEqual(f.dei, []);
+});
+
+// ================================================================== volta 7 (QA6128v6): o item INTEIRO, e não uma lista de campos
+// QA6128v6-01 (alta): a volta 6 comparava uma lista de campos (a do medDiffAcao, mais o período e o local), e o «tomar até» não contava
+// com o «uso contínuo» ligado. O formulário não manda continuo:false e o update não apaga a chave: desligar o «uso contínuo» e pôr
+// «tomar até» 27/12 deixava o banco com continuo:true e dataFim 27/12, sem linha nenhuma, e o remédio mudado durante a estadia não
+// tocava. A medDiffAcaoDaTela agora compara o item inteiro (o do banco × o que fica no banco), pela medNormItemInteiro, com uma lista
+// fechada de chaves de controle de fora. As provas V7-matriz-* passam por CADA chave que cada porta pode mudar (e pelo dado antigo
+// salvo sem mudar nada), pela tela de verdade.
+const v7Lancou = () => [{ quem: 'Recepção Teste', quando: '18/11 10:00', acao: 'Lançou', ts: ms('2026-11-18T10:00:00') }];
+const v7Base = (extra) => med('Colírio Optvet Teste', ['06:00', '22:00'], Object.assign({ u: 'gota', dataInicio: '2026-11-18', continuo: true, historico: v7Lancou() }, extra || {}));
+const v7Zen = () => med('Zenrelia Teste', ['08:00'], { dataInicio: '2026-11-01' });
+// a agenda da Dolly volta ao começo (o Colírio da estadia passada, em vigor, e o Zenrelia confirmado no check-in)
+const v7Repor = (page, item) => avaliar(page, (a) => { window.__banco.poe('auaulandia/medicacao-agenda/' + a.k + '/itens', { col1: a.item, zen1: a.zen }); }, { k: K.dolly, item, zen: v7Zen() });
+const v7Sem = (o, ...cs) => { const x = Object.assign({}, o); cs.forEach((c) => { delete x[c]; }); return x; };
+const BOTAO = (sel, txt) => "var b=Array.from(row.querySelectorAll('" + sel + "')).filter(function(x){ return x.textContent.trim()==='" + txt + "'; })[0]; if(!b) throw new Error('sem o botão " + txt + "'); b.click();";
+const VALOR = (c, v) => "var e=row.querySelector('[data-c=" + c + "]'); if(!e) throw new Error('sem " + c + "'); e.value='" + v + "';";
+const QUANDO = (campo, v) => "var q=row.querySelector('.mag-quando'); if(!q) throw new Error('sem .mag-quando'); q.dataset." + campo + "='" + v + "';";
+const CONT = (on) => "var c=row.querySelector('.mag-continuo'); if(!c) throw new Error('sem .mag-continuo'); c.classList." + (on ? 'add' : 'remove') + "('on');";
+const FREQ = (tipo, dias) => "var b=row.querySelector('.mag-freq'); if(!b) throw new Error('sem .mag-freq'); b.dataset.freqtipo='" + tipo + "';" + (dias || []).map((d) => "var d=row.querySelector('.mag-diaw[data-dw=" + d + "]'); d.classList.add('on');").join('');
+const POMADA = { u: 'pomada', q: '', local: 'orelha direita', horarios: ['21:00'] };
+const QJ = { quando: { min: 30, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', horarios: ['18:00'] };
+const FIM = { continuo: false, dataFim: '2026-12-25' };
+const DOM = { freq: { tipo: 'dias', dias: ['dom'] } };
+// [chave, o que muda, o item de antes (a mais do v7Base), o que a pessoa faz na linha, a linha que o Plantão grava, toca?]
+const V7_PLANTAO = [
+  ['nome', 'o nome', {}, VALOR('m', 'Colírio Outro Teste'), 'Alterou dose', true],
+  ['q', 'a quantidade', {}, VALOR('q', '2'), 'Alterou dose', true],
+  ['u', 'a medida', {}, BOTAO('.medunits button', 'ml'), 'Alterou dose', true],
+  ['horarios', 'um horário (22:00 → 23:00)', {}, "var a=Array.from(row.querySelectorAll('[data-c=h]')).filter(function(x){ return x.value==='22:00'; })[0]; a.value='23:00';", 'Alterou horário', true],
+  ['tipo', 'medicamento → suplemento', {}, BOTAO('.mag-tipo button', 'Suplemento'), 'Alterou outros dados', true],
+  ['origem', 'a origem (receita da vet)', {}, "row.querySelector('.mag-origem button[data-o=vet]').click();", 'Alterou origem', true],
+  ['obs', 'a observação', {}, VALOR('obs', 'Com comida Teste'), 'Alterou observação', true],
+  ['obs', 'a observação apagada', { obs: 'Antes Teste' }, VALOR('obs', ''), 'Alterou observação', true],
+  ['motivo', 'o para quê', {}, VALOR('motivo', 'olho seco Teste'), 'Alterou para quê', true],
+  ['quando.min', '30 → 15 min antes do jantar', QJ, QUANDO('min', '15'), 'Alterou horário, quando dar', true],
+  ['quando.rel', 'antes → depois do jantar', QJ, QUANDO('rel', 'depois'), 'Alterou horário, quando dar', true],
+  ['quando.ref', 'jantar → horário fixo', QJ, QUANDO('ref', 'fixo'), 'Alterou quando dar', true],
+  ['dataInicio', 'o início (18/11 → 19/11)', {}, VALOR('ini', '2026-11-19'), 'Alterou período', true],
+  ['dataInicio', 'o início apagado', {}, VALOR('ini', ''), 'Alterou período', true],
+  ['dataFim', 'o «tomar até» (25/12 → 30/12)', FIM, VALOR('fim', '2026-12-30'), 'Alterou período', true],
+  ['dataFim', 'o «tomar até» apagado', FIM, VALOR('fim', ''), 'Alterou período', true],
+  ['continuo', 'o «uso contínuo» ligado', FIM, CONT(true), 'Alterou período', true],
+  ['continuo+dataFim', 'o «uso contínuo» desligado e «tomar até» 27/12 (QA6128v6-01)', {}, CONT(false) + VALOR('fim', '2026-12-27'), 'Alterou período', true],
+  ['continuo', 'o «uso contínuo» desligado, sem «tomar até»', {}, CONT(false), 'Alterou período', true],
+  ['freq', 'todos os dias → só domingo (hoje)', {}, FREQ('dias', ['dom']), 'Alterou período', true],
+  ['freq', 'todos os dias → dia sim, dia não', {}, FREQ('alternado'), 'Alterou período', true],
+  ['freq.dias', 'domingo → domingo e segunda', DOM, FREQ('dias', ['seg']), 'Alterou período', true],
+  ['freq', 'só domingo → todos os dias', DOM, FREQ('diario'), 'Alterou período', true],
+  ['local', 'o local da pomada', POMADA, VALOR('local', 'orelha esquerda'), 'Alterou local', true],
+  ['estoque.inicial', 'quantas unidades vieram (decisão da volta 2: o estoque sozinho não é receita, não toca)', {}, VALOR('einicial', '20'), 'Alterou estoque', false],
+  ['estoque.modo', 'contável → pote (idem)', {}, "row.querySelector('.mag-est-modo button[data-modo=naocontavel]').click();", 'Alterou estoque', false],
+];
+const V7_FICHA = [
+  ['nome', 'o nome', {}, VALOR('m', 'Colírio Outro Teste'), 'Alterou dose (ficha)', true],
+  ['q', 'a quantidade', {}, VALOR('q', '2'), 'Alterou dose (ficha)', true],
+  ['u', 'a medida', {}, BOTAO('.medunits button', 'ml'), 'Alterou dose (ficha)', true],
+  ['horarios', 'um horário (22:00 → 23:00)', {}, "var a=Array.from(row.querySelectorAll('[data-c=h]')).filter(function(x){ return x.value==='22:00'; })[0]; a.value='23:00';", 'Alterou horário (ficha)', true],
+  ['motivo', 'o para quê', {}, VALOR('motivo', 'olho seco Teste'), 'Alterou para quê (ficha)', true],
+  ['quando.min', '30 → 15 min antes do jantar', QJ, QUANDO('min', '15'), 'Alterou horário, quando dar (ficha)', true],
+  ['local', 'o local da pomada', POMADA, VALOR('local', 'orelha esquerda'), 'Alterou local (ficha)', true],
+  ['dose+dataFim', 'a quantidade e o «tomar até» juntos', FIM, VALOR('q', '2') + VALOR('fim', '2026-12-30'), 'Alterou dose, período (ficha)', true],
+  ['tipo+nome', 'o nome e o tipo juntos', {}, VALOR('m', 'Colírio Outro Teste') + BOTAO('.mag-tipo button', 'Suplemento'), 'Alterou dose, outros dados (ficha)', true],
+  // a Ficha (o resumo fmedResumo, como no master) não vê estes campos sozinhos: diz «Nada mudou» e não grava nada (QA6128v6-04)
+  ['obs', 'a observação', {}, VALOR('obs', 'Com comida Teste'), null, false],
+  ['tipo', 'medicamento → suplemento', {}, BOTAO('.mag-tipo button', 'Suplemento'), null, false],
+  ['origem', 'a origem', {}, "row.querySelector('.mag-origem button[data-o=vet]').click();", null, false],
+  ['dataInicio', 'o início', {}, VALOR('ini', '2026-11-19'), null, false],
+  ['dataFim', 'o «tomar até»', FIM, VALOR('fim', '2026-12-30'), null, false],
+  ['continuo', 'o «uso contínuo» ligado', FIM, CONT(true), null, false],
+  ['continuo+dataFim', 'o «uso contínuo» desligado e «tomar até» 27/12', {}, CONT(false) + VALOR('fim', '2026-12-27'), null, false],
+  ['freq', 'todos os dias → só domingo', {}, FREQ('dias', ['dom']), null, false],
+  ['estoque.inicial', 'quantas unidades vieram', {}, VALOR('einicial', '20'), null, false],
+];
+// o «Salvar agenda» do Plantão com a ficha da Dolly já aberta (abrir o cartão 25 vezes seguidas trava a tela de teste): a agenda é
+// lida de novo do banco (a mesma carregarAgendaMed de quando se abre a ficha) e salva pela tela
+async function v7Plantao(page, mexer) {
+  const aberta = await avaliar(page, () => document.getElementById('hosp-ficha').style.display === 'block' && (currentHosp || {}).nome === 'Dolly Teste');
+  if (!aberta) await tocarHospede(page, 'Dolly Teste');
+  const e1 = await avaliar(page, async (mx) => {
+    aplicarLogin({ monId: 'teste-gestao', pessoa: 'Gestão Teste', nome: 'Gestão', role: 'gestao' });
+    try {
+      carregarMedAgenda(); await new Promise((ok) => setTimeout(ok, 500));
+      renderMedAgenda(); await new Promise((ok) => setTimeout(ok, 300));
+      const row = document.querySelector('#magItens .magitem[data-id="col1"]'); if (!row) return 'sem a linha col1';
+      (new Function('row', mx))(row);
+      const p = salvarMedAgenda(); if (p && p.then) await p;
+    } catch (e) { return 'ERRO ' + e.message; }
+    await new Promise((ok) => setTimeout(ok, 1500));
+    return '';
+  }, mexer);
+  assert.strictEqual(e1, '');
+  await page.clock.fastForward(4000); await esperar(300);
+  await semAlarme(page);
+}
+async function v7Matriz(page, casos, porta) {
+  const out = [];
+  for (const [chave, oque, antes, mexer, linha, toca] of casos) {
+    await v7Repor(page, v7Base(antes));
+    let st = '';
+    if (porta === 'ficha') {
+      st = await avaliar(page, async (mx) => {
+        try {
+          pelAtual = PELUDINHOS.filter((p) => p.n === 'Dolly Teste')[0];
+          ['fmedItens', 'fmed-status'].forEach((id) => { if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); } });
+          zPergunta = function () { return Promise.resolve(true); };
+          FMED_KEY = ''; fmedRender(); await new Promise((ok) => setTimeout(ok, 800));
+          const row = document.querySelector('#fmedItens .magitem[data-id="col1"]'); if (!row) return 'sem a linha';
+          (new Function('row', mx))(row);
+          await fmedSalvar(); await new Promise((ok) => setTimeout(ok, 1500));
+          return (document.getElementById('fmed-status') || {}).textContent || '';
+        } catch (e) { return 'ERRO ' + e.message; }
+      }, mexer);
+      await page.clock.fastForward(4000); await esperar(300);
+    } else {
+      await v7Plantao(page, mexer);
+    }
+    const h = (await histDe(page, K.dolly)).col1 || [];
+    const F = await montarFila(page);
+    out.push([chave, oque, h.slice(1), colDe(F).length > 0, /ERRO|sem a linha|Não consegui|✋/.test(st) ? st : (/Nada mudou/.test(st) ? 'Nada mudou' : '')]);
+  }
+  console.log('      [' + porta + '] ' + out.map((o) => o[0] + ' (' + o[1] + '): ' + (o[2].join(' | ') || (o[4] || 'nenhuma linha')) + (o[3] ? ' · TOCA' : ' · não toca')).join('\n      [' + porta + '] '));
+  return out;
+}
+prova('V7-matriz-agenda', 'QA6128v6-01 (a matriz): o Plantão «Salvar agenda» mudando SÓ uma chave do Colírio da estadia passada (em vigor), uma de cada vez — nome, quantidade, medida, horário, tipo, origem, observação (também apagada), para quê, o «quando» (min, antes/depois, horário fixo), início (também apagado), «tomar até» (também apagado), «uso contínuo» (ligado; desligado com e sem «tomar até»), frequência (dias, dia sim dia não, outros dias, de volta a todos os dias), local da pomada e estoque: grava a linha e toca (o estoque sozinho grava «Alterou estoque» e não toca, decisão da volta 2)', async () => {
+  const { page } = await pagina('v7mA', DIA + 'T09:30:00-03:00', casa());
+  const r = await v7Matriz(page, V7_PLANTAO, 'agenda');
+  assert.deepStrictEqual(r.map((o) => [o[0], o[1], o[2], o[3], o[4]]), V7_PLANTAO.map((c) => [c[0], c[1], [c[4]], c[5], '']));
+});
+prova('V7-matriz-ficha', 'QA6128v6-01 (a matriz): a Ficha › Medicamentos «Salvar medicamentos» mudando SÓ uma chave — nome, quantidade, medida, horário, para quê, «quando», local da pomada (e a dose com o «tomar até», o nome com o tipo): grava a linha «(ficha)» e toca; observação, tipo, origem, início, «tomar até», «uso contínuo», frequência e estoque SOZINHOS: a Ficha diz «Nada mudou» e não grava nada (como no master; QA6128v6-04)', async () => {
+  const S = casa(); S.papel = 'gestao';
+  const { page } = await pagina('v7mF', DIA + 'T09:30:00-03:00', S);
+  const r = await v7Matriz(page, V7_FICHA, 'ficha');
+  assert.deepStrictEqual(r.map((o) => [o[0], o[1], o[2], o[3], o[4]]), V7_FICHA.map((c) => [c[0], c[1], c[4] ? [c[4]] : [], c[5], c[4] ? '' : 'Nada mudou']));
+});
+// a matriz ao contrário: cada forma de dado antigo, salva SEM mudar nada — nenhuma linha e não toca (o Colírio está em vigor: se a
+// comparação visse mudança, ele tocaria)
+const V7_LEGADO = [
+  ['a hora sem o zero («6:00, 22:00»)', { horarios: ['6:00', '22:00'] }],
+  ['o «quando» com as chaves na ordem do banco ({min, ref, rel})', QJ],
+  ['o «quando» sem o min (o formulário mostra 45)', { quando: { ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', horarios: ['17:45'] }],
+  ['o «quando» sem o derivado_de', { quando: { ref: 'jantar', rel: 'antes', min: 30 }, horarios: ['18:00'] }],
+  ['o estoque {}', { estoque: {} }],
+  ['o estoque com os contadores das doses', { estoque: { modo: 'contavel', inicial: 20, restante: 12, contados: { d1: 1 }, devolvidos: { d0: 1 } } }],
+  ['o «uso contínuo» com um «tomar até» velho', { continuo: true, dataFim: '2026-12-01' }],
+  ['a frequência «diario» gravada', { freq: { tipo: 'diario', dias: [] } }],
+  ['a frequência «dias» sem dia', { freq: { tipo: 'dias', dias: [] } }],
+  ['os dias fora de ordem («sex, dom, seg»)', { freq: { tipo: 'dias', dias: ['sex', 'dom', 'seg'] } }],
+  ['o «dia sim, dia não» sem a lista de dias', { freq: { tipo: 'alternado' } }],
+  ['o dia da semana que nenhum botão conhece («Dom»)', { freq: { tipo: 'dias', dias: ['Dom'] } }],
+  ['o local numa gota (não é pomada)', { local: 'olho direito' }],
+  ['a pomada com a quantidade antiga guardada', { u: 'pomada', q: '1', local: 'orelha direita', horarios: ['21:00'] }],
+  ['os campos vazios gravados (observação, para quê, «tomar até»)', { obs: '', motivo: '', dataFim: '' }],
+  ['sem tipo e sem origem', '__sem_tipo_origem'],
+  ['o tipo com maiúscula («Medicamento»)', { tipo: 'Medicamento' }],
+  ['o início fora do formato de data («18/11/2026»)', { dataInicio: '18/11/2026' }],
+  ['o «uso contínuo» como texto («true»)', { continuo: 'true' }],
+];
+prova('V7-legado-sem-mudar', 'QA6128v6-01 (a matriz ao contrário): o «Salvar agenda» sem mudar nada, com cada forma de dado antigo — hora sem o zero, ordem das chaves do «quando», sem o min, sem o derivado_de, estoque {}, os contadores do estoque, «uso contínuo» com «tomar até», «diario», «dias» sem dia, dias fora de ordem, «dia sim, dia não» sem dias, «Dom», local em quem não é pomada, a pomada com quantidade, campo vazio × ausente, sem tipo e origem, tipo com maiúscula, início fora do formato e «uso contínuo» como texto: nenhuma linha, e o Colírio (em vigor, da estadia passada) não toca', async () => {
+  const { page } = await pagina('v7leg', DIA + 'T09:30:00-03:00', casa());
+  const out = [];
+  for (const [oque, extra] of V7_LEGADO) {
+    const item = extra === '__sem_tipo_origem' ? v7Sem(v7Base(), 'tipo', 'origem') : v7Base(extra);
+    await v7Repor(page, item);
+    await v7Plantao(page, '');
+    const h = (await histDe(page, K.dolly)).col1 || [];
+    out.push([oque, h.slice(1), colDe(await montarFila(page))]);
+  }
+  console.log('      [legado] ' + out.map((o) => o[0] + ': ' + (o[1].join(' | ') || 'nenhuma linha') + (o[2].length ? ' · TOCA' : ' · não toca')).join('\n      [legado] '));
+  assert.deepStrictEqual(out, V7_LEGADO.map((c) => [c[0], [], []]));
+});
+prova('V7-legado-ficha', 'QA6128v6-01 (a matriz ao contrário, pela Ficha): o dado antigo com a hora sem o zero (a Ficha salva: o resumo vê «6:00» × «06:00») e, junto, estoque {}, «uso contínuo» com «tomar até» velho, dias fora de ordem, observação vazia, local numa gota e sem tipo; e a pomada com a quantidade antiga: nenhuma linha, e não toca', async () => {
+  const S = casa(); S.papel = 'gestao';
+  const { page } = await pagina('v7legF', DIA + 'T09:30:00-03:00', S);
+  const casos = [
+    ['a hora sem o zero e o resto', v7Sem(v7Base({ horarios: ['6:00', '22:00'], estoque: {}, continuo: true, dataFim: '2026-12-01', freq: { tipo: 'dias', dias: ['sex', 'dom', 'seg', 'ter', 'qua', 'qui', 'sab'] }, obs: '', local: 'olho direito' }), 'tipo')],
+    ['a pomada com a quantidade antiga e a hora sem o zero', v7Base({ u: 'pomada', q: '1', local: 'orelha direita', horarios: ['9:00'] })],
+  ];
+  const out = [];
+  for (const [oque, item] of casos) {
+    await v7Repor(page, item);
+    await fichaMexendo(page, '');
+    const h = (await histDe(page, K.dolly)).col1 || [];
+    out.push([oque, h.slice(1), colDe(await montarFila(page))]);
+  }
+  assert.deepStrictEqual(out, casos.map((c) => [c[0], [], []]));
+});
+prova('V7-continuo-desliga', 'QA6128v6-01 (a Q6-continuo-desliga do QA, reforçada): o «Salvar agenda» desligando o «uso contínuo» do Colírio em vigor da estadia passada e pondo «tomar até» 27/12: o banco fica com continuo:true e dataFim 27/12 (o update não apaga), a linha «Alterou período» vai para o histórico e o Colírio toca', async () => {
+  const { page } = await pagina('v7cd', DIA + 'T09:30:00-03:00', casaFim({ continuo: true, dataFim: '' }));
+  assert.deepStrictEqual(colDe(await montarFila(page)), [], 'antes');
+  await salvarAgendaMexendo(page, CONT(false) + VALOR('fim', '2026-12-27'));
+  const h = await histDe(page, K.dolly); const it = await colItem(page); const F = await montarFila(page);
+  assert.deepStrictEqual([it.continuo, it.dataFim, h.col1], [true, '2026-12-27', ['Lançou', 'Alterou período']], JSON.stringify(h));
+  assert.deepStrictEqual(colDe(F), ['col1|06:00', 'col1|22:00'], 'fila: ' + JSON.stringify(doFilhot(F, K.dolly)));
+});
+// QA6128v6-02 (X12): a linha do histórico com o ts de verdade — 22h30 da véspera da entrada (já o dia seguinte em UTC) não conta; 0h10
+// do dia da entrada conta; e o mesmo pelos milissegundos do id. A prova Q6c-ts-vespera do QA, copiada.
+prova('V7-ts-vespera', 'QA6128v6-02 (X12, AC12): a linha com ts das 22h30 de 17/12 (São Paulo) não conta para a entrada 18/12; a das 00h10 de 18/12 conta; o mesmo pelos milissegundos do id', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => {
+    const it = (iso) => ({ nome: 'X', q: '1', u: 'gota', horarios: ['08:00'], continuo: true, dataInicio: '2026-11-18', historico: [{ quem: 'R', quando: '18/11 10:00', acao: 'Lançou', ts: new Date('2026-11-18T10:00:00-03:00').getTime() }, { quem: 'G', quando: '', acao: 'Alterou período', ts: new Date(iso).getTime() }] });
+    const ctx = { modo: 'lista', lista: [], entrada: '2026-12-18', hoje: '2026-12-20' };
+    return [medValeNaEstadia(it('2026-12-17T22:30:00-03:00'), 'col1', ctx, {}), medValeNaEstadia(it('2026-12-18T00:10:00-03:00'), 'col1', ctx, {}),
+      medValeNaEstadia({ nome: 'Y', q: '1', u: 'gota', horarios: ['08:00'], continuo: true }, 'novo_' + new Date('2026-12-17T22:30:00-03:00').getTime() + '_q6', ctx, {}),
+      medValeNaEstadia({ nome: 'Y', q: '1', u: 'gota', horarios: ['08:00'], continuo: true }, 'novo_' + new Date('2026-12-18T00:10:00-03:00').getTime() + '_q6', ctx, {})];
+  });
+  assert.deepStrictEqual(r, [false, true, false, true]);
+});
+prova('V7-u-diff', 'QA6128v6-01 e 06: medDiffAcaoDaTela pelo item inteiro — o «tomar até» com o «uso contínuo» ligado conta; a chave sem rótulo é «outros dados»; a frequência inteira entra (um campo a mais muda); de fora só o histórico, o informado_por, o derivado_de e os contadores do estoque; vazio é ausente; o que a pessoa desligou ou apagou no período conta', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => {
+    const b = { nome: 'X', q: '1', u: 'gota', horarios: ['08:00'], tipo: 'medicamento', origem: 'tutor', dataInicio: '2026-11-18', continuo: true, historico: [{ acao: 'Lançou' }] };
+    const m = (o) => Object.assign({}, b, o);
+    const sem = (o, ...cs) => { const x = m(o); cs.forEach((c) => { delete x[c]; }); return x; };
+    return [
+      medDiffAcaoDaTela(b, sem({ dataFim: '2026-12-27' }, 'continuo')),                                  // 0 QA6128v6-01: o banco fica continuo:true, dataFim 27/12
+      medDiffAcaoDaTela(b, m({})),                                                                         // 1 nada
+      medDiffAcaoDaTela(b, m({ tipo: 'suplemento' })),                                                     // 2 sem rótulo próprio
+      medDiffAcaoDaTela(b, m({ xyz: 'novo' })),                                                            // 3 a chave que ninguém conhece também conta
+      medDiffAcaoDaTela(b, m({ q: '2', tipo: 'suplemento' })),                                             // 4 a ordem dos rótulos
+      medDiffAcaoDaTela(b, m({ historico: [{ acao: 'Lançou' }, { acao: 'Outra' }], informado_por: { ts: 1 }, derivado_de: 'quando' })),  // 5 de fora
+      medDiffAcaoDaTela(m({ estoque: { modo: 'contavel', inicial: 20, restante: 20 } }), m({ estoque: { modo: 'contavel', inicial: 20, restante: 12, contados: { a: 1 } } })),  // 6 o contador: só a linha do medDiffAcao, que não toca
+      medDiffAcaoDaTela(m({ freq: { tipo: 'alternado', ref: 'a' } }), m({ freq: { tipo: 'alternado', ref: 'b' } })),                // 7 QA6128v6-06
+      medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: { 0: 'seg', 1: 'sex' } } }), m({ freq: { tipo: 'dias', dias: ['sex', 'seg'] } })),  // 8 os dias como objeto
+      medDiffAcaoDaTela(m({ obs: '', motivo: null, xyz: [], w: {}, k: false }), sem({}, 'origem', 'tipo')),                             // 9 vazio = ausente
+      medDiffAcaoDaTela(m({ u: 'pomada', q: '1', local: 'orelha' }), m({ u: 'pomada', q: '', local: 'orelha' })),                       // 10 a pomada com o q antigo
+      medDiffAcaoDaTela(m({ continuo: false, dataFim: '2026-12-25' }), sem({ continuo: false }, 'dataFim')),                            // 11 apagou o «tomar até»
+      medDiffAcaoDaTela(b, sem({}, 'dataInicio')),                                                                                         // 12 apagou o início
+      medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: ['dom'] } }), sem({}, 'freq')),                                                  // 13 voltou para todos os dias
+      medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: ['Dom'] } }), sem({}, 'freq')),                                                  // 14 «Dom» (nenhum botão acende): não
+      medDiffAcaoDaTela(m({ dataInicio: '18/11/2026' }), sem({}, 'dataInicio')),                                                         // 15 o início que o calendário não mostra: não
+      medDiffAcaoDaTela(m({ continuo: true, dataFim: '2026-12-01' }), m({ continuo: true })),                                            // 16 o fim velho com o «uso contínuo»
+      medDiffAcaoDaTela(m({ continuo: true, dataFim: '2026-12-01' }), m({ continuo: true, dataFim: '2026-12-02' })),                     // 17 o fim mudou: conta
+      medDiffAcaoDaTela(null, m({})),                                                                                                       // 18
+    ];
+  });
+  assert.deepStrictEqual(r, ['Alterou período', null, 'Alterou outros dados', 'Alterou outros dados', 'Alterou dose, outros dados', null, 'Alterou estoque',
+    'Alterou período', null, null, null, 'Alterou período', 'Alterou período', 'Alterou período', null, null, null, 'Alterou período', 'Criou']);
+  const L = await avaliar(page, () => [medLinhaNaoMuda('Alterou outros dados'), medLinhaNaoMuda('Alterou outros dados (ficha)'), medLinhaNaoMuda('Alterou estoque')]);
+  assert.deepStrictEqual(L, [false, false, true], 'a linha «outros dados» conta; o estoque sozinho continua sem contar');
 });
 
 // ================================================================== rodar
