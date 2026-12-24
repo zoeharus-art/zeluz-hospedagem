@@ -21728,6 +21728,7 @@ return { criar };
     };
     var c=Object.assign({}, it), tr=function(x){ return String(x==null?'':x).trim(); };
     c.nome=tr(it.nome); c.q=tr(it.q); c.u=tr(it.u); c.obs=tr(it.obs); c.motivo=tr(it.motivo);
+    if(medEhLocal(c.u)) c.q='';   // volta 7: na pomada a dose é o local (o formulário grava q:''); o q antigo guardado não é mudança
     c.horarios=(Array.isArray(it.horarios)?it.horarios:[]).map(function(h){ return normHora(h)||tr(h); }).filter(Boolean);
     var q=it.quando;
     if(q && typeof q==='object' && q.ref && q.ref!=='fixo') c.quando={ref:String(q.ref), rel:(q.rel==='depois')?'depois':'antes', min:(q.min!=null)?(parseInt(q.min,10)||0):45};
@@ -21737,34 +21738,98 @@ return { criar };
     c.estoque=ord(e);
     return c;
   }
-  // 6.128 (QA6128v5-01) — PURA: a linha do histórico do «Salvar agenda» do Plantão e do «Salvar medicamentos» da Ficha. É a do
-  // medDiffAcao (os dois lados pela medNormParaDiff), mais o que ele não compara e muda quando o remédio é dado: o PERÍODO (início,
-  // «tomar até», «uso contínuo» e a frequência) e o LOCAL da pomada. Sem isto, prolongar o «tomar até», ligar o «uso contínuo» ou
-  // trazer o início para hoje de um remédio da estadia passada não deixava linha nenhuma, e o remédio mudado durante a estadia não
-  // tocava (o pior erro). O lado novo é o que FICA no banco: as duas portas gravam item a item com update (a chave que o formulário
-  // não manda continua como estava), então salvar sem mudar nada, ou apagar um campo que o update não apaga, não grava linha. O «fim»
-  // não conta com o «uso contínuo» ligado; a frequência «todos os dias» (ou «dias» sem dia) é o mesmo que não ter frequência, e os dias
-  // valem em qualquer ordem. «Criou» fica como está.
+  // 6.128 (volta 7, QA6128v6-06) — PURA: a frequência escrita do mesmo jeito para a comparação. «Todos os dias» («diario»), sem
+  // frequência e «dias» sem nenhum dia são a mesma coisa (''); os dias valem em qualquer ordem, e também como objeto (o banco devolve
+  // a lista assim quando falta uma posição); qualquer outro campo da frequência entra na comparação.
+  function medFreqParaDiff(f){
+    if(!f || typeof f!=='object' || !f.tipo || String(f.tipo).trim()==='diario') return '';
+    var tr=function(x){ return String(x==null?'':x).trim(); };
+    var d=f.dias; d=Array.isArray(d)?d:((d && typeof d==='object')?Object.keys(d).map(function(k){ return d[k]; }):[]);
+    d=d.map(tr).filter(Boolean).sort();
+    if(String(f.tipo).trim()==='dias' && !d.length) return '';
+    var o={}; Object.keys(f).sort().forEach(function(k){ if(k!=='dias' && f[k]!=null && tr(f[k])!=='') o[k]=(typeof f[k]==='string')?tr(f[k]):f[k]; });
+    if(d.length) o.dias=d;
+    return JSON.stringify(o);
+  }
+  // 6.128 (volta 7, QA6128v6-01) — PURA: o item INTEIRO escrito do mesmo jeito para a comparação do «Salvar agenda» e do «Salvar
+  // medicamentos» (medDiffAcaoDaTela). Começa pela medNormParaDiff (hora pela normHora, o `quando` por ref/rel/min, o estoque com
+  // `modo`, os textos sem o espaço sobrando) e, a mais: vazio é o mesmo que ausente ('', null, undefined, false, [], {}); as chaves de
+  // objeto em ordem; a frequência pela medFreqParaDiff; o «uso contínuo» pela mesma leitura do medVigenteEm (!!continuo); o local só
+  // na pomada; o tipo e a origem como o formulário os lê (sem tipo é «medicamento», sem origem é «tutor»).
+  // FICAM DE FORA (lista fechada; qualquer outra chave que mude conta como mudança — na dúvida, toca):
+  //   historico      — o formulário copia o histórico do banco; a linha nova é a deste próprio salvar.
+  //   informado_por  — o «Salvar medicamentos» carimba todos os itens a cada salvar (AC3: o carimbo não é mudança).
+  //   derivado_de    — sai do `quando` (o formulário grava 'quando' sempre que há refeição): a refeição mudada já conta em «quando
+  //                    dar», e a hora em «horário»; o dado antigo com `quando` e sem `derivado_de` não é remédio mudado.
+  //   estoque.restante, estoque.contados, estoque.devolvidos, estoque.herdado, estoque.acabando — contadores e marcas do estoque
+  //                    que andam ao dar ou desfazer a dose e ao tocar «Está acabando» (o formulário só os copia do banco); a
+  //                    quantidade que veio (`inicial`), o modo e o nível continuam contando, como «estoque».
+  function medNormItemInteiro(x){
+    if(!x || typeof x!=='object') return {};
+    var FORA={historico:1, informado_por:1, derivado_de:1};
+    var ESTOQUE_FORA={restante:1, contados:1, devolvidos:1, herdado:1, acabando:1};
+    var vazio=function(v){ return v==null || v===false || v==='' || (Array.isArray(v) && !v.length) || (typeof v==='object' && !Array.isArray(v) && !Object.keys(v).length); };
+    var lim=function(v){
+      if(typeof v==='string') return v.trim();
+      if(Array.isArray(v)) return v.map(lim).filter(function(y){ return !vazio(y); });
+      if(v && typeof v==='object'){ var r={}; Object.keys(v).sort().forEach(function(k){ var y=lim(v[k]); if(!vazio(y)) r[k]=y; }); return r; }
+      return v;
+    };
+    var c=medNormParaDiff(x), o={};
+    Object.keys(c).forEach(function(k){
+      if(FORA[k]) return;
+      var v=c[k];
+      if(k==='estoque' && v && typeof v==='object'){ v=Object.assign({}, v); Object.keys(ESTOQUE_FORA).forEach(function(e){ delete v[e]; }); }
+      else if(k==='continuo') v=!!v;   // a mesma leitura do medVigenteEm
+      else if(k==='tipo') v=/supl/i.test(String(v||''))?'suplemento':'medicamento';
+      else if(k==='origem') v=String(v||'').trim()||'tutor';
+      else if(k==='local' && !medEhLocal(c.u)) v='';
+      else if(k==='freq') v=medFreqParaDiff(v);
+      v=lim(v);
+      if(!vazio(v)) o[k]=v;
+    });
+    if(!o.tipo) o.tipo='medicamento';
+    if(!o.origem) o.origem='tutor';
+    return o;
+  }
+  // 6.128 (QA6128v5-01; volta 7, QA6128v6-01) — PURA: a linha do histórico do «Salvar agenda» do Plantão e do «Salvar medicamentos»
+  // da Ficha. Compara o item INTEIRO: o lado velho é o item do banco; o lado novo é o que FICA no banco depois do update item a item
+  // (Object.assign({}, prev, it): a chave que o formulário não manda continua como estava), os dois pela medNormItemInteiro; só ficam
+  // de fora as chaves de controle listadas lá. A volta 6 comparava uma LISTA de campos (a do medDiffAcao, mais o período e o local),
+  // e cada campo esquecido era um falso negativo (o «tomar até» com o «uso contínuo» que o formulário não desliga, QA6128v6-01).
+  // Somam-se a isso: (1) a linha do medDiffAcao, com os dois lados pela medNormParaDiff, como antes (ela também vê o campo que o
+  // formulário deixou vazio, como a observação apagada); (2) o que a pessoa desligou ou apagou no período e o update não apaga — o
+  // «uso contínuo» desligado (o formulário não manda continuo:false), o início ou o «tomar até» apagados, a frequência de volta a
+  // «todos os dias»: o formulário mostra o que está no banco, então isso só acontece quando alguém mexeu (na dúvida, toca).
+  // Rótulos: «dose», «horário», «quando dar», «para quê», «observação», «origem», «estoque», «período», «local» e, para a chave sem
+  // rótulo próprio, «outros dados» («Alterou outros dados»). «Criou» fica como está.
   function medDiffAcaoDaTela(prev, it){
     var a=medDiffAcao(medNormParaDiff(prev), medNormParaDiff(it));
     if(a==='Criou' || !prev || typeof prev!=='object') return a;
-    var fica=Object.assign({}, prev, it||{}), tr=function(x){ return String(x==null?'':x).trim(); };
-    var periodo=function(x){
-      var f=x.freq, fq='';
-      if(f && typeof f==='object' && f.tipo && f.tipo!=='diario'){
-        var d=f.dias; d=Array.isArray(d)?d:((d && typeof d==='object')?Object.keys(d).map(function(k){ return d[k]; }):[]);
-        d=d.map(tr).filter(Boolean).sort();
-        if(!(f.tipo==='dias' && !d.length)) fq=tr(f.tipo)+':'+d.join(',');
-      }
-      var c=!!x.continuo;   // a mesma leitura do medVigenteEm
-      return JSON.stringify([tr(x.dataInicio), c, c?'':tr(x.dataFim), fq]);
+    var it0=(it && typeof it==='object')?it:{};
+    var fica=Object.assign({}, prev, it0), tr=function(x){ return String(x==null?'':x).trim(); };
+    var ROT={nome:'dose', q:'dose', u:'dose', horarios:'horário', quando:'quando dar', motivo:'para quê', obs:'observação', origem:'origem',
+      estoque:'estoque', dataInicio:'período', continuo:'período', dataFim:'período', freq:'período', local:'local'};
+    var ORDEM=['dose', 'horário', 'quando dar', 'para quê', 'observação', 'origem', 'estoque', 'período', 'local', 'outros dados'];
+    var mud={};
+    if(a) String(a).replace(/^Alterou /, '').split(', ').forEach(function(r){ if(r) mud[r]=1; });
+    var A=medNormItemInteiro(prev), B=medNormItemInteiro(fica), ks={};
+    Object.keys(A).concat(Object.keys(B)).forEach(function(k){ ks[k]=1; });
+    Object.keys(ks).forEach(function(k){ if(JSON.stringify(A[k])!==JSON.stringify(B[k])) mud[ROT[k]||'outros dados']=1; });
+    // (2) o campo de data só aparece no formulário quando é uma data de verdade (o <input type=date> esvazia a que não é: essa não
+    // conta); os dias da semana, só os que o formulário conhece (o dado antigo «Dom», que nenhum botão acende, também não conta).
+    var dataBoa=function(v){ var m=/^(\d{4})-(\d{2})-(\d{2})$/.exec(tr(v)); return !!(m && medIsoValido(+m[1], +m[2], +m[3])); };
+    var freqNaTela=function(f){
+      if(!medFreqParaDiff(f)) return false;
+      if(String(f.tipo).trim()!=='dias') return true;
+      var d=Array.isArray(f.dias)?f.dias:[]; return d.some(function(x){ return _DIAW_IDX.indexOf(tr(x))>=0; });
     };
-    var local=function(x){ return medEhLocal(x.u)?tr(x.local):''; };
-    var mud=[];
-    if(periodo(prev)!==periodo(fica)) mud.push('período');
-    if(local(prev)!==local(fica)) mud.push('local');
-    if(!mud.length) return a;
-    return a?(a+', '+mud.join(', ')):('Alterou '+mud.join(', '));
+    if(prev.continuo && !it0.continuo) mud['período']=1;                                                   // desligou o «uso contínuo»
+    if(dataBoa(prev.dataInicio) && !tr(it0.dataInicio)) mud['período']=1;                                  // apagou o início
+    if(!prev.continuo && dataBoa(prev.dataFim) && !it0.continuo && !tr(it0.dataFim)) mud['período']=1;     // apagou o «tomar até»
+    if(freqNaTela(prev.freq) && !medFreqParaDiff(it0.freq)) mud['período']=1;                             // voltou para «todos os dias»
+    var lista=ORDEM.filter(function(r){ return mud[r]; }).concat(Object.keys(mud).filter(function(r){ return ORDEM.indexOf(r)<0; }));
+    return lista.length?('Alterou '+lista.join(', ')):null;
   }
   // Compara a ficha anterior com a nova e devolve o texto do histórico ({acao}) — ou null se nada mudou.
   function medDiffAcao(prev,it){
