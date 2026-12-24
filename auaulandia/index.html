@@ -21729,10 +21729,17 @@ return { criar };
     var c=Object.assign({}, it), tr=function(x){ return String(x==null?'':x).trim(); };
     c.nome=tr(it.nome); c.q=tr(it.q); c.u=tr(it.u); c.obs=tr(it.obs); c.motivo=tr(it.motivo);
     if(medEhLocal(c.u)) c.q='';   // volta 7: na pomada a dose é o local (o formulário grava q:''); o q antigo guardado não é mudança
-    c.horarios=(Array.isArray(it.horarios)?it.horarios:[]).map(function(h){ return normHora(h)||tr(h); }).filter(Boolean);
+    // volta 8 (QA6128v7-02): o horário que a normHora não lê («noite») o formulário não grava (a caixa fica, o salvar o tira): não é mudança
+    c.horarios=(Array.isArray(it.horarios)?it.horarios:[]).map(function(h){ return normHora(h); }).filter(Boolean);
     var q=it.quando;
     if(q && typeof q==='object' && q.ref && q.ref!=='fixo') c.quando={ref:String(q.ref), rel:(q.rel==='depois')?'depois':'antes', min:(q.min!=null)?(parseInt(q.min,10)||0):45};
     else delete c.quando;
+    // volta 8 (QA6128v7-01): com a refeição, a hora é a DERIVADA (o formulário grava a medQuandoHorario do `quando`), e os dois lados a
+    // derivam com o mesmo REF_HORAS de agora: o horário da refeição mudado em Configurações depois que o remédio foi gravado não é
+    // mudança do remédio. Mudar a refeição, o antes/depois ou os minutos continua mudando o `quando` e a hora derivada.
+    if(c.quando){ var _hd=medQuandoHorario(c.quando); if(_hd) c.horarios=[_hd]; }
+    // volta 8 (QA6128v7-02): a origem como a tela a acende (só tutor, vet e família têm botão; outra qualquer o formulário grava «tutor»)
+    c.origem=(['tutor', 'vet', 'familia'].indexOf(it.origem)>=0)?it.origem:'tutor';
     var e=(it.estoque && typeof it.estoque==='object')?Object.assign({}, it.estoque):{};
     if(!e.modo) e.modo='contavel';
     c.estoque=ord(e);
@@ -21741,13 +21748,16 @@ return { criar };
   // 6.128 (volta 7, QA6128v6-06) — PURA: a frequência escrita do mesmo jeito para a comparação. «Todos os dias» («diario»), sem
   // frequência e «dias» sem nenhum dia são a mesma coisa (''); os dias valem em qualquer ordem, e também como objeto (o banco devolve
   // a lista assim quando falta uma posição); qualquer outro campo da frequência entra na comparação.
-  function medFreqParaDiff(f){
+  // Volta 8 (QA6128v7-02): os dias, só os que têm botão na tela (o «Dom» antigo nenhum botão acende, o formulário não o grava e o
+  // alarme não o lê); `chaves` (opcional) limita os campos a mais aos que o formulário mandou: o campo que a tela não mostra o
+  // formulário não grava, e isso não é mudança; o campo que o formulário mandou continua contando (QA6128v6-06).
+  function medFreqParaDiff(f, chaves){
     if(!f || typeof f!=='object' || !f.tipo || String(f.tipo).trim()==='diario') return '';
     var tr=function(x){ return String(x==null?'':x).trim(); };
     var d=f.dias; d=Array.isArray(d)?d:((d && typeof d==='object')?Object.keys(d).map(function(k){ return d[k]; }):[]);
-    d=d.map(tr).filter(Boolean).sort();
+    d=d.map(tr).filter(function(x){ return _DIAW_IDX.indexOf(x)>=0; }).sort();
     if(String(f.tipo).trim()==='dias' && !d.length) return '';
-    var o={}; Object.keys(f).sort().forEach(function(k){ if(k!=='dias' && f[k]!=null && tr(f[k])!=='') o[k]=(typeof f[k]==='string')?tr(f[k]):f[k]; });
+    var o={}; Object.keys(f).sort().forEach(function(k){ if(k!=='dias' && (k==='tipo' || !chaves || chaves[k]) && f[k]!=null && tr(f[k])!=='') o[k]=(typeof f[k]==='string')?tr(f[k]):f[k]; });
     if(d.length) o.dias=d;
     return JSON.stringify(o);
   }
@@ -21755,7 +21765,8 @@ return { criar };
   // medicamentos» (medDiffAcaoDaTela). Começa pela medNormParaDiff (hora pela normHora, o `quando` por ref/rel/min, o estoque com
   // `modo`, os textos sem o espaço sobrando) e, a mais: vazio é o mesmo que ausente ('', null, undefined, false, [], {}); as chaves de
   // objeto em ordem; a frequência pela medFreqParaDiff; o «uso contínuo» pela mesma leitura do medVigenteEm (!!continuo); o local só
-  // na pomada; o tipo e a origem como o formulário os lê (sem tipo é «medicamento», sem origem é «tutor»).
+  // na pomada; o tipo e a origem como a tela os acende (volta 8: só o tipo «suplemento» exato acende o Suplemento; só tutor, vet e
+  // família têm botão de origem; o resto o formulário grava «medicamento» e «tutor»); a frequência, pelo que a tela mostra (volta 8).
   // FICAM DE FORA (lista fechada; qualquer outra chave que mude conta como mudança — na dúvida, toca):
   //   historico      — o formulário copia o histórico do banco; a linha nova é a deste próprio salvar.
   //   informado_por  — o «Salvar medicamentos» carimba todos os itens a cada salvar (AC3: o carimbo não é mudança).
@@ -21764,7 +21775,7 @@ return { criar };
   //   estoque.restante, estoque.contados, estoque.devolvidos, estoque.herdado, estoque.acabando — contadores e marcas do estoque
   //                    que andam ao dar ou desfazer a dose e ao tocar «Está acabando» (o formulário só os copia do banco); a
   //                    quantidade que veio (`inicial`), o modo e o nível continuam contando, como «estoque».
-  function medNormItemInteiro(x){
+  function medNormItemInteiro(x, freqChaves){
     if(!x || typeof x!=='object') return {};
     var FORA={historico:1, informado_por:1, derivado_de:1};
     var ESTOQUE_FORA={restante:1, contados:1, devolvidos:1, herdado:1, acabando:1};
@@ -21781,10 +21792,10 @@ return { criar };
       var v=c[k];
       if(k==='estoque' && v && typeof v==='object'){ v=Object.assign({}, v); Object.keys(ESTOQUE_FORA).forEach(function(e){ delete v[e]; }); }
       else if(k==='continuo') v=!!v;   // a mesma leitura do medVigenteEm
-      else if(k==='tipo') v=/supl/i.test(String(v||''))?'suplemento':'medicamento';
+      else if(k==='tipo') v=(v==='suplemento')?'suplemento':'medicamento';   // volta 8 (QA6128v7-02): como a tela acende o botão (tipo==='suplemento')
       else if(k==='origem') v=String(v||'').trim()||'tutor';
       else if(k==='local' && !medEhLocal(c.u)) v='';
-      else if(k==='freq') v=medFreqParaDiff(v);
+      else if(k==='freq') v=medFreqParaDiff(v, freqChaves);
       v=lim(v);
       if(!vazio(v)) o[k]=v;
     });
@@ -21813,7 +21824,9 @@ return { criar };
     var ORDEM=['dose', 'horário', 'quando dar', 'para quê', 'observação', 'origem', 'estoque', 'período', 'local', 'outros dados'];
     var mud={};
     if(a) String(a).replace(/^Alterou /, '').split(', ').forEach(function(r){ if(r) mud[r]=1; });
-    var A=medNormItemInteiro(prev), B=medNormItemInteiro(fica), ks={};
+    // volta 8 (QA6128v7-02): na frequência, os campos a mais que contam são os que o formulário mandou
+    var fch=null; if(it0.freq && typeof it0.freq==='object'){ fch={}; Object.keys(it0.freq).forEach(function(k){ fch[k]=1; }); }
+    var A=medNormItemInteiro(prev, fch), B=medNormItemInteiro(fica, fch), ks={};
     Object.keys(A).concat(Object.keys(B)).forEach(function(k){ ks[k]=1; });
     Object.keys(ks).forEach(function(k){ if(JSON.stringify(A[k])!==JSON.stringify(B[k])) mud[ROT[k]||'outros dados']=1; });
     // (2) o campo de data só aparece no formulário quando é uma data de verdade (o <input type=date> esvazia a que não é: essa não
