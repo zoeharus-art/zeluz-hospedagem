@@ -21148,6 +21148,18 @@ return { criar };
     return seg.every(function(x){ return quando.test(x) && !/→|->|\bdose\b|uma da outra/i.test(x); });
   }
 
+  // 6.128 (volta 9, QA6128v8-01) — PURA: a linha da troca por datas que veio SÓ do horário da refeição mudado em Configurações (a
+  // régua, mcrAgendaRegua, marca `soRefeicao:true` quando a regra da refeição é a mesma, a hora nova é a derivada e nada mais do
+  // remédio mudou). A agenda segue a refeição como sempre (hoje a hora de antes, amanhã a nova), mas isso não é remédio mudado: a
+  // linha fica fora dos dias, como a parada. Só a linha «Horário mudou de …» com a marca exata `true`; com a dose junto (« → »,
+  // «dose»), ou o texto que não se reconhece fora do motivo, conta (na dúvida, toca).
+  function medLinhaSoDaRefeicao(h){
+    if(!h || typeof h!=='object' || h.soRefeicao!==true) return false;
+    var a=String(h.acao==null?'':h.acao).trim(), mot=String(h.motivo==null?'':h.motivo).trim();
+    if(!/^Horário mudou de \S.* para \S.* a partir de /.test(a)) return false;
+    if(mot){ if(a.slice(-mot.length)!==mot) return false; a=a.slice(0, a.length-mot.length).replace(/\s*—\s*$/, ''); }
+    return !/→|->|\bdose\b|uma da outra|—/.test(a);
+  }
   // O dia mais recente em que o item foi criado ou mudado, pelo que as portas já gravam (não há carimbo único): os
   // milissegundos do id (novo_ do Plantão, fmn_ da Ficha › Medicamentos, vet_ do Cuidado Vet), o `historico` (ts, ou o
   // `quando`) e o «Voltou a tomar» (`retomadoEm`). O `informado_por.ts` NÃO conta: o «Salvar medicamentos» da Ficha
@@ -21170,7 +21182,7 @@ return { criar };
       if(!h || typeof h!=='object') return null;
       var d=(Number(h.ts)>0)?medDiaLocalDe(h.ts):'', q=String(h.quando==null?'':h.quando).trim(), semAno=false;
       if(!d && q){ if(/^\d{1,2}\/\d{1,2}(?:$|\s)/.test(q)) semAno=true; else d=medDiaDoQuando(q, hoje); }
-      return {h:h, d:d, semAno:semAno, ignora:medLinhaNaoMuda(h.acao, h.motivo)};
+      return {h:h, d:d, semAno:semAno, ignora:medLinhaNaoMuda(h.acao, h.motivo) || medLinhaSoDaRefeicao(h)};
     });
     // 2ª volta, de trás para a frente: a linha sem ano não passa do teto (o dia da linha que veio depois)
     var teto='';
@@ -21742,6 +21754,14 @@ return { criar };
     c.origem=(['tutor', 'vet', 'familia'].indexOf(it.origem)>=0)?it.origem:'tutor';
     var e=(it.estoque && typeof it.estoque==='object')?Object.assign({}, it.estoque):{};
     if(!e.modo) e.modo='contavel';
+    // volta 9 (QA6128v8-04): o estoque como a tela o mostra e o formulário o grava — o «pote» sem o nível a tela acende «Cheio»; a
+    // quantidade escrita como texto («20») a caixa mostra e o formulário grava como número (só os dígitos; sem dígito, nada)
+    if(e.modo==='naocontavel' && !e.nivel) e.nivel='cheio';
+    if(e.modo==='contavel') ['inicial', 'restante'].forEach(function(k){
+      if(typeof e[k]!=='string') return;
+      var n=parseInt(e[k].replace(/\D/g,''),10);
+      if(isFinite(n) && n>=0) e[k]=n; else delete e[k];
+    });
     c.estoque=ord(e);
     return c;
   }
@@ -89289,6 +89309,17 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var dadaSai=antes.filter(function(h){ return depois.indexOf(h)<0 && dados.indexOf(h)>=0; });
     return dadaSai.length?('a dose das '+dadaSai.join(', ')+' de hoje já foi dada'):(regra.madrugada?'mudança feita de madrugada':'o horário de hoje já passou ou está perto demais');
   }
+  // 6.128 (volta 9, QA6128v8-01) — PURA: a troca por datas desta régua veio SÓ do horário da refeição mudado em Configurações? A mesma
+  // regra da refeição dos dois lados (medQuandoRegra), a hora nova é a que a refeição de agora dá (medHorariosDe: o formulário não deixa
+  // digitar a hora quando há refeição) e nada mais do remédio mudou, pela mesma comparação que a porta usa para a linha do histórico (o
+  // check-in, a linha do medDiffAcao; as outras, o item inteiro da medDiffAcaoDaTela, que também lê a hora derivada pelos dois lados).
+  // Qualquer outra mudança junto: não (a troca conta, e o remédio toca).
+  function medTrocaSoDaRefeicao(p, it, depois, porta){
+    var rg=medQuandoRegra(p); if(!rg || rg!==medQuandoRegra(it)) return false;
+    var hd=medHorariosDe(it); if(!hd.length || !vetMedHorasIguais(hd, depois)) return false;
+    var a=(porta==='checkin')?medDiffAcao(medNormParaDiff(p), medNormParaDiff(it)):medDiffAcaoDaTela(p, it);
+    return !a;
+  }
   function mcrAgendaMantemHorario(it, p, antes){
     var o=Object.assign({}, it, {horarios:antes});
     if(p.quando) o.quando=p.quando; else delete o.quando;
@@ -89378,6 +89409,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var tr=mcrTrocaPorDatas({antigoId:id, antigo:p, base:it, periodoDe:it, novoId:novoId, horarios:depois, inicio:regra.inicio, hoje:hoje,
         quem:quem, motivo:rotulo+': '+porque, extra:doseTxt, quando:quando, ts:ts, dosesHoje:mcrDosesHojeRestantes(p, id, hoje, log),
         qHoje:((p.u||'')===(it.u||''))?it.q:null});
+      // 6.128 (volta 9, QA6128v8-01): a troca que veio SÓ do horário da refeição mudado em Configurações leva a marca na linha dela
+      // (a mesma linha está no antigo e no novo): a agenda segue a refeição, mas o remédio não mudou (medLinhaSoDaRefeicao)
+      if(!doseMudou && medTrocaSoDaRefeicao(p, it, depois, porta)) [tr.antigo.historico, tr.novo.historico].forEach(function(hs){
+        var ln=Array.isArray(hs)?hs[hs.length-1]:null; if(ln && typeof ln==='object' && /^Horário mudou de /.test(String(ln.acao||''))) ln.soRefeicao=true;
+      });
       // O antigo leva o que o formulário mudou além do horário (a dose vale na próxima dose, A4); o que toca hoje fica.
       var velho=Object.assign({}, it);
       velho.horarios=antes;
