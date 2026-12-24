@@ -1947,6 +1947,280 @@ prova('V7-u-diff', 'QA6128v6-01 e 06: medDiffAcaoDaTela pelo item inteiro — o 
   assert.deepStrictEqual(L, [false, false, true], 'a linha «outros dados» conta; o estoque sozinho continua sem contar');
 });
 
+// ================================================================== volta 8 do dev (QA independente, volta 7): as provas Q7-* do QA, copiadas como V8-*
+// (QA6128v7-01: a refeição mudada em Configurações; QA6128v7-02: as formas de dado antigo que a tela não mostra), e as V8-* novas
+const V8_LEGADO = [
+  ['o tipo «Suplemento» com maiúscula', { tipo: 'Suplemento' }],
+  ['o tipo «suplemento » com espaço', { tipo: 'suplemento ' }],
+  ['a frequência com um campo a mais ({tipo:alternado, desde})', { freq: { tipo: 'alternado', dias: [], desde: '2026-11-18' } }],
+  ['os dias com um conhecido e um que nenhum botão acende («seg», «Dom»)', { freq: { tipo: 'dias', dias: ['seg', 'Dom'] } }],
+  ['a frequência com um tipo que o formulário não conhece («semanal»)', { freq: { tipo: 'semanal', dias: ['seg'] } }],
+  ['a origem que nenhum botão conhece («checkin»)', { origem: 'checkin' }],
+  ['o horário escrito («06:00», «noite»)', { horarios: ['06:00', '22:00', 'noite'] }],
+  ['o estoque «pote» sem o nível', { estoque: { modo: 'naocontavel' } }],
+  ['o estoque com a quantidade como texto («20»)', { estoque: { modo: 'contavel', inicial: '20', restante: 20 } }],
+  ['o «uso contínuo» como texto «false»', { continuo: 'false' }],
+  ['o «tomar até» no futuro com uso contínuo desligado', { continuo: false, dataFim: '2026-12-30' }],
+  ['a observação com espaço sobrando', { obs: ' Com comida Teste ' }],
+];
+prova('V8-legado-sem-mudar', 'QA6128v7 (a Q7 do QA): o «Salvar agenda» sem mudar nada, com formas de dado antigo que a matriz do dev não tem: nenhuma linha e o Colírio da estadia passada não toca', async () => {
+  const { page } = await pagina('v8leg', DIA + 'T09:30:00-03:00', casa());
+  const out = [];
+  for (const [oque, extra] of V8_LEGADO) {
+    await v7Repor(page, v7Base(extra));
+    await v7Plantao(page, '');
+    const h = (await histDe(page, K.dolly)).col1 || [];
+    out.push([oque, h.slice(1), colDe(await montarFila(page))]);
+  }
+  console.log('      [v8-legado] ' + out.map((o) => o[0] + ': ' + (o[1].join(' | ') || 'nenhuma linha') + (o[2].length ? ' · TOCA' : ' · não toca')).join('\n      [v8-legado] '));
+  // o estoque «pote» sem o nível e a quantidade como texto gravam só «Alterou estoque», que não é receita e não toca (decisão da volta 2;
+  // registrado no Dev Agent Record, volta 8): o QA também o aceitou na volta 7
+  const SO_ESTOQUE = { 'o estoque «pote» sem o nível': 1, 'o estoque com a quantidade como texto («20»)': 1 };
+  assert.deepStrictEqual(out, V8_LEGADO.map((c) => [c[0], SO_ESTOQUE[c[0]] ? ['Alterou estoque'] : [], []]));
+});
+// a Ficha salva de verdade porque o Zenrelia (confirmado) muda; o Colírio antigo fica como estava, ou muda só numa chave que o
+// resumo da Ficha não vê
+async function v8Ficha(page, mexerCol) {
+  return avaliar(page, async (mx) => {
+    try {
+      pelAtual = PELUDINHOS.filter((p) => p.n === 'Dolly Teste')[0];
+      ['fmedItens', 'fmed-status'].forEach((id) => { if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); } });
+      zPergunta = function () { return Promise.resolve(true); };
+      FMED_KEY = ''; fmedRender(); await new Promise((ok) => setTimeout(ok, 800));
+      const z = document.querySelector('#fmedItens .magitem[data-id="zen1"]'); if (!z) return 'sem a linha zen1';
+      z.querySelector('[data-c=q]').value = '2';
+      const row = document.querySelector('#fmedItens .magitem[data-id="col1"]'); if (!row) return 'sem a linha col1';
+      (new Function('row', mx))(row);
+      await fmedSalvar(); await new Promise((ok) => setTimeout(ok, 1500));
+      return (document.getElementById('fmed-status') || {}).textContent || '';
+    } catch (e) { return 'ERRO ' + e.message; }
+  }, mexerCol);
+}
+const V8_FICHA_SEM = [
+  ['uso contínuo', {}],
+  ['«tomar até» 25/12', FIM],
+  ['só domingo', DOM],
+  ['antes do jantar', QJ],
+  ['pomada', POMADA],
+  ['dia sim, dia não', { freq: { tipo: 'alternado', dias: [] } }],
+  ['suplemento, receita da vet, com observação e para quê', { tipo: 'suplemento', origem: 'vet', obs: 'Com comida Teste', motivo: 'olho Teste' }],
+  ['estoque contado', { estoque: { modo: 'contavel', inicial: 20, restante: 14 } }],
+];
+prova('V8-ficha-outro-muda', 'QA6128v7 (a Q7 do QA): a Ficha «Salvar medicamentos» mudando só o Zenrelia (a Ficha grava todos): o Colírio da estadia passada, em cada forma válida, não ganha linha e não toca', async () => {
+  const S = casa(); S.papel = 'gestao';
+  const { page } = await pagina('v8fo', DIA + 'T09:30:00-03:00', S);
+  const out = [];
+  for (const [oque, extra] of V8_FICHA_SEM) {
+    await v7Repor(page, v7Base(extra));
+    const st = await v8Ficha(page, '');
+    await page.clock.fastForward(4000); await esperar(300);
+    const h = await histDe(page, K.dolly);
+    out.push([oque, (h.col1 || []).slice(1), colDe(await montarFila(page)), /ERRO|sem a linha|✋|Não consegui/.test(st) ? st : '', (h.zen1 || []).slice(-1)[0] || '']);
+  }
+  console.log('      [v8-ficha-sem] ' + out.map((o) => o[0] + ': ' + (o[1].join(' | ') || 'nenhuma linha') + (o[2].length ? ' · TOCA' : ' · não toca') + ' · zen1: ' + o[4] + (o[3] ? ' · ' + o[3] : '')).join('\n      [v8-ficha-sem] '));
+  assert.deepStrictEqual(out.map((o) => [o[0], o[1], o[2], o[3], o[4]]), V8_FICHA_SEM.map((c) => [c[0], [], [], '', 'Alterou dose (ficha)']));
+});
+const V8_FICHA_COM = [
+  ['a observação', {}, VALOR('obs', 'Com comida Teste'), 'Alterou observação (ficha)'],
+  ['o tipo', {}, BOTAO('.mag-tipo button', 'Suplemento'), 'Alterou outros dados (ficha)'],
+  ['a origem', {}, "row.querySelector('.mag-origem button[data-o=vet]').click();", 'Alterou origem (ficha)'],
+  ['o «tomar até»', FIM, VALOR('fim', '2026-12-30'), 'Alterou período (ficha)'],
+  ['o «uso contínuo» desligado e «tomar até» 27/12', {}, CONT(false) + VALOR('fim', '2026-12-27'), 'Alterou período (ficha)'],
+  ['a frequência de volta a todos os dias', DOM, FREQ('diario'), 'Alterou período (ficha)'],
+  ['o início apagado', {}, VALOR('ini', ''), null],
+];
+prova('V8-ficha-com-outro', 'QA6128v7 (a Q7 do QA): a Ficha salva (o Zenrelia muda) e o Colírio da estadia passada muda só numa chave que o resumo da Ficha não vê: a linha « (ficha)» vai para o histórico e o Colírio toca (o início apagado a Ficha barra: «DESDE QUANDO»)', async () => {
+  const S = casa(); S.papel = 'gestao';
+  const { page } = await pagina('v8fc', DIA + 'T09:30:00-03:00', S);
+  const out = [];
+  for (const [oque, antes, mexer, linha] of V8_FICHA_COM) {
+    await v7Repor(page, v7Base(antes));
+    const st = await v8Ficha(page, mexer);
+    await page.clock.fastForward(4000); await esperar(300);
+    const h = await histDe(page, K.dolly);
+    out.push([oque, (h.col1 || []).slice(1), colDe(await montarFila(page)).length > 0, /✋/.test(st) ? 'barrou' : '']);
+  }
+  console.log('      [v8-ficha-com] ' + out.map((o) => o[0] + ': ' + (o[1].join(' | ') || 'nenhuma linha') + (o[2] ? ' · TOCA' : ' · não toca') + (o[3] ? ' · ' + o[3] : '')).join('\n      [v8-ficha-com] '));
+  assert.deepStrictEqual(out, V8_FICHA_COM.map((c) => [c[0], c[3] ? [c[3]] : [], !!c[3], c[3] ? '' : 'barrou']));
+});
+// o Plantão mudando o Zenrelia e deixando o Colírio: o Colírio (de cada forma) não ganha linha
+prova('V8-agenda-outro-muda', 'QA6128v7 (a Q7 do QA): o Plantão «Salvar agenda» mudando só o Zenrelia: o Colírio da estadia passada, em cada forma válida, não ganha linha e não toca', async () => {
+  const { page } = await pagina('v8ao', DIA + 'T09:30:00-03:00', casa());
+  const out = [];
+  for (const [oque, extra] of V8_FICHA_SEM) {
+    await v7Repor(page, v7Base(extra));
+    const aberta = await avaliar(page, () => document.getElementById('hosp-ficha').style.display === 'block' && (currentHosp || {}).nome === 'Dolly Teste');
+    if (!aberta) await tocarHospede(page, 'Dolly Teste');
+    const e1 = await avaliar(page, async () => {
+      aplicarLogin({ monId: 'teste-gestao', pessoa: 'Gestão Teste', nome: 'Gestão', role: 'gestao' });
+      try {
+        carregarMedAgenda(); await new Promise((ok) => setTimeout(ok, 500));
+        renderMedAgenda(); await new Promise((ok) => setTimeout(ok, 300));
+        const z = document.querySelector('#magItens .magitem[data-id="zen1"]'); if (!z) return 'sem zen1';
+        z.querySelector('[data-c=q]').value = '2';
+        const p = salvarMedAgenda(); if (p && p.then) await p;
+      } catch (e) { return 'ERRO ' + e.message; }
+      await new Promise((ok) => setTimeout(ok, 1500)); return '';
+    });
+    await page.clock.fastForward(4000); await esperar(300); await semAlarme(page);
+    const h = await histDe(page, K.dolly);
+    out.push([oque, (h.col1 || []).slice(1), colDe(await montarFila(page)), e1, (h.zen1 || []).slice(-1)[0] || '']);
+  }
+  console.log('      [v8-agenda-sem] ' + out.map((o) => o[0] + ': ' + (o[1].join(' | ') || 'nenhuma linha') + (o[2].length ? ' · TOCA' : ' · não toca') + ' · zen1: ' + o[4]).join('\n      [v8-agenda-sem] '));
+  assert.deepStrictEqual(out, V8_FICHA_SEM.map((c) => [c[0], [], [], '', 'Alterou dose']));
+});
+prova('V8-u-linhas', 'QA6128v7 (a Q7 do QA): a medLinhaNaoMuda — «Alterou estoque, período» e «Alterou estoque, outros dados» contam (só o estoque sozinho não); a medDiffAcaoDaTela com o «uso contínuo» desligado mantendo o «tomar até» velho conta', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => {
+    const b = { nome: 'X', q: '1', u: 'gota', horarios: ['08:00'], tipo: 'medicamento', origem: 'tutor', dataInicio: '2026-11-18', continuo: true, dataFim: '2026-12-01' };
+    const it = Object.assign({}, b); delete it.continuo;
+    return [medLinhaNaoMuda('Alterou estoque, período'), medLinhaNaoMuda('Alterou estoque, outros dados (ficha)'), medLinhaNaoMuda('Alterou estoque (ficha)'),
+      medDiffAcaoDaTela(b, it), medDiffAcaoDaTela(b, Object.assign({}, b, { xpto: 'Teste' }))];
+  });
+  assert.deepStrictEqual(r, [false, false, true, 'Alterou período', 'Alterou outros dados']);
+});
+prova('V8-refeicao-mudou', 'QA6128v7 (a Q7 do QA): o horário do jantar muda em Configurações (19:30) e o Plantão salva a agenda SEM mexer no Colírio antigo ligado ao jantar: nenhuma linha e não toca', async () => {
+  const { page } = await pagina('v8ref', DIA + 'T09:30:00-03:00', casa());
+  await v7Repor(page, v7Base(QJ));
+  const antes = await avaliar(page, () => { const a = REF_HORAS.jantar; REF_HORAS = Object.assign({}, REF_HORAS, { jantar: '19:30' }); return a; });
+  await v7Plantao(page, '');
+  const h = (await histDe(page, K.dolly)).col1 || [];
+  const it = await colItem(page);
+  const F = colDe(await montarFila(page));
+  console.log('      [v8-ref] jantar antes ' + antes + ' · linhas: ' + (h.slice(1).join(' | ') || 'nenhuma') + ' · horários no banco: ' + JSON.stringify(it.horarios) + (F.length ? ' · TOCA ' + F.join(',') : ' · não toca'));
+  assert.deepStrictEqual([h.slice(1), F], [[], []]);
+});
+prova('V8-refeicao-ficha', 'QA6128v7-01 (a Q7 do QA; AC3, a última frase): o jantar muda em Configurações (19:30) e a Ficha salva mudando só o Zenrelia: o Colírio antigo ligado ao jantar não ganha linha e não toca', async () => {
+  const S = casa(); S.papel = 'gestao';
+  const { page } = await pagina('v8reff', DIA + 'T09:30:00-03:00', S);
+  await v7Repor(page, v7Base(QJ));
+  await avaliar(page, () => { REF_HORAS = Object.assign({}, REF_HORAS, { jantar: '19:30' }); });
+  const st = await v8Ficha(page, '');
+  await page.clock.fastForward(4000); await esperar(300);
+  const h = await histDe(page, K.dolly);
+  const F = colDe(await montarFila(page));
+  console.log('      [v8-ref-ficha] ' + st.slice(0, 80) + ' · col1: ' + ((h.col1 || []).slice(1).join(' | ') || 'nenhuma') + ' · zen1: ' + (h.zen1 || []).slice(-1)[0] + (F.length ? ' · TOCA ' + F.join(',') : ' · não toca'));
+  assert.deepStrictEqual([(h.col1 || []).slice(1), F], [[], []]);
+});
+
+// QA6128v7-01: com o jantar mudado em Configurações (19:30), mudar de verdade o «quando» do Colírio da estadia passada continua gravando a
+// linha e tocando, pelas duas portas; salvar a Ficha sem mudar nada não grava linha no Colírio
+const V8_REF = [
+  ['quando.min', '30 → 15 min antes do jantar', QUANDO('min', '15')],
+  ['quando.rel', 'antes → depois do jantar', QUANDO('rel', 'depois')],
+  ['quando.ref', 'jantar → almoço', QUANDO('ref', 'almoco')],
+  ['quando.ref', 'jantar → horário fixo (a caixa mostra 18:00, a hora gravada)', QUANDO('ref', 'fixo')],
+];
+const v8Jantar = (page, h) => avaliar(page, (hh) => { REF_HORAS = Object.assign({}, REF_HORAS, { jantar: hh }); return REF_HORAS.jantar; }, h);
+prova('V8-refeicao-matriz', 'QA6128v7-01: o jantar mudado em Configurações (19:30) e o «quando» do Colírio da estadia passada mudado de verdade (os minutos, o antes/depois, a refeição, o horário fixo): o Plantão grava «Alterou horário, quando dar» e o Colírio toca na hora nova', async () => {
+  const { page } = await pagina('v8refm', DIA + 'T09:30:00-03:00', casa());
+  const out = [];
+  for (const [chave, oque, mexer] of V8_REF) {
+    await v7Repor(page, v7Base(QJ));
+    await v8Jantar(page, '19:30');
+    await v7Plantao(page, mexer);
+    const h = (await histDe(page, K.dolly)).col1 || [];
+    const it = await colItem(page);
+    out.push([chave, oque, h.slice(1), colDe(await montarFila(page)).map((x) => x.split('|')[1]), it.horarios]);
+  }
+  await v8Jantar(page, '18:30');
+  console.log('      [v8-ref-agenda] ' + out.map((o) => o[1] + ': ' + (o[2].join(' | ') || 'nenhuma') + ' · banco ' + JSON.stringify(o[4]) + (o[3].length ? ' · TOCA ' + o[3].join(',') : ' · não toca')).join('\n      [v8-ref-agenda] '));
+  assert.deepStrictEqual(out.map((o) => [o[0], o[2], o[3]]), [
+    ['quando.min', ['Alterou horário, quando dar'], ['19:15']],
+    ['quando.rel', ['Alterou horário, quando dar'], ['20:00']],
+    ['quando.ref', ['Alterou horário, quando dar'], ['11:30']],
+    ['quando.ref', ['Alterou horário, quando dar'], ['18:00']],
+  ]);
+});
+prova('V8-refeicao-ficha-matriz', 'QA6128v7-01: pela Ficha, com o jantar mudado (19:30): o «quando» mudado de verdade grava « (ficha)» e toca; a Ficha salva sem mudar nada (nem o Zenrelia): o Colírio fica sem linha e não toca', async () => {
+  const S = casa(); S.papel = 'gestao';
+  const { page } = await pagina('v8reffm', DIA + 'T09:30:00-03:00', S);
+  const fichaSalva = (mx) => avaliar(page, async (m) => {
+    try {
+      pelAtual = PELUDINHOS.filter((p) => p.n === 'Dolly Teste')[0];
+      ['fmedItens', 'fmed-status'].forEach((id) => { if (!document.getElementById(id)) { const d = document.createElement('div'); d.id = id; document.body.appendChild(d); } });
+      zPergunta = function () { return Promise.resolve(true); };
+      FMED_KEY = ''; fmedRender(); await new Promise((ok) => setTimeout(ok, 800));
+      const row = document.querySelector('#fmedItens .magitem[data-id="col1"]'); if (!row) return 'sem a linha col1';
+      (new Function('row', m))(row);
+      await fmedSalvar(); await new Promise((ok) => setTimeout(ok, 1500));
+      return (document.getElementById('fmed-status') || {}).textContent || '';
+    } catch (e) { return 'ERRO ' + e.message; }
+  }, mx);
+  const out = [];
+  for (const [oque, mexer] of [['30 → 15 min antes do jantar', QUANDO('min', '15')], ['nada mudado', '']]) {
+    await v7Repor(page, v7Base(QJ));
+    await v8Jantar(page, '19:30');
+    const st = await fichaSalva(mexer);
+    await page.clock.fastForward(4000); await esperar(300);
+    const h = await histDe(page, K.dolly);
+    out.push([oque, (h.col1 || []).slice(1), colDe(await montarFila(page)).map((x) => x.split('|')[1]), /ERRO|sem a linha|✋/.test(st) ? st : '', (h.zen1 || []).slice(1)]);
+  }
+  await v8Jantar(page, '18:30');
+  console.log('      [v8-ref-ficha] ' + out.map((o) => o[0] + ': ' + (o[1].join(' | ') || 'nenhuma') + (o[2].length ? ' · TOCA ' + o[2].join(',') : ' · não toca') + ' · zen1: ' + (o[4].join(' | ') || 'nenhuma') + (o[3] ? ' · ' + o[3] : '')).join('\n      [v8-ref-ficha] '));
+  assert.deepStrictEqual(out, [['30 → 15 min antes do jantar', ['Alterou horário, quando dar (ficha)'], ['19:15'], '', []], ['nada mudado', [], [], '', []]]);
+});
+prova('V8-refeicao-checkin', 'QA6128v7-01 (a comparação do check-in, ciMedPreparar): com o jantar mudado (19:30), o Colírio antigo ligado ao jantar trazido sem mudar não ganha «Alterou horário (check-in)»; com os minutos mudados ganha «Alterou horário, quando dar (check-in)»', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, async (k) => {
+    const antes = REF_HORAS.jantar; REF_HORAS = Object.assign({}, REF_HORAS, { jantar: '19:30' });
+    const guardado = { nome: 'Colírio Optvet Teste', q: '1', u: 'gota', horarios: ['18:00'], quando: { min: 30, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', tipo: 'medicamento', origem: 'tutor', continuo: true, dataInicio: '2026-11-18', historico: [{ quem: 'R', quando: '18/11 10:00', acao: 'Lançou' }] };
+    const daTela = (min) => { const q = { min: min, ref: 'jantar', rel: 'antes' }; return { nome: 'Colírio Optvet Teste', q: '1', u: 'gota', horarios: [medQuandoHorario(q)], quando: q, derivado_de: 'quando', tipo: 'medicamento', origem: 'tutor', continuo: true, dataInicio: '2026-11-18' }; };
+    const uma = async (min) => {
+      const P = { key: k, meds: { col1: daTela(min) }, medLido: { key: k, itens: { col1: JSON.parse(JSON.stringify(guardado)) } }, medCarregados: {} };
+      let res;
+      try { res = await ciMedPreparar('novo', P); } catch (e) { return 'ERRO ' + e.message; }
+      if (!res || !res.ok) return 'não preparou: ' + JSON.stringify(res && (res.recusa || (res.erro && res.erro.message)));
+      return ((P.medFinal.col1 || {}).historico || []).map((h) => h.acao).slice(1);
+    };
+    const out = [await uma(30), await uma(15)];
+    REF_HORAS = Object.assign({}, REF_HORAS, { jantar: antes });
+    return out;
+  }, K.dolly);
+  assert.deepStrictEqual(r, [[], ['Alterou horário, quando dar (check-in)']]);
+});
+prova('V8-u-diff', 'QA6128v7-01 e 02: medDiffAcaoDaTela e a linha do check-in — a hora derivada da refeição pelos dois lados (o jantar mudado não é mudança; os minutos, sim); o tipo como a tela acende; a origem que não tem botão é «tutor»; o horário escrito não conta; os dias sem botão não contam; na frequência, o campo a mais conta só quando o formulário o manda', async () => {
+  const { page } = await casaA();
+  const r = await avaliar(page, () => {
+    const antes = REF_HORAS.jantar;
+    const b = { nome: 'X', q: '1', u: 'gota', horarios: ['08:00'], tipo: 'medicamento', origem: 'tutor', dataInicio: '2026-11-18', continuo: true };
+    const m = (o) => Object.assign({}, b, o);
+    const QJ8 = (min, h) => ({ quando: { min: min, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', horarios: [h] });
+    const ck = (p, n) => medDiffAcao(medNormParaDiff(p), medNormParaDiff(n));
+    REF_HORAS = Object.assign({}, REF_HORAS, { jantar: '19:30' });
+    const out = [
+      medDiffAcaoDaTela(m(QJ8(30, '18:00')), m(QJ8(30, '19:00'))),                         // 0 o jantar mudou em Configurações: nada
+      medDiffAcaoDaTela(m(QJ8(30, '18:00')), m(QJ8(15, '19:15'))),                         // 1 os minutos mudaram: conta
+      ck(m(QJ8(30, '18:00')), m(QJ8(30, '19:00'))),                                         // 2 a linha do check-in: nada
+      ck(m(QJ8(30, '18:00')), m(QJ8(15, '19:15'))),                                         // 3 a linha do check-in: conta
+      medDiffAcaoDaTela(m({ quando: { ref: 'jantar', rel: 'antes' }, horarios: ['18:30'] }), m(QJ8(45, '18:45'))),  // 4 sem o min (vale 45): nada
+      medDiffAcaoDaTela(m({ quando: { ref: 'ceia', rel: 'antes', min: 0 }, horarios: ['21:00'] }), m({ quando: { ref: 'ceia', rel: 'antes', min: 0 }, horarios: ['22:00'] })),  // 5 refeição sem hora: vale a hora gravada
+    ];
+    REF_HORAS = Object.assign({}, REF_HORAS, { jantar: antes });
+    return out.concat([
+      medDiffAcaoDaTela(m({ tipo: 'Suplemento' }), m({})),                                  // 6 nenhum botão acende: o formulário grava «medicamento»
+      medDiffAcaoDaTela(m({ tipo: 'Suplemento' }), m({ tipo: 'suplemento' })),               // 7 a pessoa tocou em Suplemento: conta
+      medDiffAcaoDaTela(m({ tipo: 'suplemento' }), m({})),                                  // 8 suplemento → medicamento: conta
+      medDiffAcaoDaTela(m({ origem: 'checkin' }), m({})),                                   // 9 a origem sem botão: «tutor»
+      medDiffAcaoDaTela(m({ origem: 'checkin' }), m({ origem: 'vet' })),                    // 10 a pessoa tocou em Receita da vet: conta
+      medDiffAcaoDaTela(m({ horarios: ['06:00', 'noite'] }), m({ horarios: ['06:00'] })),    // 11 o horário escrito: o formulário não o grava
+      medDiffAcaoDaTela(m({ horarios: ['06:00', 'noite'] }), m({ horarios: ['06:00', '21:00'] })),  // 12 a pessoa pôs uma hora: conta
+      medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: ['seg', 'Dom'] } }), m({ freq: { tipo: 'dias', dias: ['seg'] } })),          // 13 «Dom» sem botão
+      medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: ['seg', 'Dom'] } }), m({ freq: { tipo: 'dias', dias: ['seg', 'ter'] } })),   // 14 a pessoa acendeu a terça: conta
+      medDiffAcaoDaTela(m({ freq: { tipo: 'alternado', dias: [], desde: '2026-11-18' } }), m({ freq: { tipo: 'alternado', dias: [] } })),  // 15 o campo que a tela não mostra
+      medDiffAcaoDaTela(m({ freq: { tipo: 'alternado', ref: 'a' } }), m({ freq: { tipo: 'alternado', ref: 'b' } })),                 // 16 o campo que o formulário manda conta (QA6128v6-06)
+      medDiffAcaoDaTela(m({ freq: { tipo: 'alternado', dias: [], desde: '2026-11-18' } }), m({ freq: { tipo: 'dias', dias: ['dom'] } })),  // 17 o tipo mudou: conta
+      medDiffAcaoDaTela(m({ freq: { tipo: 'dias', dias: ['Dom'] } }), m({})),               // 18 só «Dom»: nenhum dia com botão, é «todos os dias»
+      medDiffAcaoDaTela(m({ origem: 'familia' }), m({})),                                   // 19 os três botões de origem contam: família → tutor
+      medDiffAcaoDaTela(m({ origem: 'vet' }), m({ origem: 'familia' })),                    // 20 vet → família
+      medDiffAcaoDaTela(m({ tipo: 'suplemento ' }), m({})),                                 // 21 «suplemento » com espaço: nenhum botão acende
+    ]);
+  });
+  assert.deepStrictEqual(r, [null, 'Alterou horário, quando dar', null, 'Alterou horário, quando dar', null, 'Alterou horário',
+    null, 'Alterou outros dados', 'Alterou outros dados', null, 'Alterou origem', null, 'Alterou horário', null, 'Alterou período', null, 'Alterou período', 'Alterou período', null,
+    'Alterou origem', 'Alterou origem', null]);
+});
+
 // ================================================================== rodar
 (async () => {
   let ok = 0, falhou = 0, pulou = 0; const nomes = [];
