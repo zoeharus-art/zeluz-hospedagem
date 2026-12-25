@@ -2577,6 +2577,8 @@ const V11_ESTOQUE_E = [
   ['o estoque e o «tomar até» (uso contínuo desligado)', { estoque: { modo: 'contavel', inicial: 30, restante: 30 } }, VALOR('einicial', '40') + CONT(false) + VALOR('fim', '2026-12-27')],
   ['o estoque e o tipo', { estoque: { modo: 'contavel', inicial: 30, restante: 30 } }, VALOR('einicial', '40') + BOTAO('.mag-tipo button', 'Suplemento')],
   ['o estoque e o local da pomada', { u: 'pomada', q: '', local: 'orelha direita', estoque: { modo: 'contavel', inicial: 30, restante: 30 } }, VALOR('einicial', '40') + VALOR('local', 'orelha esquerda')],
+  // QA6128v11-01: o nome entra na linha como «dose» («Alterou dose, estoque»), mas a medDoseMudouNaTroca só olha a quantidade e a medida
+  ['o estoque e o nome', { estoque: { modo: 'contavel', inicial: 30, restante: 30 } }, VALOR('einicial', '40') + VALOR('m', 'Colírio Outro Teste')],
 ];
 for (const [id, hora, porta] of [['V11-estoque-e-noite', '21:00', 'plantao'], ['V11-estoque-e-madrugada', '05:30', 'plantao'], ['V11-estoque-e-noite-ficha', '21:00', 'ficha'], ['V11-estoque-e-madrugada-ficha', '05:30', 'ficha']]) {
   prova(id, 'QA6128v10-01 (contra o falso negativo): às ' + hora + ', com o jantar a 19:30, pel' + (porta === 'ficha' ? 'a Ficha' : 'o Plantão') + ', o estoque mudado junto com outro campo de verdade faz o Colírio da estadia passada valer (toca), e a linha não leva a marca', async () => {
@@ -2617,15 +2619,19 @@ prova('V11-u-estoque', 'QA6128v10-01 e 02 — puras: a mcrAgendaRegua às 21:00 
     const antes = REF_HORAS.jantar; REF_HORAS = Object.assign({}, REF_HORAS, { jantar: '19:30' });
     const b = { nome: 'Colírio Teste', q: '1', u: 'gota', tipo: 'medicamento', origem: 'tutor', continuo: true, dataInicio: '2026-11-18', quando: { min: 30, ref: 'jantar', rel: 'antes' }, derivado_de: 'quando', horarios: ['18:00'], estoque: { modo: 'contavel', inicial: 30, restante: 30 }, historico: [{ quem: 'R', quando: '18/11 10:00', acao: 'Lançou', ts: new Date('2026-11-18T10:00:00-03:00').getTime() }] };
     const tela = (mud) => { const it = Object.assign({}, b, mud || {}); it.horarios = [medQuandoHorario(it.quando)]; return it; };
-    const caso = (min, porta, mud) => { const g = mcrAgendaRegua({ col1: tela(mud) }, { col1: b }, {}, dia, min, 'Teste', '20/12 21:00', 1, porta); const L = ((g.itens.col1 || {}).historico || []).slice(1); return [min, porta || '-', JSON.stringify(mud), !!g.trocados.col1, L.some((x) => x.soRefeicao === true)]; };
+    const caso = (min, porta, mud, base) => { const bb = Object.assign({}, b, base || {}); const it = Object.assign({}, bb, mud || {}); it.horarios = [medQuandoHorario(it.quando)]; const g = mcrAgendaRegua({ col1: it }, { col1: bb }, {}, dia, min, 'Teste', '20/12 21:00', 1, porta); const L = ((g.itens.col1 || {}).historico || []).slice(1); return [min, porta || '-', JSON.stringify(mud), !!g.trocados.col1, L.some((x) => x.soRefeicao === true)]; };
     const so = [], junto = [], reais = [];
     const EST = [{ estoque: { modo: 'contavel', inicial: 40, restante: 40 } }, { estoque: { modo: 'naocontavel', nivel: 'metade' } }];
-    const JUNTO = [{ obs: 'y' }, { q: '2' }, { motivo: 'x' }, { origem: 'vet' }, { quando: { min: 15, ref: 'jantar', rel: 'antes' } }];
+    // QA6128v11-02 (de quebra): o estoque de antes em outro modo (o pote → contável; sem estoque → contável) também é estoque sozinho
+    const SO_BASE = [[{ estoque: { modo: 'naocontavel', nivel: 'metade' } }, { estoque: { modo: 'contavel', inicial: 20, restante: 20 } }], [{ estoque: undefined }, { estoque: { modo: 'contavel', inicial: 20, restante: 20 } }]];
+    // QA6128v11-01: o nome e a medida («Alterou dose, estoque») e o antes → depois, junto com o estoque, não levam a marca
+    const JUNTO = [{ obs: 'y' }, { q: '2' }, { motivo: 'x' }, { origem: 'vet' }, { quando: { min: 15, ref: 'jantar', rel: 'antes' } }, { nome: 'Outro Teste' }, { u: 'ml' }, { quando: { min: 30, ref: 'jantar', rel: 'depois' } }];
     // o que vem DEPOIS do estoque na linha da tela (o período, os «outros dados»); o check-in não compara esses (a medDiffAcao)
-    const JUNTO_TELA = [{ dataInicio: '2026-11-19' }, { continuo: false, dataFim: '2026-12-27' }, { freq: { tipo: 'alternado', dias: [] } }, { tipo: 'suplemento' }];
+    const JUNTO_TELA = [{ dataInicio: '2026-11-19' }, { continuo: false, dataFim: '2026-12-27' }, { freq: { tipo: 'alternado', dias: [] } }, { tipo: 'suplemento' }, { freq: { tipo: 'dias', dias: ['seg', 'dom'] } }, { extraTeste: 'x' }];
     const REAIS = [{ tipo: 'suplemento' }, { freq: { tipo: 'alternado', dias: [] } }, { continuo: false, dataFim: '2026-12-27' }, { dataInicio: '2026-11-19' }, { origem: 'vet' }, { motivo: 'x' }, { obs: 'y' }, { nome: 'Outro Teste' }, { u: 'ml' }, { freq: { tipo: 'dias', dias: ['seg'] } }];
     [1260, 330].forEach((min) => { [undefined, 'plantao', 'ficha', 'vet', 'checkin'].forEach((porta) => {
       EST.forEach((e) => { so.push(caso(min, porta, e)); });
+      SO_BASE.forEach(([base, m]) => { so.push(caso(min, porta, m, base)); });
       JUNTO.forEach((j) => { junto.push(caso(min, porta, Object.assign({}, EST[0], j))); });
       if (porta !== 'checkin') JUNTO_TELA.forEach((j) => { junto.push(caso(min, porta, Object.assign({}, EST[0], j))); });
       if (porta !== 'checkin') REAIS.forEach((m) => { reais.push(caso(min, porta, m)); });
@@ -2639,15 +2645,18 @@ prova('V11-u-estoque', 'QA6128v10-01 e 02 — puras: a mcrAgendaRegua às 21:00 
       medTrocaSoDaRefeicao(p, Object.assign({}, it, EST[0]), ['19:15'], 'plantao'),
       medDiffAcaoDaTela(p, Object.assign({}, it, EST[0])),
       medLinhaNaoMuda(medDiffAcaoDaTela(p, Object.assign({}, it, EST[0]))),
+      medDiffAcaoDaTela(p, Object.assign({}, it, EST[0], { nome: 'Outro Teste' })),
+      medTrocaSoDaRefeicao(p, Object.assign({}, it, EST[0], { nome: 'Outro Teste' }), it.horarios, 'plantao'),
+      medTrocaSoDaRefeicao(p, Object.assign({}, it, EST[0], { nome: 'Outro Teste' }), it.horarios, 'checkin'),
     ];
     REF_HORAS = Object.assign({}, REF_HORAS, { jantar: antes });
     return { so, junto, reais, fn };
   }, DIA);
   const ruins = r.so.filter((x) => !x[3] || !x[4]).concat(r.junto.filter((x) => !x[3] || x[4])).concat(r.reais.filter((x) => !x[3] || x[4]));
   console.log('      [v11-u-estoque] ' + r.so.length + ' + ' + r.junto.length + ' + ' + r.reais.length + ' casos; ruins: ' + JSON.stringify(ruins) + ' · fn ' + JSON.stringify(r.fn));
-  assert.deepStrictEqual([r.so.length, r.junto.length, r.reais.length], [20, 82, 80]);
+  assert.deepStrictEqual([r.so.length, r.junto.length, r.reais.length], [40, 128, 80]);
   assert.deepStrictEqual(ruins, []);
-  assert.deepStrictEqual(r.fn, [true, false, true, false, false, 'Alterou estoque', true]);
+  assert.deepStrictEqual(r.fn, [true, false, true, false, false, 'Alterou estoque', true, 'Alterou dose, estoque', false, false]);
 });
 
 // ================================================================== rodar
