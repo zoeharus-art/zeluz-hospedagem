@@ -89325,13 +89325,17 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // normalizada que a comparação da porta usa (medNormParaDiff: o min que falta vale 45, como o formulário; o min como texto, o rel que
   // falta), e não pela medQuandoRegra crua (que lê o min que falta como 0 e continua igual para os outros chamadores). Assim não existe
   // uma segunda régua: se a comparação da porta não vê mudança, a regra da refeição também é a mesma.
+  // Volta 11 (QA6128v10-01): o estoque mudado junto (só ele: «Alterou estoque», exatamente) também deixa a marca. O estoque sozinho
+  // não faz o remédio da vez passada tocar (medLinhaNaoMuda, volta 2); sem isto, mudar só a quantidade à noite, com a refeição mudada
+  // em Configurações, tirava a marca da troca e o remédio antigo voltava a tocar. O estoque com qualquer outra coisa junto
+  // («Alterou dose, estoque», «Alterou observação, estoque») não é só estoque: a troca conta.
   function medTrocaSoDaRefeicao(p, it, depois, porta){
     if(!p || typeof p!=='object' || !it || typeof it!=='object') return false;
     var np=medNormParaDiff(p), ni=medNormParaDiff(it);
     if(!np.quando || !ni.quando || JSON.stringify(np.quando)!==JSON.stringify(ni.quando)) return false;
     var hd=medHorariosDe(it); if(!hd.length || !vetMedHorasIguais(hd, depois)) return false;
     var a=(porta==='checkin')?medDiffAcao(np, ni):medDiffAcaoDaTela(p, it);
-    return !a;
+    return !a || a==='Alterou estoque';
   }
   // 6.128 (volta 10, QA6128v9-01) — PURA: a dose mudou na troca por datas? Os dois lados como o formulário os grava (medNormParaDiff: a
   // quantidade e a medida sem o espaço sobrando; na pomada a dose é o local e a quantidade guardada não conta). A dose antiga guardada
