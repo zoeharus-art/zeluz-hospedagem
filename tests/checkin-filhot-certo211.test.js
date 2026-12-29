@@ -746,7 +746,7 @@ prova('J-atrasada', 'a última estadia que chega atrasada não põe quadradinho 
   await segura(); await abreFilhot(page, P.amora, 2); await preenche(page, { saida: '2026-12-22', comida: '70', conf: 'confirmado' }); await salvar(page); await ateOFim(page);
   assert.strictEqual((await tela(page)).salvo, true, await cartaz(page));
   await av(page, () => soltar()); await vai(page, 4);
-  assert.deepStrictEqual(await quads(page), [], 'depois de salvo');
+  assert.deepStrictEqual(await quads(page), ['[x] Mochila preta Teste'], 'depois de salvo: só o que foi gravado');
 });
 for (const [id, abre, extra] of [['J-corrigir', corrigir, { motivo: true }], ['J-acrescentar', acrescentar, {}]]) {
   prova(id, 'reabrir traz juntos os itens gravados (marcados) e os recados; mudar só a saída deixa tudo igual, com a identificação de cada item, e sem pergunta de pertence', async () => {
@@ -869,6 +869,141 @@ prova('J-pernoite', 'a fila de pernoite de quem já veio: datas da noite, quadra
   await abreComPergunta(page, P.bidu); await toca(page, 'Sim, veio sem nada'); await ateOFim(page);
   const a = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1'), f = await av(page, (c) => window.__banco.ler(pernNo(pernHoje()) + '/' + c), chave);
   assert.deepStrictEqual([a.length, a[0].tipo, a[0].entrada, a[0].saida, itens(a[0]), f.status, f.estadiaId, (await doNome(page, P.bidu)).length], [1, 'pernoite', DIA, AMANHA, [], 'checkin_feito', a[0].id, 0]);
+});
+
+// ================================================================== os achados do QA (QA6131-01 a 08)
+const fecha = (page) => av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+// anota os avisos finais (título e linhas), mesmo que outro cartaz venha por cima logo depois
+const anotaAvisos = (page) => av(page, () => { window.__av = []; const z = zAlertao; zAlertao = function (t, l) { window.__av.push([t].concat(l || []).join(' ')); return z.apply(this, arguments); }; });
+const avisos = (page) => av(page, () => window.__av.join(' || '));
+const planoNaFicha = (page, p, q) => av(page, (x) => setPelExtra(PELUDINHOS[idxDe(x.p.n, x.p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '08:00', racao: x.q, natural: '', extra: '' }, almoco: { on: false, hora: '', racao: '', natural: '', extra: '' }, jantar: { on: true, hora: '18:00', racao: x.q, natural: '', extra: '' } }, extras: [] } } }), { p, q });
+for (const [nome, abre, motivo] of [['corrigir', corrigir, true], ['acrescentar', acrescentar, false]]) {
+  prova('Q1-' + nome, 'salvar e, na mesma tela, desmarcar mais um item e salvar de novo: o quadro não diz mais «Modo … ligado», e a janela pergunta «Tirar do check-in?»; «Manter» deixa, «Sim, tirar» tira com o registro', async () => {
+    const page = await abrir();
+    await abre(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', saida: '2026-12-24', pert: null }); await salvar(page);
+    await ateOFim(page, motivo ? [['Por que você está mudando?', 'O tutor avisou']] : []); await fecha(page); await vai(page, 2);
+    const t = await tela(page), jaTinha = ((await estadia(page, '-C1')).correcoes || []).length;
+    assert.deepStrictEqual([t.modo, /Modo (CORRIGIR|ACRESCENTAR) ligado/.test(t.quadro), /já está hospedado/.test(t.quadro), await quads(page)], [[null, null], false, true, ['[x] Comida — saco', '[x] Cama — rosa']], t.quadro);
+    for (const [botao, fica, n] of [['Manter', ['c1:Comida saco', 'c2:Cama rosa'], 0], ['Sim, tirar', ['c1:Comida saco'], 1]]) {
+      await quad(page, 'Cama — rosa'); await salvar(page); await toca(page, '✅ ACRESCENTAR');
+      await demora(page, 'Sai do check-in: Cama — rosa. Não veio?'); await toca(page, botao); await ateOFim(page); await fecha(page);
+      const d = await estadia(page, '-C1');
+      assert.deepStrictEqual([itens(d), (d.correcoes || []).length, d.saida, await quads(page)], [fica, jaTinha + n, '2026-12-24', n ? ['[x] Comida — saco'] : ['[x] Comida — saco', '[x] Cama — rosa']], botao);
+      if (n) assert.deepStrictEqual([d.correcoes[jaTinha].motivo, d.correcoes[jaTinha].mudou], ['O item anotado não veio hoje', ['Pertences: saiu «Cama — rosa»']]);
+    }
+  });
+}
+prova('Q1-novo', 'idem depois do check-in novo: a tela mostra o que ficou gravado, e tirar tudo pergunta só «Tirar do check-in?»; o que a pessoa mexe enquanto grava não se perde', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.amora); await preenche(page, { saida: '2026-12-23', conf: 'confirmado', pert: 'Toalha azul' }); await quad(page, 'Cama — azul'); await salvar(page); await ateOFim(page); await fecha(page);
+  assert.deepStrictEqual([await quads(page), await av(page, () => val('ciPertTexto'))], [['[x] Cama — azul', '[x] Toalha azul'], '']);
+  await quad(page, 'Toalha azul'); await quad(page, 'Cama — azul'); await av(page, () => ciSalvar()); await vai(page, 5); await toca(page, '✅ ACRESCENTAR');
+  assert.ok(/Sai do check-in: Cama — azul; Toalha azul\. Não veio\?/.test(await cartaz(page)), await cartaz(page));
+  await toca(page, 'Sim, tirar'); await ateOFim(page); await fecha(page);
+  const a = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1');
+  assert.deepStrictEqual([a.length, itens(a[0]), a[0].correcoes.length], [1, [], 1]);
+  await acrescentar(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', pert: null }); await av(page, () => segurar('^auaulandia/estadias/-C1#update')); await salvar(page, 2);
+  await quad(page, 'Cama — rosa'); await escreve(page, 'Bola verde'); assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 4); await ateOFim(page); await fecha(page);
+  assert.deepStrictEqual([await quads(page), await av(page, () => val('ciPertTexto')), itens(await estadia(page, '-C1'))], [['[x] Comida — saco', '[ ] Cama — rosa'], 'Bola verde', ['c1:Comida saco', 'c2:Cama rosa']]);
+});
+prova('Q2', 'janela «JÁ ESTÁ HOSPEDADO» › ACRESCENTAR com recado escrito: o de antes continua e o novo entra ao lado, nos três recados; salvar de novo não repete', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.cacau); await preenche(page, { med: 'Sim', conf: 'confirmado', pert: null, obs: 'Trouxe patê novo' });
+  await av(page, () => { document.getElementById('ciMedObs').value = 'Só depois de comer'; document.getElementById('ciAlimObs').value = 'Pote azul'; });
+  for (const n of [1, 2]) {
+    await salvar(page); await toca(page, '✅ ACRESCENTAR'); await ateOFim(page); await fecha(page);
+    const d = await estadia(page, '-C1');
+    assert.deepStrictEqual([d.ficha.obsGeral, d.ficha.medObs, d.ficha.alim.obs, d.correcoes], ['Tutora pediu para ver se manca à noite · Trouxe patê novo', 'Dar o comprimido no patê · Só depois de comer', 'Servir com água morna · Pote azul', undefined], 'vez ' + n);
+  }
+  assert.strictEqual((await av(page, () => window.__pdf)).pop().obs, 'Tutora pediu para ver se manca à noite · Trouxe patê novo', 'a ficha em PDF');
+});
+prova('Q3', 'a mesma janela com a comida da ficha diferente da estadia: sem ninguém mudar a comida na tela, ACRESCENTAR deixa a da estadia e diz; mudada na tela, entra, com o antes e o depois no aviso e no histórico', async () => {
+  const S = casa(); S.estadias['-D1'].ficha.alim.confirmacao = { estado: 'mudou', quem: 'Vet Teste', ts: 9 };
+  const page = await abrir(S); await anotaAvisos(page); const antes = await estadia(page, '-D1');
+  await planoNaFicha(page, P.duda, '61');
+  for (const n of [1, 2]) {
+    if (n === 1) { await abreFilhot(page, P.duda); await preenche(page, { pert: 'Caneca' }); assert.deepStrictEqual([(await tela(page)).cafe, (await tela(page)).marca], ['61', 'Plano Teste']); }
+    await salvar(page);
+    if (n === 1) { assert.ok(/^A comida veio da ficha\. É isso mesmo hoje\?/.test(await cartaz(page)), await cartaz(page)); await toca(page, 'É isso mesmo'); }
+    await toca(page, '✅ ACRESCENTAR'); await ateOFim(page); await fecha(page);
+    const d = await estadia(page, '-D1');
+    assert.deepStrictEqual([d.ficha.alim.refs.fixas, d.ficha.alim.marca, d.ficha.alim.confirmacao, d.correcoes, d.pertences.map((p) => p.nome)], [antes.ficha.alim.refs.fixas, 'Marca Teste', antes.ficha.alim.confirmacao, undefined, ['Caneca']], 'vez ' + n);
+    assert.ok(/A comida continua a que já estava no check-in: Café da manhã \(08:00\): 50g de ração/.test(await avisos(page)), await avisos(page));
+    await av(page, () => { window.__av = []; });
+  }
+  await abreFilhot(page, P.duda); await preenche(page, { comida: '33', conf: 'mudou', pert: null }); await salvar(page); await toca(page, '✅ ACRESCENTAR'); await ateOFim(page);
+  const d = await estadia(page, '-D1'), k = (d.correcoes || [])[0] || {};
+  assert.deepStrictEqual([d.ficha.alim.refs.fixas.cafe.racao, d.ficha.alim.confirmacao.estado, (d.correcoes || []).length, k.antes && k.antes.ficha.alim.refs.fixas.cafe.racao], ['33', 'mudou', 1, '50']);
+  assert.ok(/^Alimentação: .*Café da manhã: 50 g → 33 g de ração/.test(k.mudou[0]) && /A comida mudou: .*50 g → 33 g de ração/.test(await avisos(page)), JSON.stringify([k.mudou, await avisos(page)]));
+});
+prova('Q3-antiga', 'a mesma janela: a estadia antiga (comida no formato velho) não perde a quantidade; a que tinha a comida em branco recebe a da ficha', async () => {
+  const velha = { tipo: 'Ração', marca: 'Marca Velha Teste', unidade: 'gramas', qtd: '35', refeicoes: '2', racaoRefeicoes: { cafe: true, almoco: false, jantar: true } };
+  const comida = async (page) => { const a = (await estadia(page, '-D1')).ficha.alim || {}; return [a.marca || '', String(a.qtd || ''), ((((a.refs || {}).fixas || {}).cafe || {}).racao) || '']; };
+  for (const [gravada, fim] of [
+    [velha, ['Marca Velha Teste', '35', '35']],
+    [{ tipo: '', marca: '', unidade: 'gramas', obs: '' }, ['Plano Teste', '61', '61']]]) {
+    const S = casa(); S.estadias['-D1'].ficha.alim = gravada;
+    const page = await abrir(S); await planoNaFicha(page, P.duda, '61');
+    await abreFilhot(page, P.duda); await preenche(page, { pert: 'Caneca' });
+    await salvar(page); await toca(page, 'É isso mesmo'); await toca(page, '✅ ACRESCENTAR'); const v = await ateOFim(page);
+    assert.deepStrictEqual(await comida(page), fim, JSON.stringify(v));
+  }
+});
+prova('Q3-palavra', 'a mesma janela: «Mudou» tocado na faixa, sem trocar número, vale como a palavra da pessoa, e a comida da tela entra com o histórico; e «É isso mesmo» sobre a comida que não entrou não vai para a ficha', async () => {
+  let page = await abrir(); await planoNaFicha(page, P.duda, '61');
+  await abreFilhot(page, P.duda); await preenche(page, { conf: 'mudou', pert: 'Caneca' }); await salvar(page); await toca(page, '✅ ACRESCENTAR'); await ateOFim(page);
+  let d = await estadia(page, '-D1');
+  assert.deepStrictEqual([d.ficha.alim.refs.fixas.cafe.racao, (d.correcoes || []).length], ['61', 1]);
+  // a última estadia pela chave é uma já terminada, com outra comida, e a ficha não tem comida combinada
+  const S = casa(); S.estadias['-D9'] = JSON.parse(JSON.stringify(Object.assign({}, S.estadias['-D1'], { status: 'finalizada', entrada: '2026-11-01', saida: '2026-11-03' }))); S.estadias['-D9'].ficha.alim.refs.fixas.cafe.racao = '77';
+  page = await abrir(S); await abreFilhot(page, P.duda); assert.strictEqual((await tela(page)).cafe, '77', 'a sugestão'); await preenche(page, { pert: 'Caneca' });
+  await salvar(page); await toca(page, 'É isso mesmo'); await toca(page, '✅ ACRESCENTAR'); await ateOFim(page);
+  d = await estadia(page, '-D1');
+  assert.deepStrictEqual([d.ficha.alim.refs.fixas.cafe.racao, await av(page, (p) => !!ciPlanoDaFicha(PELUDINHOS[idxDe(p.n, p.tutor)]), P.duda)], ['50', false]);
+});
+prova('Q1-outra', 'salvo o ✎ Corrigir, a estadia terminou em outro aparelho e há outra em andamento: o item desmarcado é da primeira, e nada sai da segunda', async () => {
+  const page = await abrir();
+  await corrigir(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', saida: '2026-12-24', pert: null }); await salvar(page);
+  await ateOFim(page, [['Por que você está mudando?', 'O tutor avisou']]); await fecha(page);
+  await av(page, () => { const n = JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias/-C1'))); n._ts = Date.now() + 9; delete n.correcoes; n.pertences = [{ uid: 'z1', k: 'comida', nome: 'Comida', spec: 'saco' }, { uid: 'z2', k: 'cama', nome: 'Cama', spec: 'rosa' }]; return DB.ref('auaulandia/estadias/-C1').update({ status: 'finalizada' }).then(() => DB.ref('auaulandia/estadias/-C9').set(n)).then(() => { Z_MAPAS['auaulandia/estadias'].mapa = window.__banco.ler('auaulandia/estadias'); }); });   // o retrato ao vivo: o banco de mentira não avisa filho por filho
+  await vai(page, 3); assert.strictEqual(await av(page, () => __ciEstadiaAtivaNoBanco(ciKey(), ciHosp).then((a) => a && a.id)), '-C9', 'o app já vê a outra estadia');
+  await quad(page, 'Cama — rosa'); await salvar(page); await toca(page, '✅ ACRESCENTAR'); const v = await ateOFim(page);
+  assert.ok(!v.some((x) => /Tirar do check-in/.test(x)), JSON.stringify(v));
+  const d = await estadia(page, '-C9'); assert.deepStrictEqual([d.checkinFeito.via, itens(d).filter((x) => /^z/.test(x)), d.correcoes], ['acrescentar', ['z1:Comida saco', 'z2:Cama rosa'], undefined]);
+});
+prova('Q4', '✎ Corrigir uma estadia sem o campo do banho: só a saída entra no histórico; sem mudar nada, «NADA MUDOU»', async () => {
+  const page = await abrir();
+  await corrigir(page, P.duda, '-D1'); await preenche(page, { med: null, pert: null }); await salvar(page);
+  assert.ok(/^NADA MUDOU/.test(await cartaz(page)), await cartaz(page)); await fecha(page);
+  await av(page, () => { document.getElementById('ciSaida').value = '2026-12-24'; }); await salvar(page); await toca(page, 'O tutor avisou'); await ateOFim(page);
+  const m = (await estadia(page, '-D1')).correcoes[0].mudou; assert.ok(m.length === 1 && /^Saída: /.test(m[0]), JSON.stringify(m));
+});
+prova('Q5', '✎ Corrigir uma estadia lançada sem comida: a comida da ficha vira pergunta antes de gravar; «Vou ajustar» não grava', async () => {
+  const S = casa(); delete S.estadias['-H1'].ficha.alim;
+  const page = await abrir(S); await planoNaFicha(page, P.hugo, '88');
+  await corrigir(page, P.hugo, '-H1'); await preenche(page, { med: null, saida: '2026-12-24', pert: null }); await salvar(page);
+  assert.ok(/^A comida veio da ficha\. É isso mesmo hoje\?.*88g/.test(await cartaz(page)), await cartaz(page));
+  await toca(page, 'Vou ajustar'); assert.deepStrictEqual([(await estadia(page, '-H1')).saida, (await tela(page)).preso], ['2026-12-22', false]);
+  await salvar(page); await toca(page, 'É isso mesmo'); await toca(page, 'O tutor avisou'); await ateOFim(page);
+  const d = await estadia(page, '-H1'); assert.deepStrictEqual([d.saida, d.ficha.alim.refs.fixas.cafe.racao, d.ficha.alim.confirmacao.estado], ['2026-12-24', '88', 'confirmado']);
+});
+prova('Q6', 'o orçamento antigo, sem chave de FILHOt: as datas valem só para o primeiro FILHOt aberto', async () => {
+  const page = await abrir();
+  await av(page, () => { ORC_LISTA_CACHE = Object.assign(ORC_LISTA_CACHE || {}, { o2: { pets: [{ nome: 'Fulano Sem Ficha Teste', tutor: 'Zé Teste', key: '' }], entrada: '2026-12-20', saida: '2026-12-31', tutor: 'Zé Teste' } }); ciSalvoAgora = true; return orcAbrirCheckin('o2'); }); await vai(page, 3);
+  const saidas = []; for (const p of [P.bidu, P.amora, P.luna2]) { await abreFilhot(page, p); saidas.push((await tela(page)).saida); }
+  assert.deepStrictEqual(saidas, ['2026-12-31', '', '']);
+});
+prova('Q7', 'a 375 px, a escolha dos pertences no SUBSTITUIR aparece inteira, sem rolar; o cartão vermelho não diz mais que o motivo é obrigatório ali', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.cacau); await preenche(page, { med: 'Sim', conf: 'confirmado', pert: null }); await salvar(page); await toca(page, '✎ SUBSTITUIR');
+  const m = await av(page, () => { const s = document.getElementById('zCampoTextoSel').getBoundingClientRect(), c = document.getElementById('zCampoTexto').getBoundingClientRect(), ok = document.getElementById('zCampoOk').getBoundingClientRect(); return [c.top, s.bottom, ok.top, ok.bottom].map(Math.round); });
+  assert.ok(m[0] > 0 && m[1] <= m[2] && m[3] <= 667, 'campo, escolha e botão: ' + JSON.stringify(m)); await fecha(page);
+  await corrigir(page, P.duda, '-D1'); const q = (await tela(page)).quadro; assert.ok(!/obrigatório|dois campos/i.test(q) && /eu pergunto ao salvar/.test(q), q);
+});
+prova('Q8', 'a saída de hoje não é passado: a pergunta da saída não aparece', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.bidu); await preenche(page, { saida: DIA }); await salvar(page); const v = await ateOFim(page);
+  assert.ok(v.length && !v.some((x) => /no passado/.test(x)), JSON.stringify(v)); assert.strictEqual((await doNome(page, P.bidu))[0].saida, DIA);
 });
 
 // ================================================================== AC14 e AC15

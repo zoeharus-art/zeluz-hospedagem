@@ -103,7 +103,7 @@ async function pagina(nome, op) {
     zAlertao = function (t, l) { window.__al.push([t].concat(l || [])); };
     // cada janela de escolha fica anotada; a resposta é o botão que começa pelo próximo texto da fila (sem resposta: fica aberta)
     // (a pergunta da comida da vez passada, da outra parte da story, é respondida aqui: a prova dela é a 211)
-    zEscolha = function (t, l, bs) { if (/^A comida veio da vez passada/.test(t)) { setTimeout(() => bs[0].fn(), 10); return; } window.__perg.push({ t, l: [].concat(l || []), b: bs.map((b) => b.t) }); const r = window.__resp.shift(); const b = r && bs.filter((x) => x.t.indexOf(r) >= 0)[0]; if (b) setTimeout(() => b.fn && b.fn(), 10); };
+    zEscolha = function (t, l, bs) { if (/^A comida veio da (ficha|vez passada)/.test(t)) { setTimeout(() => bs[0].fn(), 10); return; } window.__perg.push({ t, l: [].concat(l || []), b: bs.map((b) => b.t) }); const r = window.__resp.shift(); const b = r && bs.filter((x) => x.t.indexOf(r) >= 0)[0]; if (b) setTimeout(() => b.fn && b.fn(), 10); };
     ciBaixarBlob = () => true; tgAvisar = () => Promise.resolve({ ok: true, msgId: 1 }); ciQuemRecebeu = () => Promise.resolve('Recepção Teste');
     window.__aud = []; const aud0 = audit; audit = function (a, d, m) { window.__aud.push([a, d]); return aud0(a, d, m); };
     const base = DB.ref; let cont = 0;

@@ -84198,6 +84198,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // chegou pela busca, ou escolheu outro FILHOt, começa sem bilhete — senão as datas de
     // um orçamento alheio entrariam num check-in que não é dele.
     try{
+      if(ORC_CI_DATAS && !ORC_CI_DATAS.petKey) ORC_CI_DATAS.petKey=pelKey(p);   // 6.131 (QA6131-06): o orçamento antigo, sem chave, vale só para o 1º FILHOt aberto
       if(typeof ORC_CI_DATAS!=='undefined' && ORC_CI_DATAS && ORC_CI_DATAS.petKey
          && typeof pelKey==='function' && pelKey(p)!==ORC_CI_DATAS.petKey) ORC_CI_DATAS=null;
     }catch(e){} /* silencioso de propósito: guarda defensiva — falhar aqui não pode interromper quem chamou */
@@ -85372,7 +85373,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Gerando uid novo a cada abertura, todo item corrigido virava "outro item" — o conferido
   // sumia e o pertence voltava a pedir conferência sem nada ter mudado nele.
   function ciRenderPert(saved){
-    CI_PERT_Q=[]; CI_PERT_Q_ORIGEM='';   // 6.131: a tela recomeça sem quadradinho
+    CI_PERT_Q=[]; CI_PERT_Q_ORIGEM=''; CI_PERT_Q_DE=null;   // 6.131: a tela recomeça sem quadradinho
     if(Array.isArray(saved)){ ciPertSel=saved.filter(function(p){ return p&&p.k; }).map(function(p){ return {uid:(p.uid||ciUid()),k:p.k,nome:p.nome||ciPertNome(p.k),spec:p.spec||''}; }); }
     else if(saved&&typeof saved==='object'&&Object.keys(saved).length){ ciPertSel=Object.keys(saved).map(function(k){ return {uid:ciUid(),k:k,nome:ciPertNome(k),spec:(saved[k]&&saved[k].spec)||''}; }); }
     else { ciPertSel=[]; }
@@ -85464,6 +85465,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // que veio de um quadradinho leva `q` (qual deles). O campo de texto só cuida do que foi escrito agora.
   var CI_PERT_Q=[];          // [{id, k, nome, spec, uid?}]
   var CI_PERT_Q_ORIGEM='';   // '' | 'passada' (última estadia) | 'estadia' (o que já está neste check-in)
+  var CI_PERT_Q_DE=null;     // depois de salvar, com o modo já desligado: de que estadia são os quadradinhos da tela
   // O item sem maiúscula, acento e pontuação: «Comida — ração Royal» e «comida (ração Royal)» são o mesmo.
   function ciPertChave(p){ var t=jsNorm(ciPertLinha(p)); return t.replace(/[^a-z0-9]+/g,' ').trim()||t; }
   function ciPertEscritos(){ return (ciPertSel||[]).filter(function(p){ return p && !p.q; }); }
@@ -85488,6 +85490,20 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     ciPertSel=CI_PERT_Q.map(ciPertDoQuad);
     var ta=document.getElementById('ciPertTexto'); if(ta) ta.value='';
     ciDrawPert();
+  }
+  // Salvou (QA6131-01): a tela passa a mostrar o que ficou gravado de verdade, tudo marcado, e o quadro «Modo … ligado» dá lugar ao «já está
+  // hospedado». Desmarcar e salvar de novo abre a pergunta «Tirar do check-in?». O que a pessoa mexeu enquanto gravava continua mexido.
+  function ciTelaDepoisDeSalvar(P, id, gravados){
+    try{
+      var chaves=function(l){ var m={}; ciPertLista(l).forEach(function(p){ m[ciPertChave(p)]=1; }); return m; };
+      var salvos=chaves(gravados), agora=chaves(ciPertSel), noToque=chaves(P.pertTela);
+      var novos=(ciPertSel||[]).filter(function(p){ return p && !salvos[ciPertChave(p)]; }).map(function(p){ var c=Object.assign({}, p); delete c.q; return c; });
+      ciPertGravadosNaTela(gravados); CI_PERT_Q_DE=id;
+      ciPertSel=ciPertSel.filter(function(p){ var c=ciPertChave(p); return !noToque[c] || agora[c]; }).concat(novos);
+      var ta=document.getElementById('ciPertTexto'); if(ta) ta.value=novos.map(ciPertLinha).join('\n');
+      ciPertQuadRender(); ciPertMostrar();
+      if(P.modo!=='novo') ciChecarHospedado();
+    }catch(e){ _logFalhaGrav('redesenhar o check-in depois de salvar', e); }
   }
   // Check-in novo: os itens da última estadia, sem repetir e sem marcar. A resposta atrasada (outro FILHOt na tela, ou o Corrigir e o
   // Acrescentar já ligados) não mexe em nada; estadia excluída não empresta item.
@@ -85531,7 +85547,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Cada uma no máximo uma vez por salvamento, sem travar o botão. Devolvem true quando abriram a pergunta: a resposta segue com o
   // MESMO pacote do Salvar (nunca lê a tela, que pode já ser de outro FILHOt).
   function ciPertPerguntaNenhum(P, seguir){
-    if(P.nenhumVisto || P.modo!=='novo' || ciPertLista(P.dados.pertences).length) return false;
+    if(P.nenhumVisto || P.modo!=='novo' || ciPertLista(P.dados.pertences).length || (P.pertTirar||[]).length) return false;
     P.nenhumVisto=true;
     zPergunta('Ele veio sem nenhum pertence?', ['Nenhum item foi marcado nem escrito em Pertences.', 'Check-in de '+(ciNomeDe(P)||'este FILHOt')+'.'],
       {sim:'Sim, veio sem nada', nao:'Não, vou marcar o que veio', cor:'#1E8449'}).then(function(sim){
@@ -85542,9 +85558,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       });
     return true;
   }
-  // Acrescentar: o que foi desmarcado só sai depois do «sim»; com «Manter», o item volta para o pacote (e para a tela) e o Salvar segue.
+  // Acrescentar (e a janela «já está hospedado», quando a tela mostrou os itens gravados): o que foi desmarcado só sai depois do «sim»; com «Manter», o item volta para o pacote (e para a tela) e o Salvar segue.
   function ciPertPerguntaSaem(P, seguir){
-    var fora=P.pertTirar||[]; if(P.saemVisto || P.modo!=='acrescentar' || !fora.length) return false;
+    var fora=P.pertTirar||[]; if(P.saemVisto || (P.modo!=='acrescentar' && !P.janela) || !fora.length) return false;
     P.saemVisto=true;
     zPergunta('Tirar do check-in?', ['Sai do check-in: '+fora.map(ciPertLinha).join('; ')+'. Não veio?', 'O que sair fica guardado no histórico, com o seu nome.'],
       {sim:'Sim, tirar', nao:'Manter'}).then(function(sim){
@@ -85556,8 +85572,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       });
     return true;
   }
-  // Os quadradinhos desmarcados no Acrescentar, para o pacote do Salvar (a pergunta acima decide se saem).
-  function ciPertATirar(){ return ciEditandoId?ciPertDesmarcados().map(function(q){ var o={k:q.k, nome:q.nome, spec:q.spec||'', etiquetado:false}; if(q.uid) o.uid=q.uid; return o; }):null; }
+  // Os quadradinhos desmarcados no Acrescentar (ou na tela que acabou de salvar), para o pacote do Salvar (a pergunta acima decide se saem).
+  function ciPertATirar(){ return (ciEditandoId||CI_PERT_Q_DE)?ciPertDesmarcados().map(function(q){ var o={k:q.k, nome:q.nome, spec:q.spec||'', etiquetado:false}; if(q.uid) o.uid=q.uid; return o; }):null; }
   // PURA: separa a lista gravada em {ficam, sairam}: cada item pedido tira UM (por uid; o antigo, sem uid, pelo texto).
   function ciPertSeparar(gravados, tirar){
     var ficam=ciPertLista(gravados).slice(), sairam=[];
@@ -85569,11 +85585,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     });
     return {ficam:ficam, sairam:sairam};
   }
-  // O registro do que saiu pelo Acrescentar: o mesmo histórico do ✎ Corrigir (quem, quando, o item e o antes inteiro), com o motivo pronto.
-  function ciPertSaiuRegistro(antes, sairam){
+  // O registro do que saiu ou mudou pelo Acrescentar: o mesmo histórico do ✎ Corrigir (quem, quando, o que mudou e o antes inteiro), com o
+  // motivo pronto. `linhas`: [[motivo, o que mudou]].
+  function ciAcrescentarRegistro(antes, linhas){
     var hist=Array.isArray(antes.correcoes)?antes.correcoes.slice():[];
-    hist.push({ quando:Date.now(), quem:quemSou(), motivo:'O item anotado não veio hoje', mudou:['Pertences: saiu '+sairam.map(function(p){ return '«'+ciPertLinha(p)+'»'; }).join(', ')],
-      antes:{ ficha:antes.ficha||{}, medicacao:antes.medicacao||[], pertences:antes.pertences||[], entrada:antes.entrada||'', saida:antes.saida||'' } });
+    linhas.forEach(function(l){
+      hist.push({ quando:Date.now(), quem:quemSou(), motivo:l[0], mudou:[l[1]],
+        antes:{ ficha:antes.ficha||{}, medicacao:antes.medicacao||[], pertences:antes.pertences||[], entrada:antes.entrada||'', saida:antes.saida||'' } });
+    });
     return hist;
   }
   // PURA — SUBSTITUIR (item 8): a lista da tela, em que o item que já estava no check-in conserva o uid (e a conferência), e os que saem.
@@ -85863,7 +85882,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       const c=(a&&a.confirmacao&&a.confirmacao.estado)?a.confirmacao:null;
       CI_ALIM_CONF=c?c.estado:''; CI_ALIM_CONF_DE=c?Object.assign({}, c):null;
       const sr=e.alimentacao; CI_ALIM_SEM_RACAO=(sr&&sr.sem_racao)?{quem:sr.quem||'-', ts:sr.ts||0}:null;
-      CI_ALIM_VEIO=false; CI_ALIM_BASE=ciAlimImpressao();
+      CI_ALIM_VEIO=!a && ciRefsAtivas().length>0; CI_ALIM_BASE=ciAlimImpressao();   // QA6131-05: a comida que veio da ficha é pergunta no Salvar
       try{ ciAlimConfRender(); }catch(x){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
       // Spa Dermoprotetor — o banho desta estadia (tipo / horário / a confirmar)
       setSeg('ciBanho', spa.banho||f.banho||''); ciPor('ciBanhoTipo', spa.tipo); ciPor('ciBanhoHora', spa.horario);
@@ -85950,11 +85969,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         if(el) el.style.display='block';
         if(el) el.innerHTML='<div style="background:#FDECEA;border:2px solid #B3261E;border-radius:14px;padding:14px 16px;margin-bottom:14px">'
           +'<div style="font-weight:800;font-size:17px;color:#B3261E;margin-bottom:4px">✎ Modo CORRIGIR ligado</div>'
-          +'<div style="font-size:14px;color:#234D67;font-weight:600">O que você mudar aqui <strong>substitui</strong> o que estava no check-in de '+esc(e.nome)+' — inclusive a medicação e a alimentação. Preencha os dois campos abaixo: eu guardo o antes e o depois e devolvo para a Conferência.</div>'
+          +'<div style="font-size:14px;color:#234D67;font-weight:600">O que você mudar aqui <strong>substitui</strong> o que estava no check-in de '+esc(e.nome)+' — inclusive a medicação e a alimentação. Se quiser, já escreva o motivo aqui embaixo; se não, eu pergunto ao salvar. Eu guardo o antes e o depois e devolvo para a Conferência.</div>'
           // Os campos ficam AQUI, à vista, desde o começo. Antes eles eram pedidos por janela
           // nativa na hora de salvar — e no tablet essa janela pode ser suprimida, voltando
           // vazia: a correção era cancelada e ninguém entendia por quê.
-          +'<label for="ciCorrigirMotivo" style="display:block;margin-top:12px;font-size:13.5px;font-weight:800;color:#B3261E">Por que esta informação está sendo alterada? (obrigatório)</label>'
+          +'<label for="ciCorrigirMotivo" style="display:block;margin-top:12px;font-size:13.5px;font-weight:800;color:#B3261E">Por que esta informação está sendo alterada?</label>'
           +((o.notas||[]).length?('<div style="margin-top:10px;font-size:13.5px;font-weight:700;color:#234D67">'+o.notas.map(esc).join('<br>')+'</div>'):'')
           +'<input id="ciCorrigirMotivo" type="text" value="'+escAttr(o.comeco||'')+'" placeholder="Ex.: a tutora ligou às 10h — a alimentação estava errada" style="width:100%;box-sizing:border-box;margin-top:5px;padding:11px;border:2px solid #B3261E;border-radius:10px;font-family:inherit;font-size:15px;font-weight:600;color:#234D67;background:#FFFFFF">'
           +'<label for="ciCorrigirQuem" style="display:block;margin-top:10px;font-size:13.5px;font-weight:800;color:#B3261E">Seu nome (quem está corrigindo)</label>'
@@ -86014,6 +86033,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         if(k==='coleira'){ cmp('Coleira antipulga ou repelente', (typeof ciColeiraTexto==='function'?ciColeiraTexto(a[k]):''), (typeof ciColeiraTexto==='function'?ciColeiraTexto(b[k]):'')); return; }
         if(k==='medEmUso'){ cmp('Medicação em uso', a[k]||'', b[k]||''); return; }
         if(k==='alim'){ const _da=ciAlimDiff(a[k], b[k]); if(_da.length) D.push('Alimentação: '+_da.join('; ')); return; }   // 6.131: o que mudou de verdade, em português
+        if(k==='spa' && !a[k] && b[k] && String(b[k].banho||'')===String(a.banho||'') && !b[k].tipo && !b[k].horario && !b[k].aConfirmar) return;   // QA6131-04: a estadia antiga, sem o campo do banho, não mudou
         if(k==='spa'){ var _j=banhoSaidaJuntar(a[k], b[k], (P&&P.spaAbriu!==undefined)?P.spaAbriu:CI_SPA_ABRIU, dados.saida, antes.saida); cmp(k, banhoSaidaSemRastro(a[k]), banhoSaidaSemRastro(_j||b[k])); return; }   // 6.52: o rastro do banho de saída não é correção; do banho, só o que a tela mudou (M1, R1)
         cmp(k, a[k], b[k]);
       });
@@ -87675,31 +87695,52 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(ciCorrigindoId) P.correcao={motivo:'', quem:'', diff:ciDiffCorrecao(window.__ciAntes||{}, d, P.meds)};
     return Object.assign(P, { pedido:pedido, hosp:Object.assign({}, ciHosp), pel:ciPelAtual, tela:CI_TELA, fonte:fonte,
       modo:(ciCorrigindoId?'corrigir':(ciEditandoId?'acrescentar':'novo')), estadiaId:(ciCorrigindoId||ciEditandoId||null),
-      spaAbriu:CI_SPA_ABRIU, ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(),
+      spaAbriu:CI_SPA_ABRIU, ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(), pertDe:CI_PERT_Q_DE, pertTela:ciPertLista(d.pertences).slice(),
       // a confirmação que já estava na estadia reaberta não regrava a ficha
       alimConf:(CI_ALIM_CONF_DE?'':CI_ALIM_CONF), alimTinha:CI_ALIM_PLANO_TINHA, plano:ciPlanoDaTela(), planoFrase:ciAlimResumoFrase(),
       alimSemToque:(CI_ALIM_VEIO && !CI_ALIM_CONF && !CI_ALIM_SEM_RACAO && !ciAlimMexida()),
-      // item 8: o que esta tela de check-in novo deixou em branco (ver ciManterGravado)
-      emBranco:CI_TELA_NOVA?{ entrada:(d.entrada===CI_ENTRADA_ABRIU), saida:!d.saida, obsGeral:!f.obsGeral, medObs:!f.medObs, alimObs:!a.obs,
-        trazida:!a.trazida, comidaTrazida:!(a.comida&&a.comida.trazida), coleira:!f.coleira, banho:!f.banho, semRacao:!P.alimSem }:null });
+      // item 8: o que esta tela de check-in novo deixou em branco, os recados e a comida do toque (ver ciManterGravado)
+      emBranco:CI_TELA_NOVA?{ entrada:(d.entrada===CI_ENTRADA_ABRIU), saida:!d.saida, coleira:!f.coleira, banho:!f.banho, semRacao:!P.alimSem,
+        obsGeral:f.obsGeral, medObs:f.medObs, alim:a, comidaSugerida:(!ciAlimMexida() && CI_ALIM_CONF!=='mudou') }:null });
   }
   // Item 8: na janela «JÁ ESTÁ HOSPEDADO», a tela em branco não apaga o que a estadia tem. O que foi preenchido entra; o que ficou em
-  // branco (ou a entrada que o app pôs sozinho) fica como está gravado. `e`: a estadia gravada.
+  // branco (ou a entrada que o app pôs sozinho) fica como está gravado. `e`: a estadia gravada. No ACRESCENTAR, a tela nunca mostrou o recado
+  // nem a comida da estadia: o recado novo soma (QA6131-02), e a comida que só veio como sugestão não toma o lugar da gravada (QA6131-03).
+  // Pode rodar duas vezes (a janela e a gravação): parte sempre do que estava na tela no toque.
   function ciManterGravado(P, e){
     var B=P.emBranco, d=P.dados; if(!P.janela || !B) return P;
-    var f=d.ficha, a=f.alim, g=(e&&e.ficha)||{}, ga=g.alim||{};
+    var f=d.ficha, g=(e&&e.ficha)||{}, ga=ciAlimComRefs(g.alim), tela=B.alim, soma=!P.substituir;
+    var recado=function(antes, novo){ return !novo?(antes||''):(soma?ciRecadoSomar(antes, novo):novo); };
     if(B.entrada && e.entrada) d.entrada=e.entrada;
     if(B.saida) d.saida=e.saida||'';
-    if(B.obsGeral) f.obsGeral=g.obsGeral||'';
-    if(B.medObs) f.medObs=g.medObs||'';
     if(B.coleira) f.coleira=g.coleira||null;
     if(B.banho) f.banho=g.banho||'';   // o resto do banho segue a regra da 6.52 (banhoSaidaNaGravacao)
     if(B.semRacao) P.alimSem=e.alimentacao||null;
-    if(B.alimObs) a.obs=ga.obs||'';
-    if(B.trazida) a.trazida=ga.trazida||'';
-    if(B.comidaTrazida && a.comida) a.comida.trazida=(ga.comida&&ga.comida.trazida)||'';
+    f.obsGeral=recado(g.obsGeral, B.obsGeral); f.medObs=recado(g.medObs, B.medObs);
+    P.comidaFicou=soma && B.comidaSugerida && !!ciAlimPorRefTexto(ga) && ciAlimDiff(ciAlimSoComida(ga), ciAlimSoComida(tela)).length>0;
+    if(P.comidaFicou) P.alimConf='';   // a palavra «é isso mesmo» foi sobre a comida que não entrou: a ficha também não aprende com ela
+    var a=JSON.parse(JSON.stringify(P.comidaFicou?ga:tela));
+    if(soma && B.comidaSugerida && !a.confirmacao) a.confirmacao=ga.confirmacao||null;
+    a.obs=recado(ga.obs, tela.obs); a.trazida=tela.trazida||ga.trazida||'';
+    if(a.comida) a.comida.trazida=(tela.comida&&tela.comida.trazida)||(ga.comida&&ga.comida.trazida)||'';
     f.alim=alimDerivados(a, d.entrada, d.saida);   // os dias, o mínimo e a falta seguem as datas que ficaram
     return P;
+  }
+  // PURA: o recado de antes e o de agora, numa linha (o campo da tela não guarda quebra de linha). O que já está lá não entra de novo.
+  function ciRecadoSomar(antes, novo){
+    antes=String(antes||'').trim(); novo=String(novo||'').trim();
+    var dentro=function(a, b){ return (' · '+a+' · ').indexOf(' · '+b+' · ')>=0; };
+    if(!antes || dentro(novo, antes)) return novo;
+    return dentro(antes, novo)?antes:(antes+' · '+novo);
+  }
+  // A comida gravada com as refeições no formato de hoje: a estadia antiga só tem a quantidade solta, e sem isto o recálculo a apagaria.
+  function ciAlimComRefs(a){ a=a||{}; return (a.refs&&a.refs.fixas)?a:Object.assign({}, a, {refs:mcrComidaDe({ficha:{alim:a}}).refs}); }
+  // PURA: só o que ele come (sem a confirmação, o recado e o «quanto trouxe», que são tratados à parte).
+  function ciAlimSoComida(a){ a=a||{}; return Object.assign({}, a, {confirmacao:null, obs:'', trazida:'', comida:(a.comida?Object.assign({}, a.comida, {trazida:''}):null)}); }
+  // O que muda na comida da estadia com o ACRESCENTAR da janela. O recado que só somou não conta: nada dele se perdeu.
+  function ciJanelaComidaMudou(antes, dados, P){
+    var ga=ciAlimComRefs(((antes&&antes.ficha)||{}).alim), a=Object.assign({}, dados.ficha.alim, {confirmacao:null});
+    return ciAlimDiff(P.emBranco?Object.assign({}, ga, {obs:a.obs}):ga, a);
   }
   // As perguntas: uma de cada vez, só quando o caso existe, e cada uma no máximo uma vez neste Salvar. true = perguntou; a resposta segue.
   function ciPerguntaSaida(P, seguir){
@@ -87714,14 +87755,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     return true;
   }
   function ciPerguntaComida(P, seguir){
-    if(P.comidaVista || P.modo!=='novo' || P.ehPern || !P.alimSemToque) return false;
+    if(P.comidaVista || P.ehPern || !P.alimSemToque) return false;   // (no ✎ Corrigir e no Acrescentar, só a estadia que não tinha comida: QA6131-05)
     P.comidaVista=true;
-    zEscolha('A comida veio da vez passada. É isso mesmo hoje?', [P.planoFrase, 'Confirme com quem trouxe '+(ciNomeDe(P)||'o FILHOt')+'.'].filter(Boolean),
+    zEscolha('A comida veio da '+(P.alimTinha?'ficha':'vez passada')+'. É isso mesmo hoje?', [P.planoFrase, 'Confirme com quem trouxe '+(ciNomeDe(P)||'o FILHOt')+'.'].filter(Boolean),
       [ {t:'É isso mesmo', cor:'#1E8449', fn:function(){
           P.alimConf='confirmado'; P.dados.ficha.alim.confirmacao={estado:'confirmado', quem:quemSou(), ts:Date.now()};
           if(ciMesmaTela(P) && !CI_ALIM_CONF) ciAlimConfirmar('confirmado');
           seguir(); }},
-        {t:'Vou ajustar', cor:'#234D67', fn:function(){ ciNaoSalvou('a comida veio da vez passada: voltou para ajustar', P);
+        {t:'Vou ajustar', cor:'#234D67', fn:function(){ ciNaoSalvou('a comida veio da ficha ou da vez passada: voltou para ajustar', P);
           ciDizNaTela(P, 'Nada foi salvo ainda. Ajuste a comida e toque em Salvar.');
           if(ciMesmaTela(P)) zFalta([{el:'ciAlimConfirma', msg:'Ajuste a comida abaixo, ou toque em Confirmado.'}]); }} ]);
     return true;
@@ -87872,7 +87913,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
            'Criar OUTRO duplica a medicação e os pertences — foi o que aconteceu com o Zeus e com o Ozzy.'],
           [ {t:'✅ ACRESCENTAR ao check-in que já existe', cor:'#1E8449', fn:function(){
               if(ciAcrescentarBarrado(ativa, pacote, 'substituir')) return;
-              janela(); __ciTravar(true); __ciGravar('acrescentar', ativa.id, pacote); }},
+              janela(); if(pacote.pertDe!==ativa.id) pacote.pertTirar=null;   // QA6131-01: só sai o item que esta tela mostrou, e com a pergunta
+              const vai=function(){ __ciTravar(true); __ciGravar('acrescentar', ativa.id, pacote); };
+              if(!ciPertPerguntaSaem(pacote, function(){ ciDepoisDaPergunta(pacote, vai); })) vai(); }},
             {t:'✎ SUBSTITUIR o que já existe pelo desta tela', cor:'#234D67', fn:function(){ ciSubstituirExistente(ativa, pacote); }},
             {t:'Criar mesmo assim um 2º check-in (duplica)', cor:'#B3261E', fn:function(){ __ciTravar(true); __ciGravar('novo', null, pacote); }},
             {t:'Cancelar', cor:'#6b5f4b', fn:function(){ ciNaoSalvou('já está hospedado: cancelou', pacote); ciDizNaTela(pacote, 'Nada foi salvo — o check-in que já existe continua como estava.'); }} ]);
@@ -87988,8 +88031,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     const _pt=ciPertTroca(ativa&&ativa.e&&ativa.e.pertences, pacote.dados.pertences), _saem=_pt.saem.map(ciPertLinha).join('; ');
     let _oQueFazer='tirar';
     const motivo=((await zTexto('Por que o check-in que já existe está errado?',
-      ['O desta tela vai para o lugar dele — inclusive a medicação.','O de antes fica guardado no histórico da estadia, com o seu nome e o motivo.',
-       (_saem?('Saem do check-in: '+_saem+'.'):'')],
+      [(_saem?('Saem do check-in: '+_saem+'.'):''), 'O desta tela entra no lugar, inclusive a medicação. O de antes fica no histórico.'],
       {escolha:(_saem?{rotulo:'E estes pertences?', valor:'tirar', opcoes:[{v:'tirar', t:'Tirar: não vieram'},{v:'manter', t:'Manter no check-in'}]}:null), aoEscolher:function(v){ _oQueFazer=v||'tirar'; },
        rotulo:'Motivo (pelo menos 4 palavras)', dica:'Ex.: a medicação estava errada', botao:'Substituir', cor:'#234D67', minimo:3,
        erro:'Escreva o motivo em poucas palavras — é ele que explica, depois, por que o check-in mudou.',
@@ -88006,10 +88048,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     const e=(ativa&&ativa.e)||{};
     const antes={ficha:e.ficha||{}, medicacao:e.medicacao||[], pertences:e.pertences||[], entrada:e.entrada||'', saida:e.saida||'', alimentacao:e.alimentacao||null};
     pacote.dados.pertences=_pt.lista.concat(_oQueFazer==='manter'?_pt.saem:[]);
-    pacote.janela=true; ciManterGravado(pacote, e);   // 6.131 (item 8): o que a tela deixou em branco não apaga nem entra no histórico
+    pacote.janela=true; pacote.substituir=true; ciManterGravado(pacote, e);   // 6.131 (item 8): o que a tela deixou em branco não apaga nem entra no histórico
     pacote.correcao={motivo:'substituiu o check-in: '+motivo, quem:(typeof quemSou==='function'?quemSou():'-'),
                      diff:ciDiffCorrecao(antes, pacote.dados, pacote.meds, pacote)};
-    pacote.substituir=true;   // grava também a assinatura nova (QA42 F3); o rastro sai no sucesso
+    // `substituir` grava também a assinatura nova (QA42 F3); o rastro sai no sucesso
     // Sem ligar o modo Corrigir da tela: se a gravação falhar, o próximo Salvar volta a
     // perguntar o que fazer, em vez de cobrar campos de correção que não estão na tela.
     __ciTravar(true);
@@ -88369,7 +88411,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // 6.66 (AC1.2, AC1.4; 2ª rodada): a régua e a trava da agenda — depois da pergunta e antes de qualquer gravação
       if(_rgmA.trava && !(await ciMedReguaETrava(modo, P))) return;
       // 6.131 (AC13): o registro do que sai vai ANTES da troca da lista (o banco grava na ordem): nada sai sem ficar escrito quem tirou
-      if(_sep.sairam.length) ops.push(ref.update({correcoes:ciPertSaiuRegistro(antes, _sep.sairam)}));
+      const _reg=[]; if(_sep.sairam.length) _reg.push(['O item anotado não veio hoje', 'Pertences: saiu '+P.pertSairam.map(function(t){ return '«'+t+'»'; }).join(', ')]);
+      // QA6131-03: pela janela «já está hospedado», a comida que a pessoa mudou entra com o antes e o depois no histórico e no aviso final
+      P.comidaMudou=P.janela?ciJanelaComidaMudou(antes, dados, P):[];
+      if(P.comidaMudou.length) _reg.push(['A comida mudou ao acrescentar no check-in', 'Alimentação: '+P.comidaMudou.join('; ')]);
+      if(_reg.length) ops.push(ref.update({correcoes:ciAcrescentarRegistro(antes, _reg)}));
       ops.push(ref.update({
         entrada:dados.entrada, saida:dados.saida, ficha:dados.ficha,
         pertences:pertFinal, medicacao:medAntes.concat(medNovas),
@@ -88439,7 +88485,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     Promise.all(ops).then(function(){
       __ciTravar(false); CI_GRAVANDO=null;
       // 6.131: salvo. Só a tela deste FILHOt fica «salva» e perde o modo; a de outro, aberta no meio, continua como está.
-      if(_mesma()){ ciSalvoAgora=true; CI_TELA_NOVA=!!P.janela; ciModoDesligar(); if(P.tela!==undefined) P.tela=CI_TELA; }
+      if(_mesma()){ ciSalvoAgora=true; CI_TELA_NOVA=!!P.janela; ciModoDesligar(); if(P.tela!==undefined){ P.tela=CI_TELA; ciTelaDepoisDeSalvar(P, (modo==='novo')?ref.key:estadiaId, P.pertFinal||dados.pertences); } }
       // (pela janela «já está hospedado» a tela continua sem o que ela nunca mostrou: num 2º Salvar, o que está em branco ainda mantém o gravado)
       if(modo==='novo') CI_SALVAS[key]=ref.key;
       if(modo==='novo' && ORC_CI_DATAS && ORC_CI_DATAS.petKey===H.refKey) ORC_CI_DATAS=null;   // o orçamento já virou estadia
@@ -88522,7 +88568,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         } else {
           _tit='✅ ACRESCENTADO AO CHECK-IN DE '+_petTit;
           const _sairam=(P.pertSairam||[]);
-          _linhas=(novosItens.length?novosItens:(_sairam.length?[]:['A ficha foi atualizada.'])).concat(_sairam.length?['Saiu do check-in: '+_sairam.join('; ')+'.']:[], ciMedLinhasDaRegua(P));
+          _linhas=(novosItens.length?novosItens:(_sairam.length?[]:['A ficha foi atualizada.'])).concat(_sairam.length?['Saiu do check-in: '+_sairam.join('; ')+'.']:[],
+            (P.comidaMudou||[]).length?['A comida mudou: '+P.comidaMudou.join('; ')+'.']:[],
+            P.comidaFicou?['A comida continua a que já estava no check-in: '+ciAlimPorRefTexto(dados.ficha.alim)+'. A que veio na tela não entrou. Se mudou, abra de novo e toque em ✎ Corrigir.']:[],
+            ciMedLinhasDaRegua(P));
           if(_sairam.length) audit('checkin-pertence-tirado', _sairam.join(' | ')+' — motivo: O item anotado não veio hoje', {pet:_pet});
           _rodape=novosItens.length?'Voltou para a Conferência: a conferente vai ver o que entrou de novo e conferir.':'Nada novo para conferir.';
         }
