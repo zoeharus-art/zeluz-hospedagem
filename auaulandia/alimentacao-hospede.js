@@ -2,8 +2,33 @@
 (function(root,factory){ var api=factory(); if(typeof module==='object'&&module.exports)module.exports=api; if(root)root.ZeluzAlimentacaoHospede=api; })(typeof globalThis!=='undefined'?globalThis:this,function(){
   function texto(v){ return v==null?'':String(v).trim(); }
   function tem(obj,k){ return !!obj && Object.prototype.hasOwnProperty.call(obj,k); }
+  // Story 6.131 (item 3): O QUE A TELA NÃO MOSTRA NÃO CONTA. No tipo «Ração» a comida natural fica escondida na tela; no tipo «Comida
+  // natural», a ração. O número de uma vez passada ficava gravado ali e saía no Plantão, no PDF e no jantar. Esta é a ÚNICA função que
+  // decide isso; quem lê, soma, compara ou grava a comida passa por ela. PURA: nunca muda o que recebeu nem o banco; devolve o mesmo
+  // objeto quando não há nada escondido. Só o número some: a refeição marcada, o horário e o complemento ficam (a refeição que só tinha
+  // o valor escondido fica marcada e vazia: «quantidade a confirmar»). Tipo vazio ou desconhecido: fica como está.
+  function semOutra(r,campo){ if(!r||typeof r!=='object'||!texto(r[campo])) return r; var c=Object.assign({},r); c[campo]=''; return c; }
+  function alimDoTipo(alim){
+    var a=alim, campo=(a&&a.tipo==='Ração')?'natural':((a&&a.tipo==='Comida natural')?'racao':'');
+    if(!campo) return alim;
+    var refs=a.refs, mudou=false, out=Object.assign({},a);
+    if(refs&&typeof refs==='object'){
+      var limpa=function(o){ var n=Array.isArray(o)?[]:{}; Object.keys(o).forEach(function(k){ n[k]=semOutra(o[k],campo); if(n[k]!==o[k]) mudou=true; }); return n; };
+      out.refs=Object.assign({},refs);
+      if(refs.fixas&&typeof refs.fixas==='object') out.refs.fixas=limpa(refs.fixas);
+      if(refs.extras&&typeof refs.extras==='object') out.refs.extras=limpa(refs.extras);
+    }
+    // Os campos derivados que as telas antigas leem (qtd, racaoRefeicoes, minimo, deficit, comida) seguem o mesmo tipo.
+    if(campo==='natural'){ if(a.comida){ out.comida=null; mudou=true; } }
+    else if((refs&&refs.fixas)||a.comida){   // a ficha antiga, com uma quantidade só e sem `comida`: o `qtd` é tudo o que se sabe dela
+      if(texto(a.qtd)){ out.qtd=''; mudou=true; }
+      if(Object.keys(a.racaoRefeicoes||{}).some(function(k){ return a.racaoRefeicoes[k]; })){ out.racaoRefeicoes={cafe:false,almoco:false,jantar:false}; mudou=true; }
+      if(parseFloat(a.minimo)>0){ out.minimo=0; out.deficit=(0-(parseFloat(texto(a.trazida).replace(',','.'))||0))||0; mudou=true; }
+    }
+    return mudou?out:alim;
+  }
   function refeicaoDaEstadia(estadia,tipo){
-    var e=estadia||{}, a=e.ficha&&e.ficha.alim, r=a&&a.refs&&a.refs.fixas&&a.refs.fixas[tipo];
+    var e=estadia||{}, a=alimDoTipo(e.ficha&&e.ficha.alim), r=a&&a.refs&&a.refs.fixas&&a.refs.fixas[tipo];
     if(!r || typeof r!=='object') return {estado:'sem-registro',tipo:tipo,origem:'sem-fonte'};
     var ligada=tem(r,'on')?r.on===true:null;
     var q={racao:texto(r.racao),natural:texto(r.natural),extra:texto(r.extra),hora:texto(r.hora)};
@@ -39,7 +64,7 @@
       var restr=[texto(f.restr),texto(plano.restricao)].filter(Boolean).filter(function(v,i,a){ return a.indexOf(v)===i; }).join(' · ');
       return {alim:plano.estado==='nao-oferecer'?'Não almoça':(plano.marca||'Check-in do hotel'),
         // Nunca supõe gramas: a unidade só aparece quando está na ficha deste check-in.
-        quant:plano.semRacao?'':[porcaoRacao(q.racao),porcaoNatural(q.natural)].filter(Boolean).join(' + '),
+        quant:plano.semRacao?'':(plano.estado==='conferir-quantidade'?'quantidade a confirmar':[porcaoRacao(q.racao),porcaoNatural(q.natural)].filter(Boolean).join(' + ')),
         extra:q.extra?('Complemento: '+q.extra):'', lento:!!f.lento,
         restr:restr,nao:plano.estado==='nao-oferecer',semRacao:!!plano.semRacao,
         // Os dois separados (Story 6.121): a restrição do cadastro e a observação do check-in desta estadia
@@ -81,5 +106,5 @@
     if((entra&&deEntrada===true)||(sai&&deSaida===true)) return plano;
     return Object.assign(plano,{estado:'nao-oferecer-no-dia'});
   }
-  return {refeicaoDaEstadia:refeicaoDaEstadia,doCheckinAtivo:doCheckinAtivo,almocoParaCard:almocoParaCard,almocoAtivo:almocoAtivo,almocoDaLinha:almocoDaLinha,cafeAtivo:cafeAtivo};
+  return {alimDoTipo:alimDoTipo,refeicaoDaEstadia:refeicaoDaEstadia,doCheckinAtivo:doCheckinAtivo,almocoParaCard:almocoParaCard,almocoAtivo:almocoAtivo,almocoDaLinha:almocoDaLinha,cafeAtivo:cafeAtivo};
 });

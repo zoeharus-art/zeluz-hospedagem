@@ -4120,6 +4120,11 @@
     #v-checkin .ci-meal-btns{display:flex;gap:8px;flex-wrap:wrap}
     #v-checkin .ci-meal-btn{flex:1 1 auto;min-width:96px;border:1.5px solid var(--line);background:#fff;border-radius:10px;padding:9px 6px;font-family:var(--font-ui);font-weight:700;font-size:13px;color:var(--z-blue);cursor:pointer;text-align:center}
     #v-checkin .ci-meal-btn.on{background:var(--z-gold);border-color:var(--z-gold-deep);color:var(--z-blue)}
+    /* Story 6.131 (item 7): os pertences em quadradinhos — alvo de toque de 44 px, quebra de linha no celular */
+    #v-checkin .ci-pertq-l{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0 14px}
+    #v-checkin .ci-pertq{display:flex;align-items:center;gap:10px;min-height:44px;min-width:44px;max-width:100%;box-sizing:border-box;border:1.5px solid var(--line);background:var(--z-white);border-radius:10px;padding:8px 12px;font-family:var(--font-ui);font-weight:700;font-size:14px;line-height:1.25;color:var(--z-blue);cursor:pointer;text-align:left;overflow-wrap:anywhere}
+    #v-checkin .ci-pertq i{flex:0 0 22px;height:22px;box-sizing:border-box;border:2px solid var(--z-blue);border-radius:6px;background:var(--z-white);font-style:normal;font-size:15px;line-height:18px;text-align:center;font-weight:800}
+    #v-checkin .ci-pertq.on{background:var(--z-gold);border-color:var(--z-gold-deep)}
     #v-checkin .ci-alim-summary{margin-top:10px;background:rgba(222,180,40,.12);border:1.5px solid var(--z-gold);border-radius:12px;padding:11px 14px;font-weight:700;color:var(--z-blue);font-size:14px}
     #v-checkin .ci-alim-summary .def-falta{color:var(--crm-critico)}
     #v-checkin .ci-alim-summary .def-ok{color:var(--crm-ok)}    /* Spa Dermoprotetor — box próprio (banho na saída) */
@@ -4355,6 +4360,8 @@
 
       <div class="card" id="ciCardPert">
         <h2>Pertences</h2>
+        <div id="ciPertQuad"></div>
+        <label for="ciPertTexto" style="display:block;font-weight:800;color:var(--z-blue);margin-bottom:4px">Acrescentar outros</label>
         <div class="hint">Escreva o que o tutor trouxe, com cor ou marca: <strong>um item por linha</strong> ou separados por <strong>vírgula</strong>. Cada item vira uma linha para conferir na Conferência e no Check-out. A dose do remédio vai em Medicação; a quantidade da comida, em Alimentação.</div>
         <textarea class="cad-in" id="ciPertTexto" rows="4" style="min-height:96px" aria-label="Pertences que o tutor trouxe"
           placeholder="Ex.: comida (ração Royal, 1 pacote), cama rosa, sacola verde, guia vermelha, bolsinha de remédios de emergência"
@@ -18614,7 +18621,7 @@ return { criar };
     return (quem||hora)?'<div class="hint" style="margin-top:7px;font-size:11px">Registrado'+(quem?' por '+escAttr(quem):'')+(hora?' às '+escAttr(hora):'')+'.</div>':'';
   }
   function cafeMotivoConferencia(c){
-    var motivos={'conferir-dia':'instruções de entrada e saída do dia precisam ser conferidas','conferir-refeicao':'o plano de café está sem confirmação','conferir-quantidade':'a quantidade do café precisa ser confirmada','conferir-unidade-racao':'a unidade da ração precisa ser confirmada','identidade-a-confirmar':'a identidade do hóspede precisa ser confirmada','estadias-ativas-duplicadas':'há mais de uma estadia ativa para este hóspede','alimentacao-carregando':'o plano alimentar ainda está carregando','modulo-cafe-ausente':'o módulo de café não está disponível'};
+    var motivos={'conferir-dia':'instruções de entrada e saída do dia precisam ser conferidas','conferir-refeicao':'o plano de café está sem confirmação','conferir-quantidade':'quantidade a confirmar','conferir-unidade-racao':'a unidade da ração precisa ser confirmada','identidade-a-confirmar':'a identidade do hóspede precisa ser confirmada','estadias-ativas-duplicadas':'há mais de uma estadia ativa para este hóspede','alimentacao-carregando':'o plano alimentar ainda está carregando','modulo-cafe-ausente':'o módulo de café não está disponível'};
     return motivos[c&&c.estado]||'dados do café precisam ser conferidos';
   }
   function cafeAvisos(conferencias){
@@ -18984,7 +18991,7 @@ return { criar };
     var rot=PL_REF_ROT[tipo], out='';
     var conf=(leitura.conferencias||[]);
     if(conf.length){
-      var motivos={'conferir-dia':'as refeições do dia de entrada ou de saída precisam ser conferidas','conferir-refeicao':'o check-in não confirma esta refeição','conferir-quantidade':'a quantidade precisa ser confirmada','conferir-unidade-racao':'a unidade da ração precisa ser confirmada','identidade-a-confirmar':'a identidade do hóspede precisa ser confirmada','estadias-ativas-duplicadas':'há mais de uma estadia ativa para este hóspede','carregando':'o plano alimentar ainda está carregando'};
+      var motivos={'conferir-dia':'as refeições do dia de entrada ou de saída precisam ser conferidas','conferir-refeicao':'o check-in não confirma esta refeição','conferir-quantidade':'quantidade a confirmar','conferir-unidade-racao':'a unidade da ração precisa ser confirmada','identidade-a-confirmar':'a identidade do hóspede precisa ser confirmada','estadias-ativas-duplicadas':'há mais de uma estadia ativa para este hóspede','carregando':'o plano alimentar ainda está carregando'};
       out+='<details class="hint" style="grid-column:1/-1"><summary><strong>'+rot+' a conferir:</strong> '+conf.length+' hospedagem(ns) precisa(m) de conferência antes de servir.</summary><ul style="margin:8px 0 0 18px">'
         +conf.map(function(c){ var nome=String(c.nome||c.refKey||c.estadiaId||'Hóspede sem identificação'), tutor=String(c.tutor||'').trim(); return '<li><strong>'+escAttr(nome)+'</strong>'+(tutor?' · '+escAttr(tutor):'')+' — '+escAttr(motivos[c.estado]||'dados da alimentação precisam ser conferidos')+'.</li>'; }).join('')+'</ul></details>';
     }
@@ -19178,20 +19185,23 @@ return { criar };
       })
       .catch(function(e){ _logLeituraFalhou('daycare/almoco-cad (alimCarregarAlmocoCad)', e); });                   // sem permissão: segue sem o almoço, sem travar
   }
+  // Story 6.131 (item 3): a comida como o TIPO manda, sem o número que a tela não mostra (regra única: alimDoTipo, em alimentacao-hospede.js).
+  function alimNaTela(a){ return (typeof ZeluzAlimentacaoHospede!=='undefined'&&ZeluzAlimentacaoHospede.alimDoTipo)?ZeluzAlimentacaoHospede.alimDoTipo(a):a; }
   // Devolve {racao, unidade, extra, marca, fonte, obs, incerto}
   function alimDoHospede(h){
     try{
       if(!h||h.mascote) return null;
       var k=(typeof medAgendaKey==='function')?medAgendaKey(h):'';
       var est=((typeof CF_ESTADIAS!=='undefined'&&CF_ESTADIAS)?CF_ESTADIAS[k]:null)||null;
-      var a=(est&&est.e&&est.e.ficha&&est.e.ficha.alim)||null;
+      var aB=(est&&est.e&&est.e.ficha&&est.e.ficha.alim)||null, a=(typeof alimNaTela==='function')?alimNaTela(aB):aB;
       // "NÃO TROUXE RAÇÃO" (Adriana, 23/set/2026). Mora na estadia, não na ficha: é de hoje.
       // Quem serve precisa ver isso ANTES do número — o número existe, mas a ração não.
       var semR=!!(est&&est.e&&est.e.alimentacao&&est.e.alimentacao.sem_racao);
       var conf=(a&&a.confirmacao)||null;
       var j=(a&&a.refs&&a.refs.fixas&&a.refs.fixas.jantar)||null;
       var cf=(a&&a.refs&&a.refs.fixas&&a.refs.fixas.cafe)||null;
-      if(j&&(j.on||j.racao||j.natural||j.extra)){
+      var jB=(aB&&aB.refs&&aB.refs.fixas&&aB.refs.fixas.jantar)||null;   // 6.131: o jantar lançado continua sendo dele, mesmo sem número à vista
+      if(j&&(jB.on||jB.racao||jB.natural||jB.extra)){
         return {racao:String(j.racao||''), natural:String(j.natural||''), extra:String(j.extra||''),
                 unidade:String(a.unidade||'gramas'), marca:String(a.marca||a.tipo||''),
                 trazida:String(a.trazida||''), obs:String(a.obs||''), fonte:'checkin', incerto:false,
@@ -19232,7 +19242,7 @@ return { criar };
     if(a.natural) linha.push(a.natural+' de natural');
     if(a.extra) linha.push(a.extra);
     return '<div class="hb-jantar'+(a.incerto?' hb-jantar-rep':'')+'">JANTAR: '
-      +escAttr(linha.length?linha.join(' + '):'sem quantidade lançada')
+      +escAttr(linha.length?linha.join(' + '):'quantidade a confirmar')
       +(a.marca?('<div class="hb-jantar-sub">'+escAttr(a.marca)+'</div>'):'')
       +(a.obs?('<div class="hb-jantar-sub">'+escAttr(a.obs)+'</div>'):'')
       +(a.incerto?'<div class="hb-jantar-sub"><strong>Repetido do almoço do Day Care</strong> — confirme com quem passou o plantão.</div>':'')
@@ -19244,7 +19254,7 @@ return { criar };
   // como acha o jantar à noite. A fonte é a MESMA das listas do plantão: a estadia ativa de hoje e a
   // regra de ZeluzCafeOperacional (planoDaEstadia + porcao). Nada é inventado: sem check-in, diz que falta.
   var PL_REF_MOTIVO_FICHA={'conferir-dia':'as refeições do dia de entrada ou de saída precisam ser conferidas','conferir-refeicao':'o check-in não confirma esta refeição',
-    'conferir-quantidade':'a quantidade não foi lançada no check-in','conferir-unidade-racao':'a unidade da ração não foi lançada no check-in','duplicada':'há mais de uma hospedagem ativa dele hoje'};
+    'conferir-quantidade':'quantidade a confirmar: ela não foi lançada no check-in','conferir-unidade-racao':'a unidade da ração não foi lançada no check-in','duplicada':'há mais de uma hospedagem ativa dele hoje'};
   function plRefDoHospede(h,tipo){
     if(!h) return null;
     if(h.mascote) return plRefPlanoMoradora(h,tipo);
@@ -19270,7 +19280,7 @@ return { criar };
     var por=r.porcao||{}, partes=[];
     if(por.texto) partes.push(por.texto);
     if(por.extra) partes.push(por.extra);
-    return partes.join(' + ')||'sem quantidade lançada';
+    return partes.join(' + ')||'quantidade a confirmar';
   }
   // Caixa da ficha (mesmo desenho da caixa do jantar).
   function plRefCaixaFicha(h,tipo){
@@ -19609,7 +19619,7 @@ return { criar };
     if(!r || r.estado==='carregando') return 'lendo…';
     if(r.estado==='ok'){ var por=r.porcao||{}, p=r.plano||{}; if(por.semRacao) return 'SEM RAÇÃO — comida úmida da casa'; return plRefLinhaTexto(r)+(p.marca?(' · '+p.marca):''); }
     if(r.estado==='nao') return 'não tem';
-    if(r.estado==='conferir') return 'a conferir com a recepção';
+    if(r.estado==='conferir') return (r.plano&&r.plano.estado==='conferir-quantidade')?'quantidade a confirmar com a recepção':'a conferir com a recepção';
     if(tipo!=='cafe' && typeof plRefDoDayCare==='function'){ var c=plRefDoDayCare(h); if(c) return [c.quant,c.alim].filter(Boolean).join(' de ')+' (igual ao almoço do Day Care)'; }
     return 'sem check-in: confirme com a recepção';
   }
@@ -26096,7 +26106,7 @@ return { criar };
     if(a.natural) L.push(a.natural+' de natural');
     if(a.extra) L.push(a.extra);
     el.innerHTML='<div class="janta-box'+(a.incerto?' janta-box-rep':'')+'">'
-      +'<strong>Jantar de '+escAttr(h.nome||'')+': '+escAttr(L.length?L.join(' + '):'sem quantidade lançada')+'</strong>'
+      +'<strong>Jantar de '+escAttr(h.nome||'')+': '+escAttr(L.length?L.join(' + '):'quantidade a confirmar')+'</strong>'
       +(a.marca?('<div>'+escAttr(a.marca)+'</div>'):'')
       +(a.obs?('<div>'+escAttr(a.obs)+'</div>'):'')
       +(a.incerto?'<div><strong>Isto veio do almoço do Day Care</strong> — confira a quantidade e escreva abaixo o que realmente deu.</div>':'')
@@ -51553,9 +51563,10 @@ return { criar };
   }
   function fichaPlanoAlimHospTexto(plano){
     if(!plano || typeof plano!=='object' || !plano.refs) return '';
+    if(typeof alimNaTela==='function') plano=alimNaTela(plano);   // 6.131: sem o número que o tipo esconde
     var u=(!plano.unidade||plano.unidade==='gramas')?'g':(' '+plano.unidade), L=[], fx=(plano.refs&&plano.refs.fixas)||{};
     var nomes={cafe:'Café da manhã', almoco:'Almoço', jantar:'Jantar'};
-    var parte=function(r){ var q=[]; if(r.racao) q.push(r.racao+u+' de ração'); if(r.natural) q.push(r.natural+'g de natural'); if(r.extra) q.push(r.extra); return q.length?q.join(' + '):'a definir'; };
+    var parte=function(r){ var q=[]; if(r.racao) q.push(r.racao+u+' de ração'); if(r.natural) q.push(r.natural+'g de natural'); if(r.extra) q.push(r.extra); return q.length?q.join(' + '):'quantidade a confirmar'; };
     ['cafe','almoco','jantar'].forEach(function(k){ var r=fx[k]; if(r && r.on) L.push(nomes[k]+(r.hora?(' ('+r.hora+')'):'')+': '+parte(r)); });
     (Array.isArray(plano.refs.extras)?plano.refs.extras:[]).forEach(function(r){ r=r||{}; L.push((r.nome||'Refeição extra')+(r.hora?(' ('+r.hora+')'):'')+': '+parte(r)); });
     var cab=[plano.marca?('ração '+plano.marca):'', plano.tipo||''].filter(Boolean).join(' · ');
@@ -84579,7 +84590,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       tipo:(typeof segVal==='function')?(segVal('ciAlimTipo')||''):'',
       unidade:(typeof segVal==='function')?(segVal('ciAlimUnid')||''):'',
       marca:(((document.getElementById('ciAlimMarca')||{}).value)||'').trim(),
-      refs:{ fixas:JSON.parse(JSON.stringify(ciRefs)), extras:JSON.parse(JSON.stringify(ciRefsExtras||[])) }
+      refs:ciRefsCopia()   // 6.131: a ficha também não guarda o que a tela não mostra
     };
   }
   // Põe o plano da ficha na tela. Roda DEPOIS do pré-preenchimento da última estadia: a
@@ -84592,7 +84603,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         if(pl.tipo && typeof setSeg==='function') setSeg('ciAlimTipo', pl.tipo);
         if(pl.unidade && typeof setSeg==='function') setSeg('ciAlimUnid', pl.unidade);
         var m=document.getElementById('ciAlimMarca'); if(m && pl.marca) m.value=pl.marca;
-        if(pl.refs && typeof ciCarregarRefs==='function') ciCarregarRefs({refs:pl.refs});
+        if(pl.refs && typeof ciCarregarRefs==='function') ciCarregarRefs({tipo:pl.tipo, refs:pl.refs});
       }catch(e){} /* silencioso de propósito: se algo não entrar, a consultora preenche à mão — a faixa abaixo continua cobrando a confirmação */
     }
     CI_ALIM_CONF=''; CI_ALIM_CONF_DE=null; CI_ALIM_SEM_RACAO=null;
@@ -84753,11 +84764,15 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     ciRefsExtras=[]; ciRenderRefs();
   }
   function ciNum(v){ return parseFloat(String(v==null?'':v).replace(',','.'))||0; }
+  // Story 6.131 (item 3): as refeições como a tela MOSTRA (no tipo «Ração» a natural não conta; na «Comida natural», a ração). Quem soma,
+  // confere ou grava lê daqui; `ciRefs` guarda o que foi digitado, e por isso trocar o tipo e voltar traz o número de volta.
+  function ciRefsNaTela(){ return alimNaTela({tipo:segVal('ciAlimTipo')||'', refs:{fixas:ciRefs, extras:ciRefsExtras||[]}}).refs; }
+  function ciRefsCopia(){ const r=ciRefsNaTela(); return {fixas:JSON.parse(JSON.stringify(r.fixas)), extras:JSON.parse(JSON.stringify(r.extras))}; }
   // Refeições que realmente acontecem, na ordem do dia. Extras entram como refeição própria.
   function ciRefsAtivas(){
-    const out=[];
-    CI_REF_FIXAS.forEach(function(f){ const r=ciRefs[f.k]||{}; if(r.on) out.push({k:f.k,nome:f.n,hora:r.hora||'',racao:r.racao||'',natural:r.natural||'',extra:r.extra||'',fixa:true}); });
-    (ciRefsExtras||[]).forEach(function(e,i){ out.push({k:'extra'+i,nome:(e.nome||'Refeição extra'),hora:e.hora||'',racao:e.racao||'',natural:e.natural||'',extra:e.extra||'',fixa:false}); });
+    const out=[], vis=ciRefsNaTela();
+    CI_REF_FIXAS.forEach(function(f){ const r=vis.fixas[f.k]||{}; if(r.on) out.push({k:f.k,nome:f.n,hora:r.hora||'',racao:r.racao||'',natural:r.natural||'',extra:r.extra||'',fixa:true}); });
+    vis.extras.forEach(function(e,i){ out.push({k:'extra'+i,nome:(e.nome||'Refeição extra'),hora:e.hora||'',racao:e.racao||'',natural:e.natural||'',extra:e.extra||'',fixa:false}); });
     return out;
   }
   function ciRefTotalDia(){
@@ -84769,10 +84784,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // botões (o FILHOt que chega à tarde não toma café). As extras contam todos os dias.
   function ciRefTotalDiaParcial(idBotoes){
     let racao=0, natural=0, n=0;
-    const marcadas={};
+    const marcadas={}, vis=ciRefsNaTela();
     document.querySelectorAll('#'+idBotoes+' .ci-meal-btn.on').forEach(function(b){ marcadas[b.dataset.m]=true; });
-    CI_REF_FIXAS.forEach(function(f){ const r=ciRefs[f.k]||{}; if(r.on&&marcadas[f.k]){ racao+=ciNum(r.racao); natural+=ciNum(r.natural); n++; } });
-    (ciRefsExtras||[]).forEach(function(e){ racao+=ciNum(e.racao); natural+=ciNum(e.natural); n++; });
+    CI_REF_FIXAS.forEach(function(f){ const r=vis.fixas[f.k]||{}; if(r.on&&marcadas[f.k]){ racao+=ciNum(r.racao); natural+=ciNum(r.natural); n++; } });
+    vis.extras.forEach(function(e){ racao+=ciNum(e.racao); natural+=ciNum(e.natural); n++; });
     return {racao:racao, natural:natural, n:n};
   }
   // Campo "quantidade por refeição" das telas antigas: só faz sentido quando TODAS as refeições
@@ -84801,6 +84816,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         for(let i=0;i<Math.min(n,3);i++) ciRefs[ordem[i]]={on:true, racao:a.qtd||'', natural:'', extra:''};
       }
     }
+    // 6.131: o número escondido que veio da vez passada (ou da ficha) não entra nem na memória da tela: trocar o tipo não o ressuscita.
+    const _vis=alimNaTela({tipo:a.tipo||'', refs:{fixas:ciRefs, extras:ciRefsExtras}}).refs; ciRefs=_vis.fixas; ciRefsExtras=_vis.extras;
     ciRenderRefs();
     const w=document.getElementById('ciComidaTrazWrap'); if(w) w.style.display=ciTemNatural()?'grid':'none';
   }
@@ -84889,8 +84906,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     ciCalcRacao();
   }
   // Compatibilidade com quem lê a ficha antiga: em quais refeições entra ração / comida natural.
-  function ciAlimRefObj(){ const o={cafe:false,almoco:false,jantar:false}; CI_REF_FIXAS.forEach(function(f){ const r=ciRefs[f.k]||{}; if(r.on&&ciNum(r.racao)>0) o[f.k]=true; }); return o; }
-  function ciComidaRefObj(){ const o={cafe:false,almoco:false,jantar:false}; CI_REF_FIXAS.forEach(function(f){ const r=ciRefs[f.k]||{}; if(r.on&&ciNum(r.natural)>0) o[f.k]=true; }); return o; }
+  function ciAlimRefObj(){ const o={cafe:false,almoco:false,jantar:false}, vis=ciRefsNaTela(); CI_REF_FIXAS.forEach(function(f){ const r=vis.fixas[f.k]||{}; if(r.on&&ciNum(r.racao)>0) o[f.k]=true; }); return o; }
+  function ciComidaRefObj(){ const o={cafe:false,almoco:false,jantar:false}, vis=ciRefsNaTela(); CI_REF_FIXAS.forEach(function(f){ const r=vis.fixas[f.k]||{}; if(r.on&&ciNum(r.natural)>0) o[f.k]=true; }); return o; }
   function ciComidaRefNomes(o){ o=o||{}; const out=[]; if(o.cafe) out.push('café'); if(o.almoco) out.push('almoço'); if(o.jantar) out.push('jantar'); return out; }
   function ciComidaRefNomesCap(o){ o=o||{}; const out=[]; if(o.cafe) out.push('Café da manhã'); if(o.almoco) out.push('Almoço'); if(o.jantar) out.push('Jantar'); return out; }
   // Total de refeições COM comida natural na estadia: interseção real entre as refeições
@@ -84946,7 +84963,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Texto único "o que come em cada refeição" — usado no PDF, no resumo, no Plantão e na
   // Conferência, para todo mundo ler exatamente a mesma coisa.
   function ciAlimPorRefTexto(a){
-    a=a||{}; const refs=a.refs; if(!refs) return '';
+    a=((typeof alimNaTela==='function')?alimNaTela(a):a)||{}; const refs=a.refs; if(!refs) return '';
     const unid=(!a.unidade||a.unidade==='gramas')?'g':(' '+a.unidade);
     const linhas=[];
     const monta=function(nome,hora,r){
@@ -84954,8 +84971,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(r.racao&&parseFloat(String(r.racao).replace(',','.'))>0) p.push(r.racao+unid.trim()+' de ração');
       if(r.natural&&parseFloat(String(r.natural).replace(',','.'))>0) p.push(r.natural+'g de comida natural');
       if(r.extra) p.push(r.extra);
-      if(!p.length) return;
-      linhas.push(nome+(hora?(' ('+hora+')'):'')+': '+p.join(' + '));
+      linhas.push(nome+(hora?(' ('+hora+')'):'')+': '+(p.join(' + ')||'quantidade a confirmar'));   // 6.131: a refeição marcada nunca some
     };
     [{k:'cafe',n:'Café da manhã'},{k:'almoco',n:'Almoço'},{k:'jantar',n:'Jantar'}].forEach(function(f){
       const r=(refs.fixas||{})[f.k]; if(r&&r.on) monta(f.n,r.hora||'',r);
@@ -85356,6 +85372,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Gerando uid novo a cada abertura, todo item corrigido virava "outro item" — o conferido
   // sumia e o pertence voltava a pedir conferência sem nada ter mudado nele.
   function ciRenderPert(saved){
+    CI_PERT_Q=[]; CI_PERT_Q_ORIGEM='';   // 6.131: a tela recomeça sem quadradinho
     if(Array.isArray(saved)){ ciPertSel=saved.filter(function(p){ return p&&p.k; }).map(function(p){ return {uid:(p.uid||ciUid()),k:p.k,nome:p.nome||ciPertNome(p.k),spec:p.spec||''}; }); }
     else if(saved&&typeof saved==='object'&&Object.keys(saved).length){ ciPertSel=Object.keys(saved).map(function(k){ return {uid:ciUid(),k:k,nome:ciPertNome(k),spec:(saved[k]&&saved[k].spec)||''}; }); }
     else { ciPertSel=[]; }
@@ -85440,8 +85457,136 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     });
     return out;
   }
+  // ===== STORY 6.131 (item 7) — OS PERTENCES EM QUADRADINHOS =========================
+  // "Eu não quero mais os itens do passado ficando." (Adriana, 22/12). A lista do dia começa vazia. Os da última vez aparecem em
+  // quadradinhos desmarcados: só entra o que for tocado ou escrito. No Corrigir e no Acrescentar, os quadradinhos são os itens JÁ
+  // gravados neste check-in, marcados; desmarcar é dizer que não veio. `ciPertSel` continua sendo a lista do que vai ser salvo; o item
+  // que veio de um quadradinho leva `q` (qual deles). O campo de texto só cuida do que foi escrito agora.
+  var CI_PERT_Q=[];          // [{id, k, nome, spec, uid?}]
+  var CI_PERT_Q_ORIGEM='';   // '' | 'passada' (última estadia) | 'estadia' (o que já está neste check-in)
+  // O item sem maiúscula, acento e pontuação: «Comida — ração Royal» e «comida (ração Royal)» são o mesmo.
+  function ciPertChave(p){ var t=jsNorm(ciPertLinha(p)); return t.replace(/[^a-z0-9]+/g,' ').trim()||t; }
+  function ciPertEscritos(){ return (ciPertSel||[]).filter(function(p){ return p && !p.q; }); }
+  function ciPertMarcado(id){ return (ciPertSel||[]).some(function(p){ return p && p.q===id; }); }
+  // Os quadradinhos da estadia que foram desmarcados: é o que sai no Acrescentar e no Corrigir.
+  function ciPertDesmarcados(){ return CI_PERT_Q_ORIGEM==='estadia'?CI_PERT_Q.filter(function(q){ return !ciPertMarcado(q.id); }):[]; }
+  // O item do dia que nasce de um quadradinho: o gravado conserva o uid (é nele que a Conferência guarda o V verde); o da vez passada
+  // entra como item novo de hoje, com uid novo.
+  function ciPertDoQuad(q){
+    var it={k:q.k, nome:q.nome, spec:q.spec||'', q:q.id}, uid=(CI_PERT_Q_ORIGEM==='estadia')?q.uid:ciUid();
+    if(uid) it.uid=uid;
+    return it;
+  }
+  function ciPertQuadPor(lista, origem){
+    CI_PERT_Q_ORIGEM=lista.length?origem:'';
+    CI_PERT_Q=lista.map(function(p, i){ var q={id:origem.charAt(0)+i, k:p.k||ciPertTipo(p.nome), nome:p.nome||ciPertNome(p.k), spec:p.spec||''}; if(p.uid) q.uid=p.uid; return q; });
+  }
+  // Corrigir e Acrescentar: só o que foi gravado NESTA estadia, tudo marcado; a estadia sem pertences abre vazia.
+  function ciPertGravadosNaTela(pertences){
+    ciRenderPert([]);
+    ciPertQuadPor(ciPertLista(pertences), 'estadia');
+    ciPertSel=CI_PERT_Q.map(ciPertDoQuad);
+    var ta=document.getElementById('ciPertTexto'); if(ta) ta.value='';
+    ciDrawPert();
+  }
+  // Check-in novo: os itens da última estadia, sem repetir e sem marcar. A resposta atrasada (outro FILHOt na tela, ou o Corrigir e o
+  // Acrescentar já ligados) não mexe em nada; estadia excluída não empresta item.
+  function ciPertUltimaVez(key, e){
+    if(!e || !ciHosp || ciKey()!==key || ciCorrigindoId || ciEditandoId || ciSalvoAgora || e.status==='cancelada') return;
+    var visto={}, lista=ciPertLista(ciPertAntigoParaComida({pertences:ciPertLista(e.pertences)}).pertences).filter(function(p){
+      var c=ciPertChave(p); if(!c || c==='outro' || visto[c]) return false;
+      visto[c]=1; return true;
+    });
+    ciPertQuadPor(lista, 'passada'); ciPertQuadRender();
+  }
+  function ciPertQuadTocar(id){
+    var q=CI_PERT_Q.filter(function(x){ return x.id===id; })[0]; if(!q) return;
+    if(ciPertMarcado(id)) ciPertSel=ciPertSel.filter(function(p){ return p.q!==id; });
+    else ciPertMarcar([q]);
+    ciPertQuadRender(); ciPertMostrar();
+    // o redesenho troca o botão: o foco volta para ele (teclado e leitor de tela)
+    try{ var b=document.querySelector('#ciPertQuad [data-q="'+id+'"]'); if(b) b.focus({preventScroll:true}); }catch(e){} /* silencioso de propósito: foco é enfeite, o item já está marcado */
+  }
+  // Marca (ou marca de novo) e devolve a lista na ordem dos quadradinhos, com os escritos no fim.
+  function ciPertMarcar(quads){
+    var jaEsta=ciPertSel||[], escritos=ciPertEscritos(), novos={};
+    quads.forEach(function(q){ if(!ciPertMarcado(q.id)) novos[q.id]=ciPertDoQuad(q); });
+    ciPertSel=CI_PERT_Q.map(function(q){ return novos[q.id]||jaEsta.filter(function(p){ return p && p.q===q.id; })[0]; }).filter(Boolean).concat(escritos);
+  }
+  function ciPertQuadRender(){
+    var el=document.getElementById('ciPertQuad'); if(!el) return;
+    if(!CI_PERT_Q.length){ el.innerHTML=''; return; }
+    var tit=(CI_PERT_Q_ORIGEM==='estadia')?'Já está neste check-in. Toque só no que não veio, para tirar:':'Da última vez ele trouxe. Toque só no que veio hoje:';
+    el.innerHTML='<div style="font-weight:800;color:var(--z-blue)">'+tit+'</div><div class="ci-pertq-l">'
+      +CI_PERT_Q.map(function(q){ var on=ciPertMarcado(q.id);
+        return '<button type="button" class="ci-pertq'+(on?' on':'')+'" role="checkbox" aria-checked="'+on+'" data-q="'+escAttr(q.id)+'" onclick="ciPertQuadTocar(\''+jsAspas(q.id)+'\')"><i aria-hidden="true">'+(on?'✓':'')+'</i><span>'+esc(ciPertLinha(q))+'</span></button>'; }).join('')
+      +'</div>';
+  }
+  // O que vai ser salvo. O item escrito igual a um quadradinho marcado conta uma vez só (dois escritos iguais são dois).
+  function ciPertDoDia(){
+    var tem={}; (ciPertSel||[]).forEach(function(p){ if(p && p.q) tem[ciPertChave(p)]=1; });
+    return (ciPertSel||[]).filter(function(p){ return p && p.k && (p.q || !tem[ciPertChave(p)]); });
+  }
+  // ===== AS PERGUNTAS DO SALVAR SOBRE OS PERTENCES (AC11, AC13) =======================
+  // Cada uma no máximo uma vez por salvamento, sem travar o botão. Devolvem true quando abriram a pergunta: a resposta segue com o
+  // MESMO pacote do Salvar (nunca lê a tela, que pode já ser de outro FILHOt).
+  function ciPertPerguntaNenhum(P, seguir){
+    if(P.nenhumVisto || P.modo!=='novo' || ciPertLista(P.dados.pertences).length) return false;
+    P.nenhumVisto=true;
+    zPergunta('Ele veio sem nenhum pertence?', ['Nenhum item foi marcado nem escrito em Pertences.', 'Check-in de '+(ciNomeDe(P)||'este FILHOt')+'.'],
+      {sim:'Sim, veio sem nada', nao:'Não, vou marcar o que veio', cor:'#1E8449'}).then(function(sim){
+        if(sim){ seguir(); return; }
+        ciNaoSalvou('voltou para marcar os pertences', P);
+        ciDizNaTela(P, 'Nada foi salvo ainda. Marque ou escreva os pertences e toque em Salvar.');
+        if(ciMesmaTela(P)) ciIrPara('ciCardPert');
+      });
+    return true;
+  }
+  // Acrescentar: o que foi desmarcado só sai depois do «sim»; com «Manter», o item volta para o pacote (e para a tela) e o Salvar segue.
+  function ciPertPerguntaSaem(P, seguir){
+    var fora=P.pertTirar||[]; if(P.saemVisto || P.modo!=='acrescentar' || !fora.length) return false;
+    P.saemVisto=true;
+    zPergunta('Tirar do check-in?', ['Sai do check-in: '+fora.map(ciPertLinha).join('; ')+'. Não veio?', 'O que sair fica guardado no histórico, com o seu nome.'],
+      {sim:'Sim, tirar', nao:'Manter'}).then(function(sim){
+        if(!sim){
+          P.pertTirar=[]; P.dados.pertences=ciPertLista(P.dados.pertences).concat(fora);
+          if(ciMesmaTela(P)){ ciPertMarcar(ciPertDesmarcados()); ciDrawPert(); }
+        }
+        seguir();
+      });
+    return true;
+  }
+  // Os quadradinhos desmarcados no Acrescentar, para o pacote do Salvar (a pergunta acima decide se saem).
+  function ciPertATirar(){ return ciEditandoId?ciPertDesmarcados().map(function(q){ var o={k:q.k, nome:q.nome, spec:q.spec||'', etiquetado:false}; if(q.uid) o.uid=q.uid; return o; }):null; }
+  // PURA: separa a lista gravada em {ficam, sairam}: cada item pedido tira UM (por uid; o antigo, sem uid, pelo texto).
+  function ciPertSeparar(gravados, tirar){
+    var ficam=ciPertLista(gravados).slice(), sairam=[];
+    (tirar||[]).forEach(function(t){
+      for(var i=0;i<ficam.length;i++){
+        var p=ficam[i]; if(t.uid?(p.uid!==t.uid):(p.uid || ciPertChave(p)!==ciPertChave(t))) continue;
+        sairam.push(p); ficam.splice(i,1); break;
+      }
+    });
+    return {ficam:ficam, sairam:sairam};
+  }
+  // O registro do que saiu pelo Acrescentar: o mesmo histórico do ✎ Corrigir (quem, quando, o item e o antes inteiro), com o motivo pronto.
+  function ciPertSaiuRegistro(antes, sairam){
+    var hist=Array.isArray(antes.correcoes)?antes.correcoes.slice():[];
+    hist.push({ quando:Date.now(), quem:quemSou(), motivo:'O item anotado não veio hoje', mudou:['Pertences: saiu '+sairam.map(function(p){ return '«'+ciPertLinha(p)+'»'; }).join(', ')],
+      antes:{ ficha:antes.ficha||{}, medicacao:antes.medicacao||[], pertences:antes.pertences||[], entrada:antes.entrada||'', saida:antes.saida||'' } });
+    return hist;
+  }
+  // PURA — SUBSTITUIR (item 8): a lista da tela, em que o item que já estava no check-in conserva o uid (e a conferência), e os que saem.
+  function ciPertTroca(gravados, tela){
+    var A=ciPertLista(gravados), usado={};
+    var lista=ciPertLista(tela).map(function(p){
+      for(var i=0;i<A.length;i++) if(!usado[i] && ciPertChave(A[i])===ciPertChave(p)){ usado[i]=1; var c=Object.assign({}, p); if(A[i].uid) c.uid=A[i].uid; else delete c.uid; return c; }
+      return p;
+    });
+    return {lista:lista, saem:A.filter(function(p, i){ return !usado[i]; })};
+  }
   function ciPertDoTexto(txt){
-    var antes=(ciPertSel||[]).slice(), usado={}, novos=[];
+    var antes=ciPertEscritos(), usado={}, novos=[];
     ciPertPartes(txt).forEach(function(parte){
       var ix=-1;
       for(var i=0;i<antes.length;i++){ if(!usado[i] && jsNorm(ciPertLinha(antes[i]))===jsNorm(parte)){ ix=i; break; } }
@@ -85454,20 +85599,21 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(ix>=0){ usado[ix]=1; novos.push({uid:antes[ix].uid, k:antes[ix].k, nome:nome, spec:''}); return; }
       novos.push({uid:ciUid(), k:ciPertTipo(parte), nome:nome, spec:''});
     });
-    ciPertSel=novos;
+    ciPertSel=(ciPertSel||[]).filter(function(p){ return p && p.q; }).concat(novos);   // 6.131: o texto só troca o que foi escrito
     ciPertMostrar();
   }
   // O que vai para a Conferência, item por item — para quem escreveu ver como o app separou.
   function ciPertMostrar(){
     var list=document.getElementById('ciPertSel'); if(!list) return;
-    if(!ciPertSel.length){ list.innerHTML='<div class="hint pert-empty">Nada escrito ainda.</div>'; return; }
-    list.innerHTML='<div class="hint" style="margin-top:6px"><strong>'+ciPertSel.length+(ciPertSel.length>1?' itens':' item')+' para conferir:</strong> '
-      +ciPertSel.map(function(p){ return esc(ciPertLinha(p))+((p.k==='comida')?' <strong>(comida: etiquetar)</strong>':''); }).join(' · ')+'</div>';
+    var dia=ciPertDoDia();
+    if(!dia.length){ list.innerHTML='<div class="hint pert-empty">Nada marcado nem escrito ainda.</div>'; return; }
+    list.innerHTML='<div class="hint" style="margin-top:6px"><strong>'+dia.length+(dia.length>1?' itens':' item')+' para conferir:</strong> '
+      +dia.map(function(p){ return esc(ciPertLinha(p))+((p.k==='comida')?' <strong>(comida: etiquetar)</strong>':''); }).join(' · ')+'</div>';
   }
   function ciDrawPert(){
     var ta=document.getElementById('ciPertTexto');
-    if(ta && document.activeElement!==ta) ta.value=ciPertSel.map(ciPertLinha).join('\n');
-    ciPertMostrar();
+    if(ta && document.activeElement!==ta) ta.value=ciPertEscritos().map(ciPertLinha).join('\n');
+    ciPertQuadRender(); ciPertMostrar();
   }
   // O toque SÓ adiciona (25/set/2026). Antes, o campo de texto ganhava o foco e o teclado
   // subia a cada item — "precisa colocar manual os pertences, digitar". A cor é um toque na
@@ -85626,7 +85772,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     ciDrawPert();
   }
   function ciColetarPert(){
-    return ciPertSel.filter(function(p){ return p&&p.k; }).map(function(p){ return {k:p.k,nome:p.nome,spec:(p.spec||'').trim(),uid:p.uid,etiquetado:false}; });
+    // 6.131: o item antigo gravado sem uid continua sem (a Conferência dele é pelo tipo)
+    return ciPertDoDia().map(function(p){ const o={k:p.k,nome:p.nome,spec:(p.spec||'').trim(),etiquetado:false}; if(p.uid) o.uid=p.uid; return o; });
   }
   function ciAddPertItem(){
     const inp=document.getElementById('ciPertNovo'); if(!inp) return;
@@ -85647,7 +85794,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // comeu; a ficha diz o que ficou combinado — e foi confirmada com o tutor no check-in
     // mais recente. Quando as duas discordam, a ficha ganha. Sem estadia nenhuma, a ficha
     // continua valendo: é justamente o caso da pernoite do FILHOt que só faz Day Care.
-    // Story 6.131 (itens 5 e 6): só a comida (e os pertences) da vez passada vêm, como sugestão. Datas, período, pernoite, banho,
+    // Story 6.131 (itens 5 e 6): só a comida da vez passada vem, como sugestão; os pertences dela viram quadradinhos desmarcados. Datas, período, pernoite, banho,
     // recados e «quanto trouxe» são de hoje. E a resposta só vale na tela que a pediu, sem trocar a comida que a pessoa já escreveu.
     const tela=CI_TELA;
     const aplicarPlano=function(){
@@ -85665,6 +85812,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(tela!==CI_TELA) return;
       const v=s.val()||{}; const ids=Object.keys(v);
       if(!ids.length || hospExcluidaAinda(v[ids[ids.length-1]])){ aplicarPlano(); return; }   // a estadia excluída não empresta nada
+      ciPertUltimaVez(key, v[ids[ids.length-1]]);   // item 7: os pertences dela viram quadradinhos desmarcados
       ciSugerirDaVezPassada(ciPertAntigoParaComida(v[ids[ids.length-1]]||{}));
       aplicarPlano();
     }).catch(function(e){ _logLeituraFalhou('auaulandia/estadias (ciPreencherUltimaEstadia)', e); aplicarPlano(); });
@@ -85672,7 +85820,6 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciSugerirDaVezPassada(e){
     const a=(e.ficha&&e.ficha.alim)||null;
     if(a && !ciAlimMexida()){ ciAplicarComida(a); CI_ALIM_BASE=ciAlimImpressao(); }
-    if(Array.isArray(e.pertences)&&e.pertences.length&&!(ciPertSel||[]).length){ ciRenderPert(e.pertences); }
     const st=document.getElementById('ci-status'); if(st){ st.style.color='var(--muted)'; st.textContent='A comida da última estadia veio como sugestão — confira com o tutor. As datas, o banho e os recados são os de hoje.'; }
     ciCalcRacao();
   }
@@ -85725,7 +85872,6 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       try{ CI_SPA_ABRIU=ciBanhoDaTela(); }catch(x){ CI_SPA_ABRIU=null; } /* silencioso de propósito: sem o retrato, o Salvar grava o banho da tela (como antes) */
       if(typeof ciCalcRacao==='function') ciCalcRacao();
       if(typeof ciCalcDias==='function') ciCalcDias();
-      if(Array.isArray(e.pertences)&&e.pertences.length){ ciRenderPert(e.pertences); }
       const st=document.getElementById('ci-status'); if(st&&mensagem){ st.style.color='var(--muted)'; st.textContent=mensagem; }
     });
   }
@@ -85794,7 +85940,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         if(tela!==CI_TELA) return null;
         ciRespostasDaEstadia(e);
         ciEditandoId=null; ciCorrigindoId=id; ciSalvoAgora=false;
-        window.__ciAntes=JSON.parse(JSON.stringify({ficha:e.ficha||{}, medicacao:e.medicacao||[], pertences:e.pertences||[], entrada:e.entrada||'', saida:e.saida||''}));
+        window.__ciAntes=JSON.parse(JSON.stringify({ficha:e.ficha||{}, medicacao:e.medicacao||[], pertences:e.pertences||[], entrada:e.entrada||'', saida:e.saida||'', alimentacao:e.alimentacao||null}));
         // 6.66: «Tirar este item» (AC5.2) e «Começar a correção por esta versão» (AC6.2) mudam a tela aqui, depois do «antes»
         return ciCorrigirOp(e, op);
       }).then(function(o){
@@ -85821,6 +85967,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Reabrir uma estadia (corrigir ou acrescentar) traz de volta a coleira e a resposta da
   // medicação DESTA estadia. O pré-preenchimento da última estadia NÃO traz: são de hoje.
   function ciRespostasDaEstadia(e){
+    ciPertGravadosNaTela(e&&e.pertences);   // 6.131: os quadradinhos são os itens DESTE check-in, mesmo que não haja nenhum
     try{
       var f=(e&&e.ficha)||{};
       ciColeiraAplicar(f.coleira||null);
@@ -85835,8 +85982,25 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(r){ setSeg('ciMedEmUso', r); ciMedEmUsoChange(); }
     }catch(x){ _logFalhaGrav('ciRespostasDaEstadia', x); }
   }
+  // Story 6.131 (item 3): o que mudou na COMIDA entre a estadia gravada e a tela, com os dois lados limpos pelo tipo. O que o app calcula
+  // sozinho (dias, mínimo, falta) segue as datas e não é «a comida mudou». PURA, fora o nome das refeições; nada mudou = [].
+  function ciAlimDiff(antes, depois){
+    antes=antes||{}; depois=depois||{};
+    const vz=function(v){ return String(v==null?'':v).trim(); };
+    const D=mcrDiffComida(mcrComidaDe({ficha:{alim:antes}}), mcrComidaDe({ficha:{alim:depois}}));
+    const cp=function(rot, x, y){ if(vz(x)!==vz(y)) D.push(rot+': '+(vz(x)||'não informado')+' → '+(vz(y)||'não informado')); };
+    cp('Quanto trouxe de ração', antes.trazida, depois.trazida);
+    const na=alimNaTela(antes).comida||{}, nb=alimNaTela(depois).comida||{};
+    cp('Quanto trouxe de comida natural', na.trazida, nb.trazida);
+    cp('Refeições no dia da entrada', ciComidaRefNomes(antes.entrada).join(', '), ciComidaRefNomes(depois.entrada).join(', '));
+    cp('Refeições no dia da saída', ciComidaRefNomes(antes.saida).join(', '), ciComidaRefNomes(depois.saida).join(', '));
+    const ca=antes.confirmacao||{}, cb=depois.confirmacao||{};
+    if(cb.estado && cb.estado!==ca.estado) D.push(cb.estado==='mudou'?'o tutor disse que mudou':'confirmada com o tutor');
+    return D;
+  }
   // O que mudou, em português — é isto que a Wandela e o Plantão leem depois.
-  function ciDiffCorrecao(antes, dados, meds){
+  // 6.131: `P` (o pacote do SUBSTITUIR) traz o «sem ração» e o retrato do banho do toque; sem ele, valem os da tela.
+  function ciDiffCorrecao(antes, dados, meds, P){
     const D=[];
     try{
       const a=(antes&&antes.ficha)||{}, b=dados.ficha||{};
@@ -85849,8 +86013,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       Object.keys(Object.assign({},a,b)).forEach(function(k){
         if(k==='coleira'){ cmp('Coleira antipulga ou repelente', (typeof ciColeiraTexto==='function'?ciColeiraTexto(a[k]):''), (typeof ciColeiraTexto==='function'?ciColeiraTexto(b[k]):'')); return; }
         if(k==='medEmUso'){ cmp('Medicação em uso', a[k]||'', b[k]||''); return; }
-        if(k==='alim'){ cmp('Alimentação', JSON.stringify(a[k]||{}), JSON.stringify(b[k]||{})); return; }
-        if(k==='spa'){ var _j=banhoSaidaJuntar(a[k], b[k], CI_SPA_ABRIU, dados.saida, antes.saida); cmp(k, banhoSaidaSemRastro(a[k]), banhoSaidaSemRastro(_j||b[k])); return; }   // 6.52: o rastro do banho de saída não é correção; do banho, só o que a tela mudou (M1, R1)
+        if(k==='alim'){ const _da=ciAlimDiff(a[k], b[k]); if(_da.length) D.push('Alimentação: '+_da.join('; ')); return; }   // 6.131: o que mudou de verdade, em português
+        if(k==='spa'){ var _j=banhoSaidaJuntar(a[k], b[k], (P&&P.spaAbriu!==undefined)?P.spaAbriu:CI_SPA_ABRIU, dados.saida, antes.saida); cmp(k, banhoSaidaSemRastro(a[k]), banhoSaidaSemRastro(_j||b[k])); return; }   // 6.52: o rastro do banho de saída não é correção; do banho, só o que a tela mudou (M1, R1)
         cmp(k, a[k], b[k]);
       });
       const ma=(antes.medicacao||[]).map(function(m){ return (m.nome||'')+' '+(m.q||'')+(m.u||'')+' '+((m.horarios||[]).join(',')); }).sort();
@@ -85860,6 +86024,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         if(saiu.length) D.push('Medicação REMOVIDA: '+saiu.join(' · '));
         if(entrou.length) D.push('Medicação NOVA: '+entrou.join(' · '));
       }
+      // 6.131: ligar ou desligar o «Sem ração» também é correção (antes, só a comparação por texto da comida a deixava passar)
+      if(antes.alimentacao!==undefined){ const _sa=!!(antes.alimentacao&&antes.alimentacao.sem_racao), _sd=P?!!(P.alimSem&&P.alimSem.sem_racao):!!CI_ALIM_SEM_RACAO; if(_sa!==_sd) D.push('Alimentação: '+(_sd?'marcou':'desmarcou')+' «sem ração, comida úmida da casa»'); }
       const _pd=ciPertDiff(antes.pertences, dados.pertences);   // 6.66 (AC4.1): os pertences também (o que saiu, o que entrou, o que mudou)
       if(_pd) D.push(_pd);
     }catch(e){ _logFalhaGrav('ciDiffCorrecao', e); }
@@ -86231,7 +86397,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // linha). '' = nada mudou; senão «Pertences: saiu «…»; entrou «…»; mudou «…» → «…»».
   function ciPertLista(v){
     if(Array.isArray(v)) return v.filter(function(p){ return p && (p.k||p.nome); });
-    if(v && typeof v==='object') return Object.keys(v).map(function(k){ return {k:k, nome:ciPertNome(k), spec:((v[k]||{}).spec)||''}; });
+    if(v && typeof v==='object') return Object.keys(v).map(function(k){ var p=v[k]; return (p&&p.nome)?Object.assign({k:k}, p):{k:k, nome:ciPertNome(k), spec:((p||{}).spec)||''}; });
     return [];
   }
   function ciPertDiff(antes, depois){
@@ -86255,7 +86421,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // ===== ACRESCENTAR: «TIRAR ESTE ITEM» (AC5) ==========================================
   // A estadia como estava quando o Acrescentar abriu (é contra ela que a tela sabe se há acréscimo ainda não salvo).
   var CI_ACR_ESTADIA=null;
-  var CI_ACR_FRASE='Acrescentar só SOMA: nada que já está no check-in sai por aqui. Para tirar um item, toque em «Tirar este item» ao lado dele.';
+  // 6.131: nos pertences, desmarcar o quadradinho tira (com pergunta); no remédio, a regra da 6.66 continua.
+  var CI_ACR_FRASE='Remédio: aqui você só SOMA. Para tirar um remédio, toque em «Tirar este item» ao lado dele.';
+  var CI_ACR_FRASE_PERT='Pertence que não veio: desmarque o quadradinho dele em Pertences. Eu pergunto antes de tirar.';
   function ciTirarBotaoHTML(id, tipo, chave){
     return '<button type="button" class="btn" style="min-height:44px;padding:8px 14px;font-size:14px;font-weight:800;background:var(--z-white);color:var(--crm-critico);border:2px solid var(--crm-critico);border-radius:12px;white-space:normal" onclick="ciTirarItem(\''+jsAspas(id)+'\',\''+jsAspas(tipo)+'\',\''+jsAspas(chave)+'\')">Tirar este item</button>';
   }
@@ -86265,9 +86433,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var linha=function(txt, tipo, chave){ return '<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:6px 0;border-top:1px solid rgba(0,0,0,.08)">'
       +'<span style="flex:1 1 160px;min-width:0;font-size:14px;font-weight:700;color:#234D67;overflow-wrap:anywhere">'+esc(txt)+'</span>'+ciTirarBotaoHTML(id, tipo, chave)+'</div>'; };
     var pert=ciPertLista(e.pertences), meds=(Array.isArray(e.medicacao)?e.medicacao:[]).filter(function(m){ return m && m.nome; });
-    var h='<div style="margin-top:10px;font-size:14px;font-weight:800;color:#234D67">'+esc(CI_ACR_FRASE)+'</div>';
-    if(pert.length||meds.length) h+='<div style="margin-top:6px">'
-      +pert.map(function(p, i){ return linha('Pertence: '+ciPertLinha(p), 'pertence', p.uid?('u:'+p.uid):('i:'+i)); }).join('')
+    var h='<div style="margin-top:10px;font-size:14px;font-weight:800;color:#234D67">'+esc(CI_ACR_FRASE)+(pert.length?('<br>'+esc(CI_ACR_FRASE_PERT)):'')+'</div>';
+    if(meds.length) h+='<div style="margin-top:6px">'
       +meds.map(function(m, i){ return linha('Remédio: '+m.nome, 'remedio', m.agendaId?('a:'+m.agendaId):('n:'+String(m.nome))); }).join('')
       +'</div>';
     return h;
@@ -86286,7 +86453,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciTirarItem(id, tipo, chave){ return ciTirarItens(id, [{tipo:tipo, chave:chave}]); }
   function ciTirarItens(id, itens){
     var e=CI_ACR_ESTADIA||{};
-    var falta=[]; try{ falta=ciAcrescimosNaoSalvos(e, (ciColetarFicha()||{}).pertences, ciColetarMeds()); }catch(x){ falta=[]; } /* silencioso de propósito: sem a tela, não há o que perder */
+    var falta=[]; try{ falta=ciAcrescimosNaoSalvos(e, (ciColetarFicha()||{}).pertences, ciColetarMeds()).concat(ciPertDesmarcados().map(function(q){ return 'tirar '+ciPertLinha(q); })); }catch(x){ falta=[]; } /* silencioso de propósito: sem a tela, não há o que perder */
     if(falta.length && ciEditandoId===id){
       zAlertao('SALVE PRIMEIRO', ['Salve primeiro o que você acrescentou; depois toque em «Tirar este item».', 'Ainda não salvo: '+falta.join(', ')+'.'], {botao:'Entendi'});
       return Promise.resolve(null);
@@ -86305,7 +86472,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         else if(/^i:/.test(c)) alvo=lista[parseInt(c.slice(2),10)]||null;
         if(!alvo) return;
         var antes=(ciPertSel||[]).length;
-        ciPertSel=(ciPertSel||[]).filter(function(p){ return !(alvo.uid?(p.uid===alvo.uid):(jsNorm(ciPertLinha(p))===jsNorm(ciPertLinha(alvo)))); });
+        var ja=false; ciPertSel=(ciPertSel||[]).filter(function(p){ if(ja || !(alvo.uid?(p.uid===alvo.uid):(jsNorm(ciPertLinha(p))===jsNorm(ciPertLinha(alvo))))) return true; ja=true; return false; });   // 6.131: um pedido tira um item
         if(ciPertSel.length<antes){ nomes.push(ciPertLinha(alvo)); try{ ciDrawPert(); }catch(x){} /* silencioso de propósito: redesenho de tela */ }
       } else if(t.tipo==='remedio'){
         var nm='';
@@ -86343,7 +86510,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciTelaTemMudanca(){
     try{
       if(ciCorrigindoId && window.__ciAntes) return ciDiffCorrecao(window.__ciAntes, ciColetarFicha(), ciColetarMeds()).length>0;
-      if(ciEditandoId && CI_ACR_ESTADIA) return ciAcrescimosNaoSalvos(CI_ACR_ESTADIA, (ciColetarFicha()||{}).pertences, ciColetarMeds()).length>0;
+      if(ciEditandoId && CI_ACR_ESTADIA) return ciPertDesmarcados().length>0 || ciAcrescimosNaoSalvos(CI_ACR_ESTADIA, (ciColetarFicha()||{}).pertences, ciColetarMeds()).length>0;
     }catch(e){ return true; } /* silencioso de propósito: sem saber, pergunta */
     return false;
   }
@@ -86372,7 +86539,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(tela!==CI_TELA) return null;   // 6.131 (item 5)
     var _e=document.getElementById('ciEntrada'); if(_e && a.entrada!==undefined) _e.value=a.entrada||'';
     var _s=document.getElementById('ciSaida'); if(_s && a.saida!==undefined) _s.value=a.saida||'';
-    if(Array.isArray(a.pertences)) ciRenderPert(a.pertences);
+    if(a.pertences && typeof a.pertences==='object') ciPertGravadosNaTela(a.pertences);
     else notas.push('Esta correção não guardou os pertences: eles continuam como estão.');
     // o remédio: a lista lida da agenda tem de estar pronta (a régua confere contra ela)
     try{ if(CI_MED_LENDO) await CI_MED_LENDO; }catch(x){} /* silencioso de propósito: sem a lista, as linhas ficam como a tela tinha */
@@ -86493,7 +86660,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
                confirmacao:(CI_ALIM_CONF?CI_ALIM_CONF_DE||{estado:CI_ALIM_CONF, quem:(typeof quemSou==='function'?quemSou():'-'), ts:Date.now()}:null),
                // NOVO: a quantidade de CADA refeição (é esta a verdade). Os campos abaixo são
                // derivados dela, só para as telas antigas continuarem lendo a ficha.
-               refs:{ fixas:JSON.parse(JSON.stringify(ciRefs)), extras:JSON.parse(JSON.stringify(ciRefsExtras||[])) },
+               refs:ciRefsCopia(),   // 6.131: só o que a tela mostra
                refeicoes:String(ciRefsAtivas().length||''),
                qtd:ciQtdLegado('racao'), unidade:segVal('ciAlimUnid'),
                trazida:(document.getElementById('ciAlimTraz')?(document.getElementById('ciAlimTraz').value||'').trim():''),
@@ -86698,7 +86865,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var cfg={}; Object.keys(op).forEach(function(k){ cfg[k]=op[k]; });
     cfg.botaoNao=op.botaoNao||'Cancelar';
     return new Promise(function(res){
-      cfg.fn=function(v){ res(v); };
+      cfg.fn=function(v, escolhido){ if(typeof op.aoEscolher==='function') op.aoEscolher(escolhido); res(v); };   // 6.131: a lista de escolha também volta
       cfg.aoCancelar=function(){ res(null); };
       zCampo(titulo, linhas, cfg);
     });
@@ -87508,7 +87675,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(ciCorrigindoId) P.correcao={motivo:'', quem:'', diff:ciDiffCorrecao(window.__ciAntes||{}, d, P.meds)};
     return Object.assign(P, { pedido:pedido, hosp:Object.assign({}, ciHosp), pel:ciPelAtual, tela:CI_TELA, fonte:fonte,
       modo:(ciCorrigindoId?'corrigir':(ciEditandoId?'acrescentar':'novo')), estadiaId:(ciCorrigindoId||ciEditandoId||null),
-      spaAbriu:CI_SPA_ABRIU, ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE,
+      spaAbriu:CI_SPA_ABRIU, ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(),
       // a confirmação que já estava na estadia reaberta não regrava a ficha
       alimConf:(CI_ALIM_CONF_DE?'':CI_ALIM_CONF), alimTinha:CI_ALIM_PLANO_TINHA, plano:ciPlanoDaTela(), planoFrase:ciAlimResumoFrase(),
       alimSemToque:(CI_ALIM_VEIO && !CI_ALIM_CONF && !CI_ALIM_SEM_RACAO && !ciAlimMexida()),
@@ -87638,10 +87805,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // As perguntas e a gravação. Cada resposta volta para cá com o MESMO pacote.
     const seguir=function(pacote){
       if(pacote.pedido!==CI_SALVAR_PEDIDO[pacote.key]) return;   // este FILHOt já teve um Salvar mais novo: vale o de lá
-      const H=pacote.hosp, meds=pacote.meds, key=pacote.key, denovo=function(){ seguir(pacote); };
+      const H=pacote.hosp, meds=pacote.meds, key=pacote.key, denovo=function(){ ciDepoisDaPergunta(pacote, function(){ seguir(pacote); }); };
       if(__ciSalvando){ zAlertao('ESPERE TERMINAR O OUTRO CHECK-IN', ['Outro check-in ainda está sendo gravado. O de '+(H.nome||'este FILHOt')+' ainda não foi salvo.'], {botao:'Tentar agora', aoFechar:denovo}); return; }
       if(ciPerguntaSaida(pacote, denovo)) return;
       if(ciPerguntaComida(pacote, denovo)) return;
+      if(ciPertPerguntaNenhum(pacote, denovo)) return;
       // O remédio da estadia anterior (29/ago/2026). Vem ANTES de qualquer gravação: se ele
       // tomava algo que não está aqui, alguém tem de dizer o que houve. Pergunta uma vez só —
       // quando termina (ou quando não há o que perguntar), o próprio Salvar recomeça daqui.
@@ -87682,6 +87850,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         });
         return;
       }
+      if(ciPertPerguntaSaem(pacote, denovo)) return;
       if(pacote.modo==='acrescentar'){ __ciTravar(true); __ciGravar('acrescentar', pacote.estadiaId, pacote); return; }
       // TRAVA DURA anti-duplicidade (item 15, caso Ozzy 01/ago/2026: 3 check-ins do mesmo dia).
       // O cache local pode estar atrasado, então a checagem vai ao BANCO antes de criar qualquer coisa.
@@ -87786,14 +87955,34 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           {pet:P.hosp.nome||'', tutor:P.hosp.tutor||'', quem:quemSou()});
     }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio — falhar aqui não pode travar o check-in */
   }
+  // 6.131 (item 8): a estadia como está no banco AGORA. A janela «já está hospedado» usa o retrato compartilhado, que pode ser de antes
+  // de um item entrar: sem esta leitura, ele sairia no SUBSTITUIR sem ninguém dizer. Sem resposta no prazo, vale o retrato.
+  function ciEstadiaDeAgora(ativa){
+    if(!DB) return Promise.resolve(ativa);
+    return corrComPrazo(DB.ref('auaulandia/estadias/'+ativa.id).once('value'), 8000, 'sem resposta em 8 segundos').then(function(s){
+      if(s && s.ok===false) _logLeituraFalhou('auaulandia/estadias (ciEstadiaDeAgora)', s.erro);
+      const e=(s && s.val && s.val())||null;
+      return (e && e.nome)?Object.assign({}, ativa, {e:e}):ativa;
+    });
+  }
   // SUBSTITUIR: é o "corrigir" com o que está na tela agora. Pede o motivo (na página, nunca
   // em janela nativa), guarda o antes e o depois na própria estadia e grava pelo mesmo
   // caminho do Corrigir — que reescreve a agenda de medicação com a desta tela.
   async function ciSubstituirExistente(ativa, pacote){
     const st=ciStatusDe(pacote);
+    // 6.131 (item 8): os pertences de lá que não estão nesta tela são ditos ANTES, com a saída de mantê-los. O botão fica preso só
+    // enquanto o banco responde (até 8 segundos); a pergunta vem com ele solto.
+    __ciTravar(true); CI_GRAVANDO=pacote;
+    ativa=await ciEstadiaDeAgora(ativa);
+    __ciTravar(false);
+    await new Promise(function(vai){ ciDepoisDaPergunta(pacote, vai); });
+    const _pt=ciPertTroca(ativa&&ativa.e&&ativa.e.pertences, pacote.dados.pertences), _saem=_pt.saem.map(ciPertLinha).join('; ');
+    let _oQueFazer='tirar';
     const motivo=((await zTexto('Por que o check-in que já existe está errado?',
-      ['O desta tela vai para o lugar dele — inclusive a medicação.','O de antes fica guardado no histórico da estadia, com o seu nome e o motivo.'],
-      {rotulo:'Motivo (pelo menos 4 palavras)', dica:'Ex.: a medicação estava errada', botao:'Substituir', cor:'#234D67', minimo:3,
+      ['O desta tela vai para o lugar dele — inclusive a medicação.','O de antes fica guardado no histórico da estadia, com o seu nome e o motivo.',
+       (_saem?('Saem do check-in: '+_saem+'.'):'')],
+      {escolha:(_saem?{rotulo:'E estes pertences?', valor:'tirar', opcoes:[{v:'tirar', t:'Tirar: não vieram'},{v:'manter', t:'Manter no check-in'}]}:null), aoEscolher:function(v){ _oQueFazer=v||'tirar'; },
+       rotulo:'Motivo (pelo menos 4 palavras)', dica:'Ex.: a medicação estava errada', botao:'Substituir', cor:'#234D67', minimo:3,
        erro:'Escreva o motivo em poucas palavras — é ele que explica, depois, por que o check-in mudou.',
        validar:function(v){ var r=motivoQuatroPalavras(v); return r.ok?'':r.erro; }}))||'').trim();
     if(!motivo){ ciNaoSalvou('desistiu de substituir o check-in', pacote); if(st){ st.style.color='var(--crm-atencao-text)'; st.textContent='Nada foi salvo — o check-in que já existe continua como estava.'; } return; }
@@ -87806,10 +87995,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       return;
     }
     const e=(ativa&&ativa.e)||{};
-    const antes={ficha:e.ficha||{}, medicacao:e.medicacao||[], pertences:e.pertences||[], entrada:e.entrada||'', saida:e.saida||''};
+    const antes={ficha:e.ficha||{}, medicacao:e.medicacao||[], pertences:e.pertences||[], entrada:e.entrada||'', saida:e.saida||'', alimentacao:e.alimentacao||null};
+    pacote.dados.pertences=_pt.lista.concat(_oQueFazer==='manter'?_pt.saem:[]);
     pacote.janela=true; ciManterGravado(pacote, e);   // 6.131 (item 8): o que a tela deixou em branco não apaga nem entra no histórico
     pacote.correcao={motivo:'substituiu o check-in: '+motivo, quem:(typeof quemSou==='function'?quemSou():'-'),
-                     diff:ciDiffCorrecao(antes, pacote.dados, pacote.meds)};
+                     diff:ciDiffCorrecao(antes, pacote.dados, pacote.meds, pacote)};
     pacote.substituir=true;   // grava também a assinatura nova (QA42 F3); o rastro sai no sucesso
     // Sem ligar o modo Corrigir da tela: se a gravação falhar, o próximo Salvar volta a
     // perguntar o que fazer, em vez de cobrar campos de correção que não estão na tela.
@@ -88013,7 +88203,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // reescrever a linha de um item antigo não vira "material novo" (QA44 N13).
       const _tipoP=function(p){ const k=jsNorm((p&&p.k)||''); return /^(comida|remedios|mochila|cama|guia|outro)$/.test(k)?k:ciPertTipo((p&&(p.k||p.nome))||''); };
       const contaPorTipo=function(arr){ const m={}; (arr||[]).forEach(function(p){ const k=_tipoP(p); if(k) m[k]=(m[k]||0)+1; }); return m; };
-      const _antesPert=contaPorTipo(antes.pertences), _agoraPert=contaPorTipo(dados.pertences);
+      const _antesPert=contaPorTipo(ciPertLista(antes.pertences)), _agoraPert=contaPorTipo(dados.pertences);
       const chegouNovo=[];
       Object.keys(_agoraPert).forEach(function(k){
         if(_agoraPert[k]>(_antesPert[k]||0)){
@@ -88130,8 +88320,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // 6.66 (AC1.2): a recusa do remédio, antes da pergunta «quem recebeu» e de qualquer gravação; a régua vem depois da pergunta
       const _rgmA=ciMedConferirTela(modo, P, null);
       if(!_rgmA.ok){ ciMedRecusado(_rgmA, P); return; }
-      const pertAntes=Array.isArray(antes.pertences)?antes.pertences:[];
-      const chaveP=function(p){ return jsNorm((p&&(p.nome||p.k))||'')+'|'+jsNorm((p&&p.spec)||''); };
+      // 6.131 (AC13): o quadradinho desmarcado, com o «Sim, tirar», sai aqui; a lista antiga em mapa também é lida
+      const _sep=ciPertSeparar(antes.pertences, P.pertTirar), pertAntes=_sep.ficam;
+      P.pertSairam=_sep.sairam.map(ciPertLinha);
+      const chaveP=ciPertChave;
       const jaTem={}; pertAntes.forEach(function(p){ jaTem[chaveP(p)]=1; });
       (dados.pertences||[]).forEach(function(p){ if(!jaTem[chaveP(p)]) novosItens.push((p.nome||p.k||'item')+(p.spec?(' — '+p.spec):'')); });
       // O item novo nunca herda o uid de um que já está lá (QA44 N3): a Conferência guarda o
@@ -88139,6 +88331,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       const _uidsAntes={}; pertAntes.forEach(function(p){ if(p&&p.uid) _uidsAntes[p.uid]=1; });
       const pertFinal=pertAntes.concat((dados.pertences||[]).filter(function(p){ return !jaTem[chaveP(p)]; })
         .map(function(p){ return (p&&p.uid&&_uidsAntes[p.uid])?Object.assign({}, p, {uid:ciUid()}):p; }));
+      P.pertFinal=pertFinal;   // 6.131: a ficha em PDF leva a lista inteira (a janela «já está hospedado» não mostra os de lá)
       const medAntes=Array.isArray(antes.medicacao)?antes.medicacao:[];
       const medNomes={}; medAntes.forEach(function(m){ medNomes[jsNorm(m.nome||'')]=1; });
       const medNovas=ciMedsToLista(meds).filter(function(m){ return !medNomes[jsNorm(m.nome||'')]; });
@@ -88150,6 +88343,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // Continua sem remover aqui (é a proteção que impede perder pertence do tutor), mas
       // agora ela SABE, na hora, o que não saiu e o que fazer para tirar de verdade.
       const _agoraCh={}; (dados.pertences||[]).forEach(function(p){ _agoraCh[chaveP(p)]=1; });
+      // 6.131: com os quadradinhos, o que sai já foi perguntado; e a janela «já está hospedado» só soma (a tela não mostrou os de lá)
+      if(P.pertTirar || P.janela) pertAntes.forEach(function(p){ _agoraCh[chaveP(p)]=1; });
       P.naoRemovidos=pertAntes.filter(function(p){ return !_agoraCh[chaveP(p)]; })
                               .map(function(p){ return (p.nome||p.k||'item')+(p.spec?(' — '+p.spec):''); });
       P.naoRemovidosItens=pertAntes.map(function(p, i){ return {p:p, i:i}; }).filter(function(x){ return x.p && !_agoraCh[chaveP(x.p)]; })
@@ -88164,6 +88359,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       }
       // 6.66 (AC1.2, AC1.4; 2ª rodada): a régua e a trava da agenda — depois da pergunta e antes de qualquer gravação
       if(_rgmA.trava && !(await ciMedReguaETrava(modo, P))) return;
+      // 6.131 (AC13): o registro do que sai vai ANTES da troca da lista (o banco grava na ordem): nada sai sem ficar escrito quem tirou
+      if(_sep.sairam.length) ops.push(ref.update({correcoes:ciPertSaiuRegistro(antes, _sep.sairam)}));
       ops.push(ref.update({
         entrada:dados.entrada, saida:dados.saida, ficha:dados.ficha,
         pertences:pertFinal, medicacao:medAntes.concat(medNovas),
@@ -88233,7 +88430,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     Promise.all(ops).then(function(){
       __ciTravar(false); CI_GRAVANDO=null;
       // 6.131: salvo. Só a tela deste FILHOt fica «salva» e perde o modo; a de outro, aberta no meio, continua como está.
-      if(_mesma()){ ciSalvoAgora=true; CI_TELA_NOVA=false; ciModoDesligar(); if(P.tela!==undefined) P.tela=CI_TELA; }
+      if(_mesma()){ ciSalvoAgora=true; CI_TELA_NOVA=!!P.janela; ciModoDesligar(); if(P.tela!==undefined) P.tela=CI_TELA; }
+      // (pela janela «já está hospedado» a tela continua sem o que ela nunca mostrou: num 2º Salvar, o que está em branco ainda mantém o gravado)
       if(modo==='novo' && ORC_CI_DATAS && ORC_CI_DATAS.petKey===H.refKey) ORC_CI_DATAS=null;   // o orçamento já virou estadia
       ciMedLidoDepoisDeSalvar(P); ciMedReguaRastro(P, key);   // 6.66 (AC1.4, AC1.6)
       // "Não está em uso": os remédios da ficha ficam como "já não toma mais", com quem ouviu
@@ -88313,7 +88511,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           if(typeof audit==='function') audit('checkin-remocao-ignorada','tentou remover no modo acrescentar: '+_nr.join(' | '),{pet:_pet});
         } else {
           _tit='✅ ACRESCENTADO AO CHECK-IN DE '+_petTit;
-          _linhas=(novosItens.length?novosItens:['A ficha foi atualizada.']).slice().concat(ciMedLinhasDaRegua(P));
+          const _sairam=(P.pertSairam||[]);
+          _linhas=(novosItens.length?novosItens:(_sairam.length?[]:['A ficha foi atualizada.'])).concat(_sairam.length?['Saiu do check-in: '+_sairam.join('; ')+'.']:[], ciMedLinhasDaRegua(P));
+          if(_sairam.length) audit('checkin-pertence-tirado', _sairam.join(' | ')+' — motivo: O item anotado não veio hoje', {pet:_pet});
           _rodape=novosItens.length?'Voltou para a Conferência: a conferente vai ver o que entrou de novo e conferir.':'Nada novo para conferir.';
         }
       } else {
@@ -88321,7 +88521,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         _linhas=[_estadiaTxt, 'Já aparece na Conferência e no Plantão.'].concat(ciMedLinhasDaRegua(P));
       }
       // O PDF e o resumo saem do pacote (lidos ali mesmo, antes de qualquer espera): a tela pode já ser de outro FILHOt.
-      CI_FICHA_DE={fonte:P.fonte?Object.assign({}, P.fonte, {d:dados, meds:Object.values(P.meds)}):null, outraTela:!_mesma()};
+      CI_FICHA_DE={fonte:P.fonte?Object.assign({}, P.fonte, {d:Object.assign({}, dados, {pertences:P.pertFinal||dados.pertences}), meds:Object.values(P.meds)}):null, outraTela:!_mesma()};
       const _fichaPronta=function(f){ ciDepoisDaPergunta(P, function(){ _fimDoSalvar(f); }); };
       ciFichaObrigatoria(_eid, _pet).then(function(f){ _fichaPronta(f); });
       CI_FICHA_DE=null;
@@ -88777,7 +88977,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     const H=F.hosp||{};
     const d=F.d||{}; const meds=F.meds||[];
     const assina=F.assina||'';
-    const a=(d.ficha&&d.ficha.alim)||{}; const spa=(d.ficha&&d.ficha.spa)||{};
+    const a=((typeof alimNaTela==='function')?alimNaTela(d.ficha&&d.ficha.alim):(d.ficha&&d.ficha.alim))||{}; const spa=(d.ficha&&d.ficha.spa)||{};   // 6.131
     const S=[];
     // --- estadia ---
     var exH=F.ex||{};
@@ -88827,14 +89027,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           if(r.racao&&parseFloat(String(r.racao).replace(',','.'))>0) p.push(r.racao+ciUnidLbl(a.unidade).trim()+' de ração');
           if(r.natural&&parseFloat(String(r.natural).replace(',','.'))>0) p.push(r.natural+'g de comida natural');
           if(r.extra) p.push(r.extra);
-          LA.push({k:f.n+(r.hora?('  ('+r.hora+')'):''), v:(p.join('  +  ')||'—')});
+          LA.push({k:f.n+(r.hora?('  ('+r.hora+')'):''), v:(p.join('  +  ')||'quantidade a confirmar')});
         });
         (refs.extras||[]).forEach(function(e){
           var p=[];
           if(e.racao&&parseFloat(String(e.racao).replace(',','.'))>0) p.push(e.racao+ciUnidLbl(a.unidade).trim()+' de ração');
           if(e.natural&&parseFloat(String(e.natural).replace(',','.'))>0) p.push(e.natural+'g de comida natural');
           if(e.extra) p.push(e.extra);
-          LA.push({k:(e.nome||'Refeição extra')+(e.hora?('  ('+e.hora+')'):''), v:(p.join('  +  ')||'—')});
+          LA.push({k:(e.nome||'Refeição extra')+(e.hora?('  ('+e.hora+')'):''), v:(p.join('  +  ')||'quantidade a confirmar')});
         });
       }
       if(a.comida&&a.comida.qtd){
@@ -89146,6 +89346,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       CI_REF_FIXAS.forEach(function(f){ refs.fixas[f.k]=mcrRefNorm(a.refs.fixas[f.k]); });
       refs.extras=(Array.isArray(a.refs.extras)?a.refs.extras:[]).map(mcrExtraNorm);
     } else refs=mcrRefsLegado(a);
+    refs=alimNaTela({tipo:String(a.tipo||''), refs:refs}).refs;   // 6.131: o número que o tipo esconde não entra
     return {tipo:String(a.tipo||''), marca:String(a.marca||''), unidade:String(a.unidade||''), refs:refs,
             semRacao:!!(est&&est.alimentacao&&est.alimentacao.sem_racao), obs:String(a.obs==null?'':a.obs)};
   }
@@ -89154,7 +89355,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // refeicoes, qtd, dias, racaoRefeicoes, minimo, deficit e comida.*. O resto da ficha.alim fica.
   // Prova F1: igual ao check-in em 60 cenários.
   function alimDerivados(alim, entrada, saida){
-    var a=JSON.parse(JSON.stringify(alim||{}));
+    var a=JSON.parse(JSON.stringify(((typeof alimNaTela==='function')?alimNaTela(alim):alim)||{}));   // 6.131: igual ao check-in
     var fx=(a.refs&&a.refs.fixas)||{}, ex=(a.refs&&Array.isArray(a.refs.extras))?a.refs.extras:[];
     var ativas=[];
     CI_REF_FIXAS.forEach(function(f){ var r=fx[f.k]||{}; if(r.on) ativas.push({racao:r.racao||'', natural:r.natural||''}); });
@@ -89220,6 +89421,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // O resumo de → para da comida, em português ("Jantar: 50 g → 45 g de ração"). Nada mudou = [].
   function mcrDiffComida(a, b){
     a=a||{}; b=b||{}; var out=[];
+    if(typeof alimNaTela==='function'){ a=alimNaTela(a); b=alimNaTela(b); }   // 6.131: os dois lados limpos
     var vz=function(v){ return String(v||'').trim(); };
     if(vz(a.tipo)!==vz(b.tipo)) out.push('Tipo: '+(vz(a.tipo)||'não informado')+' → '+(vz(b.tipo)||'não informado'));
     if(vz(a.marca)!==vz(b.marca)) out.push('Marca: '+(vz(a.marca)||'sem marca')+' → '+(vz(b.marca)||'sem marca'));
@@ -89244,7 +89446,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(vz(a.obs)!==vz(b.obs)) out.push('Observação da alimentação: '+(vz(a.obs)||'sem observação')+' → '+(vz(b.obs)||'sem observação'));
     return out;
   }
-  function mcrComidaRastro(c){ c=c||{}; return {tipo:c.tipo||'', marca:c.marca||'', unidade:c.unidade||'', refs:mcrLimpo(c.refs||null), semRacao:!!c.semRacao, obs:String(c.obs==null?'':c.obs).trim()}; }
+  function mcrComidaRastro(c){ c=((typeof alimNaTela==='function')?alimNaTela(c):c)||{}; return {tipo:c.tipo||'', marca:c.marca||'', unidade:c.unidade||'', refs:mcrLimpo(c.refs||null), semRacao:!!c.semRacao, obs:String(c.obs==null?'':c.obs).trim()}; }
 
   // ---- REMÉDIO: a régua da dose de hoje (pura). Na dúvida, AMANHÃ — funciona até com celular sem internet.
   function mcrDadosHoje(item, id, log){ log=log||{}; return (item&&Array.isArray(item.horarios)?item.horarios:[]).filter(function(h){ return !!log[magDoseId(id,h)]; }); }
@@ -89791,7 +89993,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function mcrValidar(M, agoraMin){
     var p=[], agora=(typeof agoraMin==='number')?agoraMin:mcrAgoraMin(), hojeV=M.hoje||zHojeISO();
     if(!mcrTemMudanca(M)) p.push('Nada mudou: mude a comida ou um remédio antes de conferir.');
-    var c=M.comida||{}, fx=(c.refs&&c.refs.fixas)||{};
+    var c=((typeof alimNaTela==='function')?alimNaTela(M.comida):M.comida)||{}, fx=(c.refs&&c.refs.fixas)||{};   // 6.131: número escondido não trava
     var qtdRuim=function(v){ v=String(v==null?'':v).trim(); return !!v && (v.indexOf('-')>=0 || !(ciNum(v)>0) || /[^0-9.,\s]/.test(v)); };
     CI_REF_FIXAS.forEach(function(f){ var r=fx[f.k]||{}; if(!r.on) return;
       if(qtdRuim(r.racao)||qtdRuim(r.natural)) p.push(f.n+': escreva a quantidade só com números (ex.: 45).');
@@ -89934,7 +90136,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // 6.121: a observação da alimentação é desta estadia (a ficha do FILHOt nunca a guardou).
       var obsNova=String(M.comida.obs==null?'':M.comida.obs).trim(), mudouObs=(String(M.comidaAntes.obs==null?'':M.comidaAntes.obs).trim()!==obsNova);
       if(mcrDiffComida(semA, semB).length){
-        var refs=JSON.parse(JSON.stringify(M.comida.refs));
+        var refs=JSON.parse(JSON.stringify(((typeof alimNaTela==='function')?alimNaTela(M.comida):M.comida).refs));   // 6.131: só o que a tela mostra
         CI_REF_FIXAS.forEach(function(f){ var r=refs.fixas[f.k]; if(r){ r.racao=mcrQtdLimpa(r.racao); r.natural=mcrQtdLimpa(r.natural); } });
         (refs.extras||[]).forEach(function(e){ e.racao=mcrQtdLimpa(e.racao); e.natural=mcrQtdLimpa(e.natural); });
         var base=Object.assign({}, (est.ficha&&est.ficha.alim)||{}, {tipo:M.comida.tipo, marca:String(M.comida.marca||'').trim(), unidade:M.comida.unidade, refs:refs});
@@ -90307,7 +90509,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   }
   function mcrChip(on, txt, fn, extra){ return '<button type="button" class="mcr-chip'+(on?' on':'')+'"'+(extra||'')+' onclick="'+fn+'">'+(on?'✓ ':'')+esc(txt)+'</button>'; }
   function mcrComidaHTML(M){
-    var c=M.comida, h='<div class="mcr-card"><div class="mcr-tit">Comida</div>';
+    var c=alimNaTela(M.comida), h='<div class="mcr-card"><div class="mcr-tit">Comida</div>';   // 6.131: sem o número que o tipo esconde
     if(M.alergia||M.restricao) h+='<div class="mcr-alerta">'+(M.alergia?('ALERGIA: '+esc(M.alergia)):'')+(M.alergia&&M.restricao?' · ':'')+(M.restricao?('NÃO PODE: '+esc(M.restricao)):'')+'</div>';
     if(c.semRacao) h+='<div class="mcr-alerta">SEM RAÇÃO — comida úmida da casa (só nesta hospedagem)</div>';
     var soNat=(c.tipo==='Comida natural'), refs=mcrRefsAtivasTela(c);
@@ -91127,7 +91329,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     });
     // --- Comida: o que o tutor mandou contra o que a estadia consome
     try{
-      var a=(est.ficha&&est.ficha.alim)||{};
+      var a=((typeof alimNaTela==='function')?alimNaTela(est.ficha&&est.ficha.alim):(est.ficha&&est.ficha.alim))||{};   // 6.131: não falta o que ele não come
       var traz=parseFloat(String(a.trazida||'').replace(',','.'))||0;
       var min=parseFloat(String(a.minimo||'').replace(',','.'))||0;
       var dias=(function(){ if(!est.entrada||!est.saida) return 0;
@@ -91306,7 +91508,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       ['tipo','unidade','marca','refs'].forEach(function(c){
         if(Object.prototype.hasOwnProperty.call(plano,c)) alim[c]=copia(plano[c]);
       });
-      return {alim:alim};
+      return {alim:(typeof alimNaTela==='function')?alimNaTela(alim):alim};   // 6.131: sem o número que o tipo esconde
     }
   
     function preparar(p,mestre,leitura){
@@ -91387,7 +91589,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // Quem lançou sabendo que já havia outra aberta fica registrado: se virar duplicata, dá
     // para saber que foi decidido, não que escapou.
     if(forcado){ est.lancado_mesmo_com_outra_aberta=true; }
-    if(fichaAnterior){ delete fichaAnterior._ts; est.ficha=fichaAnterior; est.ficha_copiada_de=deQuando||'estadia anterior'; }
+    if(fichaAnterior){ delete fichaAnterior._ts; if(fichaAnterior.alim) fichaAnterior.alim=alimNaTela(fichaAnterior.alim); est.ficha=fichaAnterior; est.ficha_copiada_de=deQuando||'estadia anterior'; }
     DB.ref('auaulandia/estadias').push(est).then(function(){
       if(typeof audit==='function') audit('estadia-criada','hospedagem lançada pela aba Peludinhos Hóspedes'+(forcado?' — MESMO COM OUTRA ABERTA (confirmado que é outro FILHOt)':''),{pet:p.nome||'',entrada:ent,saida:sai});
       hospNovaPend=null;
@@ -91784,7 +91986,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(naJ(apc.ts)){
         // "Confirmado" só grava na ficha quando ela NÃO tinha plano (o check-in só confirma o que
         // já existe): o plano é da hóspede e estava vazio na ficha errada.
-        if(String(apc.estado||'')==='confirmado'){ if(vazioNaNova('alim_plano')) P.fichaLevar.alim_plano=ap; tirar('alim_plano'); }
+        if(String(apc.estado||'')==='confirmado'){ if(vazioNaNova('alim_plano')) P.fichaLevar.alim_plano=(typeof alimNaTela==='function')?alimNaTela(ap):ap; tirar('alim_plano'); }
         else conf({tipo:'comida-mudou', ficha:'antiga', aba:'ps-rotina',
           texto:'"O que ele come" da ficha de '+rDe+' foi trocado ("Mudou") no check-in desta hospedagem, e o de antes não ficou guardado: confira com a tutora de '+de.nome+' e corrija na ficha.'});
       } else {
@@ -94075,6 +94277,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   }
 
   // ---- Pertences + etiquetagem de ração/medicação (checklist com V verde) ----
+  // 6.131: a comida desta estadia como o tipo manda (a Conferência não cobra pesar o que ele não come).
+  function cfAlim(){ return alimNaTela(cfEstadia.ficha&&cfEstadia.ficha.alim)||{}; }
   function cfListaItens(){
     var pert=Array.isArray(cfEstadia.pertences)?cfEstadia.pertences:[];
     var meds=Array.isArray(cfEstadia.medicacao)?cfEstadia.medicacao:[];
@@ -94083,7 +94287,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // vira uma segunda trava para a mesma caixa (QA19 B5).
     var itens=pert.map(function(p){ return {tipo:'pertence', k:(p.uid||p.k), label:p.nome+(p.spec?(' — '+p.spec):''), critico:(p.k==='racao'||p.k==='natural'||p.k==='comida')}; });
     // Comida natural do check-in — item CRÍTICO na conferência (aparece para ser conferido item a item).
-    var a=(cfEstadia.ficha&&cfEstadia.ficha.alim)||{};
+    var a=cfAlim();
     if(a.comida&&a.comida.qtd){
       var refs=(typeof ciComidaRefNomes==='function')?ciComidaRefNomes(a.comida.refeicoes).join(', '):'';
       itens.push({tipo:'pertence', k:'comida-natural', label:'Comida natural — '+a.comida.qtd+'g/refeição'+(refs?(' em '+refs):'')+(a.comida.minimo?(' · necessária aprox. '+a.comida.minimo+'g'):''), critico:true});
@@ -94095,7 +94299,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function cfToggleFicha(){ cfFichaAberta=!cfFichaAberta; var el=document.getElementById('cfFichaCompleta'); if(el) el.style.display=cfFichaAberta?'block':'none'; var c=document.getElementById('cfFichaCaret'); if(c) c.style.transform=cfFichaAberta?'none':'rotate(-90deg)'; }
   function renderCfFichaCompleta(){
     var el=document.getElementById('cfFichaCompleta'); if(!el) return;
-    var f=cfEstadia.ficha||{}; var a=f.alim||{}; var spa=f.spa||{};
+    var f=cfEstadia.ficha||{}; var a=cfAlim(); var spa=f.spa||{};
     var meds=Array.isArray(cfEstadia.medicacao)?cfEstadia.medicacao:[];
     var pert=Array.isArray(cfEstadia.pertences)?cfEstadia.pertences:[];
     var box=function(tit,inner){ return '<div style="border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:8px"><div style="font-weight:800;color:var(--z-blue);font-size:13.5px;margin-bottom:4px">'+tit+'</div>'+inner+'</div>'; };
@@ -94237,7 +94441,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     return diff<0?null:(diff+1); // o dia da chegada conta como Dia 1 — mesma regra do sistema antigo
   }
   function cfMinimoRacao(){
-    var a=(cfEstadia.ficha&&cfEstadia.ficha.alim)||{};
+    var a=cfAlim();
     var dias=cfDiasEstadia();
     // USA o necessário JÁ CALCULADO no check-in (a.minimo) — ele respeita os dias parciais:
     // dia de entrada e de saída só contam as refeições marcadas (ex.: chega só p/ o jantar,
@@ -94252,7 +94456,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function cfRacaoModoSync(){ var q=cfModoQtd('cfRacaoModo'); var pr=document.getElementById('cfRacaoPesoRow'), qr=document.getElementById('cfRacaoQtdRow'); if(pr) pr.style.display=q?'none':''; if(qr) qr.style.display=q?'':'none'; }
   function cfComidaModoSync(){ var q=cfModoQtd('cfComidaModo'); var pr=document.getElementById('cfComidaPesoRow'), qr=document.getElementById('cfComidaQtdRow'); if(pr) pr.style.display=q?'none':''; if(qr) qr.style.display=q?'':'none'; }
   function cfPreencherRacao(){
-    var a=(cfEstadia.ficha&&cfEstadia.ficha.alim)||{};
+    var a=cfAlim();
     var info=document.getElementById('cfRacaoInfo');
     var linhas=[];
     if(a.tipo) linhas.push(escAttr(a.tipo));
@@ -94329,7 +94533,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       renderCfGate();
     }).catch(function(e){ if(st){ st.style.color='var(--crm-critico)'; st.textContent='⚠️ Erro: '+e.message; } });
   }
-  function cfComidaNec(){ var a=(cfEstadia.ficha&&cfEstadia.ficha.alim)||{}; return (a.comida&&a.comida.minimo)?a.comida.minimo:null; }
+  function cfComidaNec(){ var a=cfAlim(); return (a.comida&&a.comida.minimo)?a.comida.minimo:null; }
   function cfCalcComida(){
     var el=document.getElementById('cfComidaResultado'); if(!el) return;
     cfComidaModoSync();
@@ -94608,7 +94812,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var te=(cfConf.medicacao||{})[k];
       if(!te||!te.testado||!te.confirmado) out.push('Testar alarme: '+(m.nome||'medicamento'));
     });
-    var a=(cfEstadia.ficha&&cfEstadia.ficha.alim)||{};
+    var a=cfAlim();
     if(a.qtd&&a.refeicoes){ if(!cfConf.racao||!cfConf.racao.pesado) out.push('Conferir a ração'); }
     if(a.comida&&a.comida.qtd){ if(!cfConf.comida||!cfConf.comida.pesado) out.push('Conferir a comida natural'); }
     // PERNOITE NÃO PEDE SUPER CONFERÊNCIA (Adriana, 08/ago/2026): "não precisa necessariamente

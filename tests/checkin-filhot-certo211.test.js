@@ -148,7 +148,8 @@ async function preenche(page, o) {
     ciCalcDias();
   }, o || {});
 }
-const salvar = async (page, n) => { await av(page, () => ciSalvar()); await vai(page, n === undefined ? 5 : n); };
+// (com a tela sem pertence, a pergunta «Ele veio sem nenhum pertence?», da outra parte da story, é respondida aqui: a prova dela é a 212)
+const salvar = async (page, n) => { await av(page, () => ciSalvar()); await vai(page, n === undefined ? 5 : n); if (/^Ele veio sem nenhum pertence\?/.test(await cartaz(page))) await toca(page, 'Sim, veio sem nada', n === undefined ? 5 : n); };
 // responde ao que o Salvar perguntar de rotina (quem recebeu o material) até o fim; devolve os cartazes vistos
 async function ateOFim(page, respostas) {
   const vistos = [];
