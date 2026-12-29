@@ -74647,13 +74647,16 @@ return '<div class="card" data-dash-card="'+escAttr(it.k)+'">'
 
   // OS HOSPEDADOS DE HOJE PARA A FILA DA ZELOZINHA (a fila se completa sozinha, ZelozinhaSimples.criarCompletar).
   // Só quem tem FICHA (a fila confere a ficha exata), ativo e que não é morador. A estadia vai junto: é a presença.
+  // Decisão da Adriana (29/12/2026, pergunta 100): são duas perguntas. «Está hospedado, para cuidar dele» é a do app inteiro, em que o
+  // tutor escrito de outro jeito não separa mais (6.130). «Entra na fila da Zelozinha», que manda mensagem ao tutor, é só esta aqui, e
+  // continua com a regra de antes (soTutorIgual), até o time conferir: quem o app só reconhece por causa da 6.130 não entra na fila.
   function zelozinhaHospedadosDoDia(dia){
     try{
       if(typeof CF_ESTADIAS_LIDO==='undefined' || CF_ESTADIAS_LIDO!==true) return [];
       if(typeof ZeluzHospedesAtividades==='undefined' || !ZeluzHospedesAtividades.listarHospedesAtivos) return [];
       if(typeof PELUDINHOS==='undefined' || !Array.isArray(PELUDINHOS)) return [];
       var T=(typeof EST_TODAS!=='undefined' && EST_TODAS)?EST_TODAS:{};
-      var L=ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true, dia:dia, estadias:T, peludinhos:PELUDINHOS, dcKey:dcKey, pelKey:pelKey, pelNome:(typeof pelNome==='function'?pelNome:null)});
+      var L=ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true, dia:dia, estadias:T, peludinhos:PELUDINHOS, dcKey:dcKey, pelKey:pelKey, soTutorIgual:true});
       if(!L || !L.pronto) return [];
       var out=[], vistos={};
       L.itens.forEach(function(o){

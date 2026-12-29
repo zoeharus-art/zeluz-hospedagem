@@ -23,12 +23,13 @@
     if(typeof pelNome==='function') try{ atual=s(pelNome(p)); }catch(x){ atual=''; } // sem o nome do cadastro, vale o da lista
     return s(dcKey(p.n,''))===alvo || (!!atual && s(dcKey(atual,''))===alvo);
   }
-  function acharFicha(e,refKey,peludinhos,pelKey,dcKey,pelNome){
+  function acharFicha(e,refKey,peludinhos,pelKey,dcKey,pelNome,soTutorIgual){
     var P=Array.isArray(peludinhos)?peludinhos:[], alvo=dcKey(e.nome,e.tutor);
     var porRef=P.filter(function(p){ return s(pelKey(p))===refKey; });
     if(porRef.length>1) return {p:null,conferencia:'refkey-ambigua'};
     if(porRef.length===1){
-      if(!nomeConfere(e.nome,porRef[0],dcKey,pelNome))
+      // soTutorIgual (só a fila da Zelozinha usa; Adriana, 29/12/2026): a regra de antes da 6.130, nome E tutor iguais aos da lista
+      if(soTutorIgual?(s(e.nome)&&s(e.tutor)&&s(dcKey(porRef[0].n,porRef[0].tutor))!==alvo):!nomeConfere(e.nome,porRef[0],dcKey,pelNome))
         return {p:null,conferencia:'identidade-divergente'};
       return {p:porRef[0],conferencia:''};
     }
@@ -66,7 +67,7 @@
     Object.keys(T).forEach(function(id){
       var e=T[id]||{}; if(!cobre(e,dia)) return;
       var ref=chaveEstadia(id,e,dcKey); if(vistos[ref]) return; vistos[ref]=true;
-      var achou=acharFicha(e,s(e.refKey),pel,pelKey,dcKey,entrada.pelNome), p=achou.p;
+      var achou=acharFicha(e,s(e.refKey),pel,pelKey,dcKey,entrada.pelNome,entrada.soTutorIgual===true), p=achou.p;
       // Sem ficha, a referência da estadia é preservada. Nenhum casamento por nome isolado.
       var item={p:p||{n:s(e.nome),tutor:s(e.tutor),raca:s(e.raca),freq:'hospede',dias:[]},
         i:p?pel.indexOf(p):('hosp'+ref), hospede:true, refKey:ref, estadiaId:s(id), conferencia:achou.conferencia};
