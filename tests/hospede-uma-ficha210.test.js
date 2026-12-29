@@ -13,6 +13,8 @@
 //
 // No master f6de1c9 as provas da regra nova falham (19 de 21); as de controle (AC13, hóspede sem ficha e pernoite; AC14, a área
 // protegida) passam nos dois. As F1 a F8 são da volta 1 do QA: no b45efd5, 8 das 9 falham (a F8 só cobre o que já estava certo).
+// As F14 a F15-folga, a Z1 e a C1 são da volta 3: no 32fbaec, as quatro F14, a Z1 e a C1 falham; a F15 e a F15-folga só cobrem o que já estava
+// certo (guardam os mutantes X4 e X1 do QA).
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -666,6 +668,139 @@ prova('F11', 'F11 (decisão, Dev Notes 4): ficha atrasada e check-in com outra c
   await soltar(page); await corrigir(page, 'Sodata', 'd1'); await datas(page, '2026-12-27', '2027-01-02'); await salvar(page); await nascer(page, 'Soitem'); await avaliar(page, () => ciAcrescentarNoExistente('d2')); await esperar(200); await salvar(page);
   assert.deepStrictEqual([(await estadia(page, 'd1')).checkinFeito.via, (await estadia(page, 'd2')).checkinFeito.via], ['corrigir', 'acrescentar'], await cartaz(page));
   for (const x of ['Sodata', 'Soitem']) { assert.strictEqual(await nascer(page, x), '50/50/50', x); assert.match(await faixa(page), /Isto veio da ficha dele/); assert.strictEqual(g(await ficha(page, x)), '50/50/50'); }
+});
+
+// ================================================================== volta 3 do QA (29/12/2026): F14, F15, Z1 e C1
+// Toda hospedagem daqui foi criada em 27/12 às 9h. O plano de «antiga versão» diz quem e quando, mas não por qual hospedagem.
+const CRIADA = ms('2026-12-27T09:00:00'), NOMESX = ['Engano', 'Enganov', 'Enganosem', 'Enganoleg', 'Enganomao', 'Enganofalha', 'Dupla1', 'Dupla2', 'Reabre', 'Reabrev', 'Reabremao', 'Reabrenova', 'Neto', 'Netob', 'Outrahosp', 'Outrahospb', 'Velhover', 'Velhoverb', 'Folga', 'Folgab', 'Foradela', 'Foradelab', 'Lata', 'Latab'];
+function casaVolta3() {
+  const cadastro = {}, s = {}; NOMESX.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; }); ['Enganov', 'Reabrev'].forEach((x) => { cadastro[KC(x)] = {}; });
+  const E = (x, q, o) => almDe(est(N(x), T0(x), Object.assign({ criado_ts: CRIADA }, o || {})), plano(q, q, q)), daVersaoAntiga = (x, ts, o) => { cadastro[KC(x)].alim_plano = Object.assign(plano(80, 50, 50), { conf: Object.assign({ estado: 'mudou', quem: 'Recepção Teste', ts }, o || {}) }); };
+  s.leg = E('Enganoleg', 80); daVersaoAntiga('Enganoleg', CRIADA + 3600000);
+  s.vv = E('Velhover', 80); daVersaoAntiga('Velhover', CRIADA + 6 * 3600000, { via: 'mudar-comida' });
+  s.fo = E('Folga', 80); daVersaoAntiga('Folga', CRIADA - 5 * 3600000); s.fd = E('Foradela', 80); daVersaoAntiga('Foradela', CRIADA - 7 * 3600000);
+  s.oh1 = E('Outrahosp', 50); s.oh2 = E('Outrahosp', 80, { entrada: '2026-12-28', criado_ts: CRIADA + 3600000 }); daVersaoAntiga('Outrahosp', CRIADA + 3700000, { estado: 'confirmado', estadia: 'oh2' }); delete cadastro[KC('Outrahospb')].alim_plano;
+  ['Lata', 'Latab'].forEach((x, i) => { s['la' + i] = E(x, 0); s['la' + i].alimentacao = { sem_racao: true, quem: 'Recepção Teste', ts: CRIADA }; s['la' + i].ficha.alim = plano({ extra: '1 lata da casa' }, { extra: '1 lata da casa' }, { extra: '1 lata da casa' }); });
+  return { peludinhos: NOMESX.map((x) => ({ n: N(x), tutor: T0(x), raca: 'SRD', dias: [] })), cadastro, estadias: s, banco: {}, papel: 'gestao', planilha: [] };
+}
+const casaX = () => pagina('volta3', '14:00:00', casaVolta3());
+const texto = (t) => String(t || '').replace(/\s+/g, ' ');
+// Hóspedes › Corrigir › Excluir, do cartaz à gravação: o que a tela diz antes e depois. `mexe` roda com o cartaz já aberto.
+async function excluirHosp(page, id, mexe) {
+  await soltar(page); await avaliar(page, (i) => { hospAssinarExclusaoPorSenha = function () { return { ok: true, nome: 'Gestão Teste', papel: 'gestao' }; }; tgCfgPronta = function () { return Promise.resolve(null); }; hospCorrigirAbrir(i, { origem: 'hospedes' }); hospCorrEscolher('excluir'); }, id);
+  for (let i = 0; i < 40; i++) { await esperar(50); if (await avaliar(page, () => HOSP_CORR.passo === 'excluir')) break; await page.clock.fastForward(500); }
+  const antes = await avaliar(page, () => { const D = document.createElement('div'); D.innerHTML = hospCorrHtml(HOSP_CORR); return D.textContent; }); if (mexe) await mexe();
+  const r = await avaliar(page, () => Promise.race([hospExcluirGravar('foi lançada no FILHOt errado hoje', 'x', { planilha: 'manter', orcamento: 'manter' }), new Promise((ok) => setTimeout(() => ok({ erro: 'demorou' }), 4000))]));
+  const depois = await avaliar(page, () => { const D = document.createElement('div'); D.innerHTML = hospCorrHtml(HOSP_CORR); return D.textContent; }), pend = await avaliar(page, (i) => hospPendenciasAbertas(EST_TODAS[i]).map((c) => c.tipo), id);
+  assert.ok(r && r.ok, 'excluiu: ' + JSON.stringify(r)); assert.strictEqual((await estadia(page, id)).status, 'cancelada'); await soltar(page);
+  return { antes: texto(antes), depois: texto(depois), pend };
+}
+// «Reabrir a hospedagem», do cartaz à gravação
+async function reabrir(page, id) {
+  await avaliar(page, (i) => { corrAssinar = function () { return { ok: true, nome: 'Gestão Teste', papel: 'gestao' }; }; window.__escolha = []; zEscolha = function (t, l) { window.__escolha.push([t].concat(l || []).join(' ')); }; window.__alertas = []; hospReabrirExcluidaAbrir(i); }, id); await esperar(200);
+  const antes = await avaliar(page, async () => { const e = CORR_ATUAL.op.campos.map((c) => c.valor); corrToque('continuar', { valores: e }); return document.getElementById('corrBox').textContent; });
+  const r = await avaliar(page, () => corrToque('confirmar', { motivo: 'a hospedagem aconteceu de verdade', senha: 'x' })); await esperar(200);
+  const depois = await avaliar(page, () => { try { corrFechar(); } catch (e) { /* já fechou */ } return window.__escolha.concat(window.__alertas.map((a) => [a.t].concat(a.l).join(' '))).join(' '); });
+  assert.ok(r && r.ok, 'reabriu: ' + JSON.stringify(r)); assert.strictEqual((await estadia(page, id)).status, 'ativa');
+  return { antes: texto(antes), depois: texto(depois) };
+}
+const lancar = async (page, x, q) => { await nascer(page, x); await comer(page, q); await salvar(page); return idDe(page, x); };
+const porNaFicha = (page, x, v) => avaliar(page, (o) => { window.__banco.poe('daycare/cadastro/' + o.k + '/alim_plano', o.v); pelCadCache[o.k] = Object.assign({}, pelCadCache[o.k], { alim_plano: JSON.parse(JSON.stringify(o.v)) }); }, { k: KC(x), v });
+const NOVE = { cafe: 90, almoco: 90, jantar: 90 };
+
+prova('F14', 'F14: hospedagem lançada no FILHOt errado e EXCLUÍDA — a ficha volta a dizer o que dizia antes (com quem e quando), o próximo check-in nasce disso, e a tela diz antes e depois; a que estava vazia volta a ficar vazia', async () => {
+  const { page } = await casaX(); const dela = await ficha(page, 'Engano'); let id = await lancar(page, 'Engano', NOVE); assert.strictEqual(g(await ficha(page, 'Engano')), '90/90/90');
+  let r = await excluirHosp(page, id); assert.deepStrictEqual([await ficha(page, 'Engano'), r.pend], [dela, []], 'a comida do outro sai da ficha: ' + r.depois);
+  assert.match(r.antes, /A ficha de Engano Teste: «O que ele come» volta a ser o de antes desta hospedagem — Ração — Café da manhã: 50g de ração/); assert.match(r.depois, /A ficha de Engano Teste voltou a dizer o que dizia antes desta hospedagem/);
+  assert.deepStrictEqual([await avaliar(page, (k) => pelCadCache[k].alim_plano.refs.fixas.cafe.racao, KC('Engano')), await nascer(page, 'Engano')], ['50', '50/50/50'], 'a tela e o próximo check-in');
+  id = await lancar(page, 'Enganov', NOVE); assert.strictEqual((await ficha(page, 'Enganov')).conf.estado, 'confirmado'); r = await excluirHosp(page, id);
+  assert.deepStrictEqual([await ficha(page, 'Enganov') || null, r.pend, await avaliar(page, (k) => pelCadCache[k].alim_plano === undefined, KC('Enganov'))], [null, [], true], r.depois);
+  assert.match(r.antes, /A ficha de Enganov Teste: «O que ele come» foi escrito nesta hospedagem e antes estava vazio: volta a ficar vazio/); assert.match(r.depois, /A ficha de Enganov Teste voltou a ficar sem «O que ele come», como antes desta hospedagem/);
+});
+prova('F14-conferir', 'F14: sem o plano de antes guardado, ficha mexida com o cartaz aberto, ou o banco recusando — a ficha não é trocada, a tela não promete, e fica a pendência com o texto certo; «Conferido» fecha', async () => {
+  const { page } = await casaX(); let r = await excluirHosp(page, 'leg');
+  assert.deepStrictEqual([g(await ficha(page, 'Enganoleg')), r.pend], ['80/50/50', ['comida-mudou']]); assert.ok(!/volta a ser/.test(r.antes), r.antes);
+  assert.match(r.antes, /o de antes não ficou guardado\. A ficha não muda sozinha: fica uma pendência para conferir com a tutora/); assert.match(r.depois, /Conferir .*1 item.*foi escrito nesta hospedagem, lançada por engano, e o de antes não ficou guardado: confira com a tutora de Enganoleg Teste e corrija na ficha/); assert.ok(!/veterin/.test(r.depois));
+  assert.match(await avaliar(page, () => hospCorrLinha('leg', EST_TODAS.leg, 'cancelada').botao), /Conferir \(1\)/, 'o botão na linha do histórico');
+  assert.deepStrictEqual(await avaliar(page, async () => { const p = hospPendenciasAbertas(EST_TODAS.leg)[0], q = await hospConferido('leg', p.tk, p.k, 'Gestão Teste'), e = window.__banco.ler('auaulandia/estadias/leg'); return [q.ok, hospPendenciasAbertas(EST_TODAS.leg).length, hospPendenciasAbertas(e).length, !!e.trocaFicha]; }), [true, 0, 0, false]);
+  let id = await lancar(page, 'Enganomao', NOVE); const mao = Object.assign(plano(44, 44, 44), { conf: { estado: 'mudou', quem: 'Recepção Teste', ts: ms(HOJE + 'T15:30:00') } });
+  r = await excluirHosp(page, id, () => porNaFicha(page, 'Enganomao', mao)); assert.deepStrictEqual([g(await ficha(page, 'Enganomao')), r.pend], ['44/44/44', []], 'quem arrumou à mão manda'); assert.match(r.depois, /A ficha de Enganomao Teste continua como está: ela mudou enquanto este cartaz estava aberto/);
+  id = await lancar(page, 'Enganofalha', NOVE);
+  r = await excluirHosp(page, id, () => avaliar(page, (k) => { window.__ref = DB.ref; DB.ref = function (p) { const x = window.__ref.apply(DB, arguments); if (String(p || '').indexOf('daycare/cadastro/' + k) === 0) x.update = x.set = function () { return Promise.reject(new Error('recusa de teste')); }; return x; }; }, KC('Enganofalha'))); await avaliar(page, () => { DB.ref = window.__ref; });
+  assert.deepStrictEqual([g(await ficha(page, 'Enganofalha')), r.pend], ['90/90/90', ['comida-nao-voltou']]); assert.match(r.depois, /Atenção: a ficha de Enganofalha Teste ainda não voltou/);
+  // o «de antes» é a comida de OUTRA hospedagem também excluída: não volta
+  const a = await lancar(page, 'Neto', { cafe: 91, almoco: 91, jantar: 91 }); await avaliar(page, (i) => { const e = window.__banco.ler('auaulandia/estadias/' + i); e.status = 'finalizada'; window.__banco.poe('auaulandia/estadias/' + i, e); _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias')))); }, a);
+  await lancar(page, 'Neto', { cafe: 92, almoco: 92, jantar: 92 }); const b = (await ficha(page, 'Neto')).conf.estadia; assert.ok(b && b !== a); await avaliar(page, (i) => { window.__banco.poe('auaulandia/estadias/' + i + '/status', 'cancelada'); EST_TODAS[i].status = 'cancelada'; }, a);
+  r = await excluirHosp(page, b); assert.deepStrictEqual([g(await ficha(page, 'Neto')), r.pend], ['92/92/92', ['comida-mudou']], 'a comida da outra excluída não entra');
+});
+prova('F14-dupla', 'F14: hospedagem lançada DUAS vezes e uma excluída — a outra continua valendo com a mesma comida: a ficha em dia não volta para a comida velha; o plano que veio de outra hospedagem também não sai, nem vai para a ficha certa numa troca', async () => {
+  const { page } = await casaX(); const id = await lancar(page, 'Dupla1', NOVE);
+  await avaliar(page, (i) => { const e = window.__banco.ler('auaulandia/estadias/' + i); e.criado_ts = Date.now(); e._ts = Date.now(); window.__banco.poe('auaulandia/estadias/dup2', e); _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias')))); }, id);
+  let r = await excluirHosp(page, id); assert.deepStrictEqual([g(await ficha(page, 'Dupla1')), r.pend], ['90/90/90', []], 'a ficha em dia continua'); assert.match(r.antes, /A ficha de Dupla1 Teste continua como está: outra hospedagem dele, de 2\d\/12, tem esta mesma comida/);
+  const t = await trocarFicha(page, 'oh1', 'Outrahospb'); assert.deepStrictEqual([g(await ficha(page, 'Outrahosp')), await ficha(page, 'Outrahospb') || null, t.pendencias], ['80/50/50', null, ['comida-da-antiga']], 'a comida é da outra hospedagem do próprio FILHOt');
+});
+prova('F14-reabrir', 'F14: «Reabrir» a excluída — a ficha volta a acompanhar a hospedagem só se ninguém mexeu nela; mexida à mão, ou com hospedagem mais nova, continua como está, e a tela avisa', async () => {
+  const { page } = await casaX();
+  for (const [x, vazia] of [['Reabre', false], ['Reabrev', true]]) {
+    const id = await lancar(page, x, NOVE), dela = await ficha(page, x); await excluirHosp(page, id); assert.strictEqual(g(await ficha(page, x)), vazia ? undefined : '50/50/50');
+    const r = await reabrir(page, id); assert.deepStrictEqual(await ficha(page, x), dela, 'inteira, com o plano de antes dentro'); assert.match(r.antes, new RegExp('A ficha de ' + x + ' Teste volta a dizer a comida desta hospedagem')); assert.match(r.depois, new RegExp('A ficha de ' + x + ' Teste voltou a dizer a comida desta hospedagem'));
+    assert.strictEqual(await avaliar(page, (k) => pelCadCache[k].alim_plano.refs.fixas.cafe.racao, KC(x)), '90'); if (!vazia) { await excluirHosp(page, id); assert.strictEqual(g(await ficha(page, x)), '50/50/50', 'excluir outra vez devolve outra vez'); }
+  }
+  let id = await lancar(page, 'Reabremao', NOVE); await excluirHosp(page, id); await porNaFicha(page, 'Reabremao', Object.assign(plano(41, 41, 41), { conf: { estado: 'mudou', quem: 'Recepção Teste', ts: ms(HOJE + 'T16:00:00') } }));
+  await avaliar(page, (o) => { const x = Object.values(window.__banco.ler('auaulandia/estadias/' + o.id + '/exclusao'))[0]; window.__banco.poe('auaulandia/medicacao-agenda/' + o.k + '/itens/ci_r1', { nome: 'Remédio Teste', paradoEm: { motivo: 'hospedagem excluída (lançada por engano)', ts: x.ts } }); }, { id, k: KC('Reabremao') });
+  let r = await reabrir(page, id); assert.strictEqual(g(await ficha(page, 'Reabremao')), '41/41/41');
+  assert.match(await avaliar(page, () => { window.__alertas.find((a) => a.t === 'HOSPEDAGEM REABERTA').o.aoFechar(); return window.__escolha.join(' '); }), /Remédio Teste.*não voltaram/, 'com remédio parado, o aviso dele vem logo depois do da ficha'); const AVISA = /A ficha de \S+ Teste continua como está: ela mudou depois da exclusão\. Confira com a tutora/; assert.match(r.antes, AVISA); assert.match(r.depois, AVISA);
+  id = await lancar(page, 'Reabrenova', NOVE); await excluirHosp(page, id);
+  await avaliar(page, (o) => { const e = JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias/' + o))); delete e.exclusao; delete e.canceladaPor; delete e.canceladaTs; e.status = 'ativa'; e.entrada = '2026-12-29'; e.ficha.alim.refs.fixas.cafe.racao = '50'; window.__banco.poe('auaulandia/estadias/' + o + '/entrada', '2026-12-26'); window.__banco.poe('auaulandia/estadias/nova1', e); _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias')))); }, id);
+  r = await reabrir(page, id); assert.strictEqual(g(await ficha(page, 'Reabrenova')), '50/50/50'); assert.match(r.antes, /A ficha de Reabrenova Teste continua como está: há outra hospedagem dele mais nova/); assert.match(r.depois, /continua como está: há outra hospedagem dele mais nova/);
+});
+prova('F15', 'F15 (a W13 do QA): plano gravado pela versão de antes DURANTE a hospedagem — «Mudar comida e remédio» e depois Corrigir não o chamam de «o de antes»; a troca não promete devolver e a pendência continua', async () => {
+  const { page } = await casaX(); await mudarComida(page, 'vv', 85); let f = await ficha(page, 'Velhover'); assert.deepStrictEqual([g(f), f.anterior === undefined, f.conf.estadia], ['85/80/80', true, 'vv'], JSON.stringify(f.anterior));
+  await soltar(page); await corrigir(page, 'Velhover', 'vv'); await comer(page, { cafe: 86 }); await salvar(page); f = await ficha(page, 'Velhover'); assert.deepStrictEqual([g(f), f.anterior === undefined], ['86/80/80', true], await cartaz(page));
+  assert.deepStrictEqual(await trocarFicha(page, 'vv', 'Velhoverb'), { volta: false, semAntes: true, pendencias: ['comida-mudou'] });
+});
+prova('F15-folga', 'F15: a folga de 6 horas — a tela do check-in fica aberta enquanto o tutor conta tudo: o plano gravado até 6 h antes de a hospedagem nascer pode ser dela e não é «o de antes»; o de 7 h antes é, e a troca devolve', async () => {
+  const { page } = await casaX(); const r = {};
+  for (const [x, id, y] of [['Folga', 'fo', 'Folgab'], ['Foradela', 'fd', 'Foradelab']]) { await soltar(page); await corrigir(page, x, id); await comer(page, { cafe: 85 }); await salvar(page); const f = await ficha(page, x); r[x] = [g(f), f.anterior ? g(f.anterior) : null]; const t = await trocarFicha(page, id, y); r[x].push(t.volta, t.semAntes, g(await ficha(page, x))); }
+  assert.deepStrictEqual(r, { Folga: ['85/80/80', null, false, true, '85/80/80'], Foradela: ['85/80/80', '80/50/50', true, false, '80/50/50'] });
+});
+// A regra do master f6de1c9, congelada aqui: quem a Zelozinha já reconhecia como hospedado (nome E tutor iguais aos da lista, ou um dos dois em branco).
+function hospedadosDoMaster(dia) {
+  const s = (v) => (typeof v === 'string' ? v.trim() : ''), vistos = {}, chaves = {}, out = [];
+  Object.keys(EST_TODAS).forEach((id) => {
+    const e = EST_TODAS[id]; if ((e.status || 'ativa') !== 'ativa' || !(e.entrada <= dia) || (e.saida && e.saida < dia)) return;
+    const ref = s(e.refKey) || ('estadia:' + id); if (vistos[ref]) return; vistos[ref] = 1;
+    const alvo = dcKey(e.nome, e.tutor), k = (p) => s(dcKey(p.n, p.tutor)), porRef = PELUDINHOS.filter((p) => pelKey(p) === s(e.refKey)), igual = PELUDINHOS.filter((p) => k(p) === alvo);
+    const p = porRef.length > 1 ? null : (porRef.length === 1 ? ((s(e.nome) && s(e.tutor) && k(porRef[0]) !== alvo) ? null : porRef[0]) : (igual.length === 1 ? igual[0] : null));
+    if (!p || pelInativo(p) || ehMoradorZeluz(p) || chaves[k(p)]) return; chaves[k(p)] = 1;
+    out.push({ dcKey: k(p), estadia: id, entrada: e.entrada || '', saida: e.saida || '', nome: pelNome(p), tutor: String(p.tutor || '') });
+  });
+  return out;
+}
+function casaZelozinha() {
+  const S = { peludinhos: [], cadastro: {}, estadias: {}, banco: {}, papel: 'gestao', planilha: [] };
+  const F = (n, t, cad) => { S.peludinhos.push({ n, tutor: t, raca: 'SRD', dias: [] }); S.cadastro[KEY(n, t)] = cad || {}; }, H = (id, n, t, ref, o) => { S.estadias[id] = est(n, t, Object.assign({ refKey: ref }, o || {})); };
+  F('Igual Teste', 'Ana Teste'); F('Curto Teste', 'Bia'); F('Xara Teste', 'Caio'); F('Xara Teste', 'Caio Teste Dias'); F('Antigo Teste', 'Davi Teste', { n: 'Atual Teste' }); F('Semtutor Teste', 'Eva Teste'); F('Pernoite Teste', 'Fabi Teste'); F('Pernoitec Teste', 'Gil'); F('Semref Teste', 'Hugo Teste'); F('Dono Trocado Teste', 'Iara Teste'); F('Apelido Teste', 'Joel Teste');
+  H('z01', 'Igual Teste', 'Ana Teste', KEY('Igual Teste', 'Ana Teste')); H('z02', 'Curto Teste', 'Bia Teste de Lima', KEY('Curto Teste', 'Bia')); H('z03', 'Xara Teste', 'Caio Teste Dias', KEY('Xara Teste', 'Caio')); H('z04', 'Xara Teste', 'Caio Teste Dias', KEY('Xara Teste', 'Caio Teste Dias'));
+  H('z05', 'Atual Teste', 'Davi Teste', KEY('Antigo Teste', 'Davi Teste')); H('z06', 'Semtutor Teste', '', KEY('Semtutor Teste', 'Eva Teste')); H('z07', 'Pernoite Teste', 'Fabi Teste', KEY('Pernoite Teste', 'Fabi Teste'), { origem: 'pernoite-recepcao', entrada: HOJE, saida: '2026-12-30' });
+  H('z08', 'Pernoitec Teste', 'Gil Teste Reis', KEY('Pernoitec Teste', 'Gil'), { origem: 'pernoite-recepcao', entrada: HOJE, saida: '2026-12-30' }); H('z09', 'Semref Teste', 'Hugo Teste', null); H('z10', 'Outro Teste', 'Iara Teste', KEY('Dono Trocado Teste', 'Iara Teste')); H('z11', 'Outro Nome Teste', '', KEY('Apelido Teste', 'Joel Teste'));
+  H('z12', 'Igual Teste', 'Ana Teste', KEY('Igual Teste', 'Ana Teste'), { entrada: '2027-01-05', saida: '2027-01-08' }); H('z13', 'Avulso Teste', 'Kiko Teste', KEY('Avulso Teste', 'Kiko Teste'));
+  return S;
+}
+prova('Z1', 'Z1 (resposta da Adriana à pergunta 100, 29/12/2026): quem o app só reconhece como hospedado por causa deste conserto não entra na fila da Zelozinha; quem ela já reconhecia continua; a lista é a do master', async () => {
+  const { page } = await pagina('zelozinha', '14:00:00', casaZelozinha());
+  const r = await avaliar(page, new Function('dia', hospedadosDoMaster.toString() + '; return { fila: zelozinhaHospedadosDoDia(dia), master: hospedadosDoMaster(dia), cuidar: urg29MedHospedes(dia).itens.filter(function (o) { return typeof o.i === "number"; }).map(function (o) { return o.estadiaId; }).sort() };'), HOJE);
+  assert.deepStrictEqual(r.fila, r.master, 'a lista do master, item por item'); assert.deepStrictEqual(r.fila.map((x) => x.estadia), ['z01', 'z04', 'z06', 'z07', 'z09', 'z11']);
+  ['z02', 'z03', 'z05', 'z08'].forEach((id) => { assert.ok(r.cuidar.indexOf(id) >= 0, id + ' está hospedado, para cuidar dele'); assert.ok(!r.fila.some((x) => x.estadia === id), id + ' fica fora da fila'); });
+});
+prova('C1', 'C1: «Não trouxe ração» ligado — em «Mudar comida e remédio», «Guardar também na ficha» vem DESLIGADO, com o porquê; a comida da casa não vai para a ficha; quem quiser liga com um toque; sem a marca, vem ligado como sempre', async () => {
+  const { page } = await casaX(); const tela = () => avaliar(page, () => [MCR.ficha, document.getElementById('mcrTela').textContent.replace(/\s+/g, ' ')]), abre = async (id) => { await avaliar(page, (i) => { MCR = null; __medConectado = true; mcrAbrirEstadia(i, 'hospedes'); }, id); await esperar(250); }, PORQUE = /Ele não trouxe ração: esta é a comida da casa, e a ficha continua dizendo o que ele come de verdade\. Para guardar assim mesmo, toque aqui em cima\./;
+  const gravar = async () => { await avaliar(page, () => { mcrSetRef('cafe', 'extra', '2 latas da casa'); mcrSetMotivo('ele comeu bem e pediu mais'); mcrSetQuem('Recepção Teste'); mcrConferir(); mcrGravar(); }); for (let i = 0; i < 20; i++) { await esperar(60); if (await avaliar(page, () => MCR.etapa === 'salvo' && window.__banco.pendentes() === 0)) break; } assert.strictEqual(await avaliar(page, () => { const e = MCR.etapa; mcrFechar(); return e; }), 'salvo'); };
+  await abre('la0'); let t = await tela(); assert.strictEqual(t[0], false, 'vem desligado'); assert.match(t[1], PORQUE); await gravar();
+  assert.deepStrictEqual([(await estadia(page, 'la0')).ficha.alim.refs.fixas.cafe.extra, g(await ficha(page, 'Lata'))], ['2 latas da casa', '50/50/50'], 'a hospedagem muda, a ficha não');
+  await abre('la1'); await avaliar(page, () => mcrToggleFicha()); t = await tela(); assert.strictEqual(t[0], true, 'um toque liga'); assert.ok(!PORQUE.test(t[1])); await gravar(); assert.strictEqual((await ficha(page, 'Latab')).refs.fixas.cafe.extra, '2 latas da casa');
+  await abre('oh2'); t = await tela(); assert.strictEqual(t[0], true, 'sem a marca, ligado como sempre'); assert.ok(!PORQUE.test(t[1])); await avaliar(page, () => mcrToggleSemRacao()); t = await tela(); assert.strictEqual(t[0], false, 'ligar a marca aqui também desliga'); assert.match(t[1], PORQUE);
+  await avaliar(page, () => mcrToggleSemRacao()); assert.strictEqual((await tela())[0], true, 'marcou sem querer e desmarcou: volta como estava'); await avaliar(page, () => mcrFechar());
 });
 
 // ================================================================== o arquivo
