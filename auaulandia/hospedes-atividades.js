@@ -116,5 +116,5 @@
     if(j.pronto) base.splice.apply(base,[0,base.length].concat(j.itens));
     return {pronto:j.pronto,itens:base};
   }
-  return {estadiaCobreDia:cobre,listarHospedesAtivos:listar,juntarTurma:juntar,aplicarNaTurma:aplicarNaTurma,marcaQueVale:marcaQueVale};
+  return {estadiaCobreDia:cobre,listarHospedesAtivos:listar,juntarTurma:juntar,aplicarNaTurma:aplicarNaTurma,marcaQueVale:marcaQueVale,nomeConfere:nomeConfere};
 });
