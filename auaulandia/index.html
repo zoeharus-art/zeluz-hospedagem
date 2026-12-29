@@ -90267,6 +90267,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         var mr=mestre?{raca:pelGet(mestre,'raca'), tutor:pelGet(mestre,'tutor')}:null;
         var idt=mcrIdentidade({id:id, est:est, todas:(typeof EST_TODAS!=='undefined'?EST_TODAS:{}), mestre:mr, hoje:hoje, planilha:extra.planilha||null, viaSoNome:!!extra.viaSoNome||!est.refKey});
         var M=mcrEstadoInicial({id:id, est:est, key:key, itens:r[0], log:r[1], logOntem:r[2], mestre:(mestre&&ciEstadiaConfere(est, mestre))?mr:null, podeFicha:(typeof canEditPel==='function'&&canEditPel()), hoje:hoje});
+        if(M.comida.semRacao) M.ficha=false;   // 6.130 (C1): a comida que está aí é a da casa; ligar é escolha de quem está na tela
         M.origem=origem||''; M.bloqueio=idt.ok?'':idt.erro; M.mestreRef=mestre; M.quem=mcrQuemPadrao(); M.quemAberto=M.quem;
         try{ var ex=extraDoHosp({nome:est.nome, tutor:est.tutor, refKey:est.refKey})||{}; M.alergia=String(ex.alergia||''); M.restricao=String(ex.restricao||''); }catch(e){} /* silencioso de propósito: sem a ficha, a tarja não aparece */
         try{ var kc=dcKey(est.nome, est.tutor); var c=ALM_CAD_CACHE[kc]||ALM_CAD_CACHE[String(kc).replace(/-/g,' ')]||null; if(c&&(c.quant||c.alim)) M.almocoDc={quant:String(c.quant||''), alim:String(c.alim||''), restr:String(c.restr||'')}; }catch(e){} /* silencioso de propósito: sem o cadastro do almoço, a linha não aparece */
@@ -90342,7 +90343,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(M.editarTudo) h+=mcrComidaTudoHTML(M);
     h+=mcrChip(c.semRacao, 'Não trouxe ração — comida úmida da casa', 'mcrToggleSemRacao()', ' style="width:100%;margin-top:8px"');
     if(M.podeFicha && !M.fichaIncerta) h+=mcrChip(M.ficha, 'Guardar também na ficha de '+M.nome+' (na próxima hospedagem já vem assim)', 'mcrToggleFicha()', ' style="width:100%;margin-top:8px"')
-      +(M.ficha?(M.teveSoDestaVez?'<div class="mcr-mut">Antes, uma mudança foi «só desta vez». Guardando na ficha agora, ela leva a comida inteira desta tela, inclusive aquela mudança.</div>':''):'<div class="mcr-mut">Só desta vez: a ficha continua como está.</div>');
+      +(M.ficha?(M.teveSoDestaVez?'<div class="mcr-mut">Antes, uma mudança foi «só desta vez». Guardando na ficha agora, ela leva a comida inteira desta tela, inclusive aquela mudança.</div>':''):('<div class="mcr-mut">'+(c.semRacao?'Ele não trouxe ração: esta é a comida da casa, e a ficha continua dizendo o que ele come de verdade. Para guardar assim mesmo, toque aqui em cima.':'Só desta vez: a ficha continua como está.')+'</div>'));
     else h+='<div class="mcr-mut" style="margin-top:8px">'+(M.podeFicha?'A ligação com a ficha não está certa: a ficha não muda daqui (Gestão).':'A ficha só muda pela recepção ou pela Gestão: aqui muda só esta hospedagem.')+'</div>';
     if(M.almocoDc) h+='<div class="mcr-mut" style="margin-top:8px">Almoço no Day Care: '+esc((M.almocoDc.quant||'quantidade a confirmar')+(M.almocoDc.alim?(' de '+M.almocoDc.alim):''))+' (cadastro do almoço). Se ele come diferente também no almoço do Day Care, a Gestão muda em Ficha › Almoço.</div>';
     return h+'</div>';
@@ -90571,8 +90572,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function mcrToggleRef(k){ var M=MCR; if(!M) return; var r=M.comida.refs.fixas[k]; if(!r) return; r.on=!r.on; mcrRender(); }
   function mcrAddExtra(){ var M=MCR; if(!M) return; M.comida.refs.extras.push(mcrExtraNorm({nome:'Refeição extra'})); mcrRender(); }
   function mcrTirarExtra(i){ var M=MCR; if(!M) return; M.comida.refs.extras.splice(i,1); mcrRender(); }
-  function mcrToggleSemRacao(){ var M=MCR; if(!M) return; M.comida.semRacao=!M.comida.semRacao; mcrRender(); }
-  function mcrToggleFicha(){ var M=MCR; if(!M||!M.podeFicha||M.fichaIncerta) return; M.ficha=!M.ficha; mcrRender(); }
+  function mcrToggleSemRacao(){ var M=MCR; if(!M) return; var c=M.comida; c.semRacao=!c.semRacao;
+    if(c.semRacao && M.ficha){ M.ficha=false; M.fichaDesligou=true; } else if(!c.semRacao && M.fichaDesligou){ M.ficha=true; M.fichaDesligou=false; }   // desmarcou aqui mesmo: volta como estava
+    mcrRender(); }
+  function mcrToggleFicha(){ var M=MCR; if(!M||!M.podeFicha||M.fichaIncerta) return; M.ficha=!M.ficha; M.fichaDesligou=false; mcrRender(); }
   function mcrMedAcao(id, acao){
     var M=MCR; if(!M) return; var it=M.itens[id]||{};
     if(!acao){ delete M.meds[id]; mcrRender(); return; }
