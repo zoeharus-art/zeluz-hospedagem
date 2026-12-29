@@ -87697,13 +87697,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(ciCorrigindoId) P.correcao={motivo:'', quem:'', diff:ciDiffCorrecao(window.__ciAntes||{}, d, P.meds)};
     return Object.assign(P, { pedido:pedido, hosp:Object.assign({}, ciHosp), pel:ciPelAtual, tela:CI_TELA, fonte:fonte,
       modo:(ciCorrigindoId?'corrigir':(ciEditandoId?'acrescentar':'novo')), estadiaId:(ciCorrigindoId||ciEditandoId||null),
-      spaAbriu:CI_SPA_ABRIU, ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(), pertDe:CI_PERT_Q_DE, pertTela:ciPertLista(d.pertences).slice(),
+      spaAbriu:CI_SPA_ABRIU, spaTela:Object.assign({}, f.spa), ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(), pertDe:CI_PERT_Q_DE, pertTela:ciPertLista(d.pertences).slice(),
       // a confirmação que já estava na estadia reaberta não regrava a ficha
       alimConf:(CI_ALIM_CONF_DE?'':CI_ALIM_CONF), alimTinha:CI_ALIM_PLANO_TINHA, plano:ciPlanoDaTela(), planoFrase:ciAlimResumoFrase(),
       alimSemToque:(CI_ALIM_VEIO && !CI_ALIM_CONF && !CI_ALIM_SEM_RACAO && !ciAlimMexida()),
       // item 8: o que esta tela de check-in novo deixou em branco, os recados e a comida do toque (ver ciManterGravado)
       emBranco:CI_TELA_NOVA?{ entrada:(d.entrada===CI_ENTRADA_ABRIU), saida:!d.saida, coleira:!f.coleira, banho:!f.banho, semRacao:!P.alimSem,
-        obsGeral:f.obsGeral, medObs:f.medObs, alim:a, comidaSugerida:(!ciAlimMexida() && CI_ALIM_CONF!=='mudou') }:null });
+        obsGeral:f.obsGeral, medObs:f.medObs, alim:a, comidaSugerida:(!ciAlimMexida() && CI_ALIM_CONF!=='mudou'), tela:JSON.parse(JSON.stringify(d)) }:null });
   }
   // Item 8: na janela «JÁ ESTÁ HOSPEDADO», a tela em branco não apaga o que a estadia tem. O que foi preenchido entra; o que ficou em
   // branco (ou a entrada que o app pôs sozinho) fica como está gravado. `e`: a estadia gravada. No ACRESCENTAR, a tela nunca mostrou o recado
@@ -87753,6 +87753,39 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciJanelaComidaMudou(antes, dados, P){
     var ga=ciAlimComRefs(((antes&&antes.ficha)||{}).alim), a=Object.assign({}, dados.ficha.alim, {confirmacao:null});
     return ciAlimDiff(P.emBranco?Object.assign({}, ga, {obs:a.obs}):ga, a);
+  }
+  // QA6131V3-01: salvou pela janela, e a tela de check-in novo passa a ser a DAQUELA estadia, como no ✎ Corrigir: cada campo mostra o que ficou
+  // gravado (`gravada`), e no Salvar seguinte vale o que está na tela, inclusive o apagado. O que a pessoa mexeu enquanto gravava continua mexido.
+  function ciEstadiaNaTela(P, gravada){
+    var T=P.emBranco.tela, A=ciColetarFicha(), g=JSON.parse(JSON.stringify(gravada)), f=g.ficha, a=A.ficha.alim, t=T.ficha.alim, ga=f.alim||{};
+    var igual=function(x, y){ return JSON.stringify(x==null?'':x)===JSON.stringify(y==null?'':y); };
+    var vale=function(agora, noToque, salvo){ return igual(agora, noToque)?salvo:agora; };
+    var disse=(a.confirmacao||{}).estado==='mudou' && (t.confirmacao||{}).estado!=='mudou';
+    var comida=disse || ciAlimDiff(ciAlimSoComida(t), ciAlimSoComida(a)).length>0, banho=!igual(A.ficha.spa, T.ficha.spa), sem=!!CI_ALIM_SEM_RACAO;
+    f.alim=Object.assign({}, comida?a:ga, {obs:vale(a.obs, t.obs, ga.obs), trazida:vale(a.trazida, t.trazida, ga.trazida)});
+    if(f.alim.comida) f.alim.comida=Object.assign({}, f.alim.comida, {trazida:vale((a.comida||{}).trazida, (t.comida||{}).trazida, (ga.comida||{}).trazida)});
+    ['obsGeral','medObs','coleira'].forEach(function(k){ f[k]=vale(A.ficha[k], T.ficha[k], f[k]); });
+    if(banho){ f.spa=A.ficha.spa; f.banho=A.ficha.banho; }
+    if(sem===P.emBranco.semRacao) g.alimentacao=ciAlimSemRacaoEstadia();   // mudou depois do toque
+    Object.assign(g, {entrada:vale(A.entrada, T.entrada, g.entrada), saida:vale(A.saida, T.saida, g.saida), saidaPer:A.saidaPer});
+    CI_TELA_NOVA=false;
+    return ciAplicarEstadiaNaFicha(g).then(function(){
+      ciColeiraAplicar(f.coleira);
+      if(banho) CI_SPA_ABRIU=gravada.ficha.spa;
+      if(comida) CI_ALIM_CONF_DE=null;
+    }).catch(function(e){ _logFalhaGrav('mostrar a estadia depois de salvar pela janela', e); });
+  }
+  // PURA (QA6131V3-01): na tela que é da estadia, o que mais o ACRESCENTAR da janela muda, para o histórico e o aviso: as datas, o banho, a coleira e o
+  // «sem ração». A comida, os recados, os pertences e o remédio têm o registro deles.
+  function ciFichaMudou(antes, dados, sem){
+    var g=(antes&&antes.ficha)||{}, f=dados.ficha||{}, D=[];
+    var ver=function(rot, x, y){ if(x!==y) D.push(rot+': '+(x||'em branco')+' → '+(y||'em branco')); };
+    var banho=function(w){ var s=w.spa||{}, b=s.banho||w.banho||''; return b!=='Sim'?b:['Sim', s.tipo, s.aConfirmar?'hora a confirmar':s.horario].filter(Boolean).join(', '); };
+    ver('Entrada', antes.entrada?ciBRdata(antes.entrada):'', dados.entrada?ciBRdata(dados.entrada):''); ver('Saída', antes.saida?ciBRdata(antes.saida):'', dados.saida?ciBRdata(dados.saida):'');
+    ver('Banho na saída', banho(g), banho(f)); ver('Coleira antipulga ou repelente', ciColeiraTexto(g.coleira), ciColeiraTexto(f.coleira));
+    var a=!!(antes.alimentacao&&antes.alimentacao.sem_racao), b=!!(sem&&sem.sem_racao);
+    if(a!==b) D.push((b?'marcou':'desmarcou')+' «sem ração, comida úmida da casa»');
+    return D;
   }
   // As perguntas: uma de cada vez, só quando o caso existe, e cada uma no máximo uma vez neste Salvar. true = perguntou; a resposta segue.
   function ciPerguntaSaida(P, seguir){
@@ -88450,6 +88483,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // QA6131V2-02: o recado que estava na tela e foi apagado ou trocado também
       P.recadoMudou=ciRecadosMudaram(antes, dados, P);
       if(P.recadoMudou.length) _reg.push(['O recado mudou ao acrescentar no check-in', P.recadoMudou.join('; ')]);
+      // QA6131V3-01: a tela é desta estadia: o que ela diz vale, e o que mudou fica escrito
+      const _daTela=!!P.janela && P.pertDe===estadiaId;
+      P.fichaMudou=_daTela?ciFichaMudou(antes, dados, P.alimSem):[];
+      if(P.fichaMudou.length) _reg.push(['A ficha mudou ao acrescentar no check-in', P.fichaMudou.join('; ')]);
       if(_reg.length) ops.push(ref.update({correcoes:ciAcrescentarRegistro(antes, _reg)}));
       ops.push(ref.update({
         entrada:dados.entrada, saida:dados.saida, ficha:dados.ficha,
@@ -88457,7 +88494,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         gate_conferido:P.temMed||!!antes.gate_conferido,
         // Acrescentar SOMA e nunca tira: o "sem ração" já registrado continua valendo se
         // ninguém o marcou de novo nesta passada.
-        alimentacao:(P.alimSem||antes.alimentacao||null),
+        alimentacao:(P.alimSem||(_daTela?null:antes.alimentacao)||null),
         _ts:Date.now(), _ultimaEdicao:{quem:quemSou(), ts:Date.now(), acrescentou:novosItens},
         // 6.128 (QA6128v3-02): o carimbo próprio do formulário (o «Mudar comida e remédio» regrava o `_ultimaEdicao` inteiro)
         checkinFeito:{ts:Date.now(), quem:quemSou(), via:'acrescentar'}
@@ -88520,8 +88557,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     Promise.all(ops).then(function(){
       __ciTravar(false); CI_GRAVANDO=null;
       // 6.131: salvo. Só a tela deste FILHOt fica «salva» e perde o modo; a de outro, aberta no meio, continua como está.
-      if(_mesma()){ ciSalvoAgora=true; CI_TELA_NOVA=!!P.janela; ciModoDesligar(); if(P.tela!==undefined){ P.tela=CI_TELA; ciTelaDepoisDeSalvar(P, (modo==='novo')?ref.key:estadiaId, P.pertFinal||dados.pertences); } }
-      // (pela janela «já está hospedado» a tela continua sem o que ela nunca mostrou: num 2º Salvar, o que está em branco ainda mantém o gravado)
+      if(_mesma()){ ciSalvoAgora=true; CI_TELA_NOVA=false; ciModoDesligar(); if(P.tela!==undefined){ P.tela=CI_TELA; ciTelaDepoisDeSalvar(P, (modo==='novo')?ref.key:estadiaId, P.pertFinal||dados.pertences);
+        CI_SPA_ABRIU=P.spaTela;   // o banho: o Salvar seguinte compara com o que acabou de ser salvo
+        if(P.janela && P.emBranco) ciEstadiaNaTela(P, Object.assign({}, antes, {entrada:dados.entrada, saida:dados.saida, ficha:dados.ficha, alimentacao:P.alimSem||(modo==='acrescentar' && antes.alimentacao)||null})); } }
       if(modo==='novo') CI_SALVAS[key]=ref.key;
       if(modo==='novo' && ORC_CI_DATAS && ORC_CI_DATAS.petKey===H.refKey) ORC_CI_DATAS=null;   // o orçamento já virou estadia
       ciMedLidoDepoisDeSalvar(P); ciMedReguaRastro(P, key);   // 6.66 (AC1.4, AC1.6)
@@ -88607,6 +88645,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
             (P.comidaMudou||[]).length?['A comida mudou: '+P.comidaMudou.join('; ')+'.']:[],
             (P.comidaMudou||[]).some(function(x){ return /^Quanto trouxe .*: (?!não informado)/.test(x); })?['O «quanto trouxe» é o total da estadia: o app não soma. Se ele trouxe mais, abra de novo, toque em ✎ Corrigir e escreva o total.']:[],   // QA6131V2-04
             (P.recadoMudou||[]).length?['O recado mudou: '+P.recadoMudou.join('; ')+'.']:[],
+            (P.fichaMudou||[]).length?['A ficha mudou: '+P.fichaMudou.join('; ')+'.']:[],
             P.comidaFicou?['A comida continua a que já estava no check-in: '+ciAlimPorRefTexto(dados.ficha.alim)+'. A que veio na tela não entrou. Se mudou, abra de novo e toque em ✎ Corrigir.']:[],
             ciMedLinhasDaRegua(P));
           if(_sairam.length) audit('checkin-pertence-tirado', _sairam.join(' | ')+' — motivo: O item anotado não veio hoje', {pet:_pet});
