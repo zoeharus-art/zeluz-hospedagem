@@ -1063,7 +1063,7 @@ prova('R1-atual', 'corrigida a estadia antiga de quem está hospedado agora: o S
 prova('R1-excluida', 'a estadia da tela foi excluída em outro aparelho: o Salvar seguinte não mexe nela', async () => {
   const S = casa(); Object.assign(S.estadias['-D1'], { pertences: POTES, status: 'finalizada' });
   const page = await abrir(S); await corrigeTerminada(page); await av(page, () => DB.ref('auaulandia/estadias/-D1').update({ status: 'cancelada' })); const antes = await estadia(page, '-D1');
-  await quad(page, 'Pote'); await salvar(page); await fimR(page); assert.deepStrictEqual(await estadia(page, '-D1'), antes);
+  await quad(page, 'Pote'); await salvar(page); const v = await fimR(page); assert.ok(!v.some((x) => /JÁ TERMINOU/.test(x)), JSON.stringify(v)); assert.deepStrictEqual(await estadia(page, '-D1'), antes);
 });
 prova('R1-tela', 'a janela da hospedagem que já terminou a 375 px: sem rolagem lateral, botões de 44 px ou mais, tudo dentro da tela, e o item desmarcado à vista sem rolar', async () => {
   const S = casa(); Object.assign(S.estadias['-D1'], { pertences: POTES, status: 'finalizada' });
