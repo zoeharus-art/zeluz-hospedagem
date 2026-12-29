@@ -1,0 +1,733 @@
+'use strict';
+
+// Story 6.131 (parte A) — o check-in salva no FILHOt certo, só com o que veio hoje.
+// Adriana, 29/12/2026: a recepção não conseguia salvar o check-in (o ✎ Corrigir de um FILHOt ficava ligado na tela do outro) e o
+// que era do passado voltava marcado. Aqui: os modos da tela, o Salvar que pergunta e resolve ali, os recados, a resposta do banco
+// que chega atrasada e o check-in novo que nasce sem o passado marcado. (A comida escondida e os pertences têm a prova deles.)
+//
+// Roda o index.html REAL no Chromium a 375 × 667, com a rede bloqueada, o banco de mentira da 6.94 (criarBancoFalso) e a casa da
+// 6.128 (montarCasa). Só dados inventados («Teste»). Os cartazes são os de verdade: a prova toca nos botões deles.
+//
+//   TZ=America/Sao_Paulo node tests/checkin-filhot-certo211.test.js      (e com TZ=UTC: o aparelho também fica em UTC)
+//   PROVAS=AC1,AC2 node tests/checkin-filhot-certo211.test.js            (só as provas cujo id começa assim)
+//   APP211=/outro/index.html node tests/…                                (a mesma prova em outra cópia — o master, por exemplo)
+
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const APP = process.env.APP211 || path.join(__dirname, '..', 'auaulandia', 'index.html');
+const html = fs.readFileSync(APP, 'utf8');
+const T94 = fs.readFileSync(path.join(__dirname, 'zelozinha-tela94.test.js'), 'utf8');
+const iBanco = T94.indexOf('function criarBancoFalso(');
+const BANCO_SRC = T94.slice(iBanco, T94.indexOf('\nconst BANCO_SRC', iBanco));
+const T209 = fs.readFileSync(path.join(__dirname, 'remedio-da-estadia209.test.js'), 'utf8');
+const iCasa = T209.indexOf('function montarCasa(S) {');
+const MONTAR = T209.slice(iCasa, T209.indexOf('\n}\n', iCasa) + 2);
+const FUSO = process.env.TZ === 'UTC' ? 'UTC' : 'America/Sao_Paulo';
+const FILTRO = String(process.env.PROVAS || '').split(',').map((s) => s.trim()).filter(Boolean);
+let chromium = null;
+try { ({ chromium } = require('playwright')); } catch (e) { try { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); } catch (e2) { chromium = null; } }
+
+const fila = [];
+const prova = (id, nome, fn) => fila.push({ id, nome, fn });
+const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
+const ms = (iso) => new Date(iso + '-03:00').getTime();
+const DIA = '2026-12-20', AMANHA = '2026-12-21';
+
+// ================================================================== a casa de teste (hoje = 20/12/2026)
+const K = (p) => (p.n + '__' + p.tutor).toLowerCase();
+const P = {
+  amora: { n: 'Amora Teste', tutor: 'Ana Teste', raca: 'Spitz Alemão' },     // já veio (estadia finalizada, com banho, datas e recados)
+  bidu: { n: 'Bidu Teste', tutor: 'Beto Teste', raca: 'SRD' },               // nunca veio
+  cacau: { n: 'Cacau Teste', tutor: 'Cida Teste', raca: 'SRD' },             // hospedado, com recados, sem ração e dois remédios
+  duda: { n: 'Duda Teste', tutor: 'Davi Teste', raca: 'SRD' },               // hospedada, sem remédio
+  eva: { n: 'Eva Filhota Teste', tutor: 'Enzo Teste', raca: 'SRD' },         // a última vez foi pernoite
+  flor: { n: 'Flor Teste', tutor: 'Fabi Teste', raca: 'SRD' },               // a última estadia foi excluída
+  gigi: { n: 'Gigi Teste', tutor: 'Gabi Teste', raca: 'SRD' },               // hospedada, com a refKey antiga
+  hugo: { n: 'Hugo Teste', tutor: 'Helena Teste', raca: 'SRD' },             // hospedado, sem refKey
+  luna1: { n: 'Luna Teste', tutor: 'Lia Teste', raca: 'SRD' },               // xarás: a Luna da Lia está hospedada
+  luna2: { n: 'Luna Teste', tutor: 'Rui Teste', raca: 'SRD' },
+  nina: { n: 'Nina Teste', tutor: 'Noel Teste', raca: 'SRD' },               // tomava um remédio na estadia que acabou
+};
+const refeicoes = (r) => ({ fixas: { cafe: { on: true, hora: '08:00', racao: r, natural: '', extra: '' }, almoco: { on: false, hora: '', racao: '', natural: '', extra: '' }, jantar: { on: true, hora: '18:00', racao: r, natural: '', extra: '' } } });
+const alim = (r, x) => Object.assign({ tipo: 'Ração', marca: 'Marca Teste', unidade: 'gramas', refs: refeicoes(r), refeicoes: '2', qtd: r, trazida: '', obs: '', dias: 5, minimo: 600,
+  entrada: { cafe: false, almoco: false, jantar: true }, saida: { cafe: true, almoco: false, jantar: false } }, x || {});
+const med = (nome, h) => ({ nome, q: '1', u: 'comprimido', horarios: [h], tipo: 'medicamento', continuo: true, dataInicio: '2026-12-01' });
+const est = (p, o) => Object.assign({ nome: p.n, tutor: p.tutor, raca: p.raca, refKey: K(p), status: 'ativa', origem: 'checkin', tipo: 'hospedagem', assinatura: 'data:image/png;base64,x',
+  assinado_por: p.tutor, _ts: ms('2026-12-18T09:00:00') }, o);
+const CONF = { estado: 'confirmado', quem: 'Recepção Antiga Teste', ts: 111 };
+const MOTIVO = 'a tutora ligou e mudou';
+function casa() {
+  const S = { papel: 'consultora', peludinhos: Object.values(P), planilha: ['Cacau Teste (Cida)'], banco: {}, estadias: {
+    '-A1': est(P.amora, { status: 'finalizada', entrada: '2026-11-10', saida: '2026-11-14',
+      ficha: { medEmUso: 'Não', obsGeral: 'Recado da vez passada', alim: alim('70', { trazida: '800', obs: 'Comida da vez passada' }), banho: 'Sim', spa: { banho: 'Sim', tipo: 'Banho Teste', horario: '10:00', aConfirmar: false } },
+      pertences: [{ uid: 'p1', k: 'cama', nome: 'Cama', spec: 'azul' }] }),
+    '-C1': est(P.cacau, { entrada: '2026-12-18', saida: '2026-12-23',
+      ficha: { medEmUso: 'Sim', obsGeral: 'Tutora pediu para ver se manca à noite', medObs: 'Dar o comprimido no patê', coleira: { tem: 'Sim', qual: 'Coleira Teste' },
+        alim: alim('60', { trazida: '900', obs: 'Servir com água morna', confirmacao: CONF }), banho: 'Sim', spa: { banho: 'Sim', tipo: 'Hidratação Teste', horario: '14:30', aConfirmar: false } },
+      alimentacao: { sem_racao: true, comida_umida: true, quem: 'Recepção Antiga Teste', ts: 1 },
+      pertences: [{ uid: 'c1', k: 'comida', nome: 'Comida', spec: 'saco' }, { uid: 'c2', k: 'cama', nome: 'Cama', spec: 'rosa' }],
+      medicacao: [{ nome: 'Remédio Um Teste', q: '1', u: 'comprimido', horarios: ['08:00'], agendaId: 'm1', continuo: true, dataInicio: '2026-12-01', tipo: 'medicamento', origem: 'tutor' }] }),
+    '-D1': est(P.duda, { entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Não', obsGeral: 'Recado da Duda', alim: alim('50') }, pertences: [] }),
+    '-E1': est(P.eva, { status: 'finalizada', tipo: 'pernoite', pernoite: true, noites: 1, entrada: '2026-11-03', saida: '2026-11-04', ficha: { medEmUso: 'Não', alim: alim('55') }, pertences: [] }),
+    '-F1': est(P.flor, { status: 'cancelada', exclusao: { x1: { ts: 5, quem: 'Gestão Teste' } }, entrada: '2026-12-10', saida: '2026-12-26', ficha: { medEmUso: 'Não', obsGeral: 'Recado excluído', alim: alim('99'), spa: { banho: 'Sim' } }, pertences: [{ uid: 'f1', k: 'cama', nome: 'Cama', spec: 'excluída' }] }),
+    '-G1': est(P.gigi, { refKey: 'gigi teste__nome antigo', entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Não', alim: alim('40') }, pertences: [] }),
+    '-H1': est(P.hugo, { refKey: '', entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Não', alim: alim('45') }, pertences: [] }),
+    '-L1': est(P.luna1, { entrada: '2026-12-19', saida: '2026-12-22', ficha: { medEmUso: 'Não', alim: alim('30') }, pertences: [] }),
+    '-N1': est(P.nina, { status: 'finalizada', entrada: '2026-11-10', saida: '2026-11-14', ficha: { medEmUso: 'Sim', alim: alim('35') }, pertences: [], medicacao: [{ nome: 'Remédio Antigo Teste', agendaId: 'n1' }] }),
+  } };
+  S.banco['auaulandia/medicacao-agenda/' + K(P.cacau)] = { itens: { m1: med('Remédio Um Teste', '08:00') }, estadiaId: '-C1', _ts: 5 };
+  S.banco['auaulandia/medicacao-agenda/' + K(P.nina)] = { itens: { n1: med('Remédio Antigo Teste', '09:00') }, estadiaId: '-N1', _ts: 5 };
+  return S;
+}
+
+// ================================================================== abrir o app e mexer nele
+let NAVEGADOR = null, ABERTAS = [];
+async function abrir(S) {
+  const ctx = await NAVEGADOR.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, timezoneId: FUSO });
+  ABERTAS.push(ctx);
+  const page = await ctx.newPage();
+  page.erros = [];
+  page.on('pageerror', (e) => page.erros.push(String((e && e.message) || e).slice(0, 200)));
+  await page.route(/^https?:/, (r) => r.abort());
+  await page.addInitScript(BANCO_SRC + '\nwindow.criarBancoFalso=criarBancoFalso;');
+  await page.clock.install({ time: new Date(DIA + 'T12:30:00-03:00') });
+  await page.goto('file://' + APP);
+  await page.waitForFunction(() => document.readyState === 'complete' && typeof aplicarLogin === 'function' && typeof PELUDINHOS !== 'undefined', null, { timeout: 40000 });
+  await page.evaluate('(' + MONTAR + ')(' + JSON.stringify(S || casa()) + ')');
+  await page.evaluate(() => {
+    ciBaixarBlob = () => true; tgAvisar = (x) => { (window.__tg = window.__tg || []).push(x); return Promise.resolve({ ok: true, msgId: 1 }); };
+    window.__pdf = []; const pdf0 = ciFichaPdfBlob; ciFichaPdfBlob = (F) => { window.__pdf.push(JSON.parse(JSON.stringify({ nome: (F.hosp || {}).nome, entrada: (F.d || {}).entrada, saida: (F.d || {}).saida, obs: ((F.d || {}).ficha || {}).obsGeral }))); return pdf0(F); };
+    window.__aud = []; const a0 = audit; audit = function (a, d, m) { window.__aud.push([a, String(d || ''), (m && m.pet) || '']); return a0.apply(this, arguments); };
+    window.alert = (t) => { (window.__alertas = window.__alertas || []).push(String(t)); };
+    // o banco que responde quando a prova manda: segurar(/caminho/) prende as leituras seguintes; soltar() entrega (com o valor lido na hora)
+    window.__presas = []; window.__segura = null;
+    window.segurar = (re) => { window.__segura = new RegExp(re); };
+    window.pararDeSegurar = () => { window.__segura = null; };
+    window.soltar = () => { window.__segura = null; const L = window.__presas; window.__presas = []; L.forEach((f) => f()); return L.length; };
+    const passa = (p, pr) => (window.__segura && window.__segura.test(String(p))) ? new Promise((res, rej) => window.__presas.push(() => pr.then(res, rej))) : pr;
+    const base = DB.ref;
+    const amarra = (o, p) => { ['once', 'set', 'update', 'transaction'].forEach((n) => { const f = o[n]; if (typeof f !== 'function') return; o[n] = function () { return passa(p + '#' + n, f.apply(o, arguments)); }; });
+      ['orderByChild', 'orderByKey', 'limitToLast', 'equalTo'].forEach((n) => { const f = o[n]; if (typeof f !== 'function' || o['__' + n]) return; o['__' + n] = 1; o[n] = function () { const c = f.apply(o, arguments); return c === o ? o : amarra(c, p + '?'); }; }); return o; };
+    DB.ref = function (p) { const r = amarra(base(p), String(p)), push0 = r.push; r.push = function (v) { if (v !== undefined) return push0(v); const k = push0().key, f = amarra(base(p + '/' + k), p + '/' + k); f.key = k; return f; }; return r; };
+    const um0 = zMapaUma; zMapaUma = function (p) { return passa('mapa:' + p, um0(p)); };
+    window.val = (id) => ((document.getElementById(id) || {}).value || '');
+    window.cartaz = () => { const b = document.getElementById('zAlertaoBox'); return b ? b.innerText.replace(/\s+/g, ' ').trim() : ''; };
+    window.idxDe = (n, t) => PELUDINHOS.findIndex((x) => x.n === n && x.tutor === t);
+  });
+  await vai(page, 2);
+  return page;
+}
+async function vai(page, n) { for (let i = 0; i < (n || 3); i += 1) { await page.clock.fastForward(500); await esperar(25); } }
+const av = (page, fn, arg) => page.evaluate(fn, arg);
+const ler = (page, p) => av(page, (x) => window.__banco.ler(x), p);
+const estadia = (page, id) => ler(page, 'auaulandia/estadias/' + id);
+const doNome = (page, p) => av(page, (x) => { const t = window.__banco.ler('auaulandia/estadias') || {}; return Object.keys(t).filter((k) => t[k].nome === x.n && t[k].tutor === x.tutor).map((k) => Object.assign({ id: k }, t[k])); }, p);
+const cartaz = (page) => av(page, () => window.cartaz());
+const auditoria = (page, a) => av(page, (x) => window.__aud.filter((l) => l[0] === x).map((l) => l[1]), a);
+const abreFilhot = async (page, p, n) => { await av(page, (x) => ciEscolher(idxDe(x.n, x.tutor)), p); await vai(page, n === undefined ? 4 : n); };
+// toca no botão do cartaz que está na tela (o texto começa assim)
+async function toca(page, texto, n) {
+  const ok = await av(page, (t) => { const b = Array.from(document.querySelectorAll('#zAlertaoBox button')).find((x) => x.textContent.trim().indexOf(t) === 0 && x.offsetParent !== null); if (!b) return false; b.click(); return true; }, texto);
+  assert.ok(ok, 'sem o botão «' + texto + '» no cartaz: ' + (await cartaz(page) || '(nenhum cartaz)'));
+  await vai(page, n === undefined ? 3 : n);
+}
+// preenche à mão o que o Salvar exige (sem mexer na comida que já veio)
+async function preenche(page, o) {
+  await av(page, (x) => {
+    if (x.med !== null) { setSeg('ciMedEmUso', x.med || 'Não'); ciMedEmUsoChange(true); }
+    if (x.med === 'Sim') { document.querySelectorAll('#ciMeds .magitem[data-daficha="1"] .ci-med-conf button[data-cf="ok"]').forEach((b) => ciMedConfirmar(b)); document.getElementById('ciGateChk').checked = true; }
+    if (x.saida) document.getElementById('ciSaida').value = x.saida;
+    if (x.obs) document.getElementById('ciObsGeral').value = x.obs;
+    if (!ciRefsAtivas().length || x.comida) { ciRefs.cafe.on = false; ciRefToggle('cafe'); ciRefSet('cafe', 'racao', x.comida || '50'); }
+    if (x.conf) { CI_ALIM_CONF = ''; ciAlimConfirmar(x.conf); }
+    if (x.pert !== null) { const c = document.getElementById('ciPertTexto'); if (c) { c.value = x.pert || 'Mochila preta Teste'; c.dispatchEvent(new Event('input', { bubbles: true })); c.dispatchEvent(new Event('change', { bubbles: true })); } }
+    document.getElementById('ciSemTutor').checked = true; ciSemTutorChange(); document.getElementById('ciQuemDeixou').value = 'Taxi Teste';
+    ciCalcDias();
+  }, o || {});
+}
+const salvar = async (page, n) => { await av(page, () => ciSalvar()); await vai(page, n === undefined ? 5 : n); };
+// responde ao que o Salvar perguntar de rotina (quem recebeu o material) até o fim; devolve os cartazes vistos
+async function ateOFim(page, respostas) {
+  const vistos = [];
+  for (let i = 0; i < 14; i += 1) {
+    const c = await cartaz(page);
+    if (c) vistos.push(c);
+    const r = (respostas || []).find((x) => c.indexOf(x[0]) >= 0);
+    if (r) { await toca(page, r[1]); continue; }
+    if (/Nome de quem recebeu/.test(c)) { await av(page, () => { document.getElementById('zCampoTexto').value = 'Recepção Teste'; }); await toca(page, 'Confirmar quem recebeu'); continue; }
+    if (/^✅/.test(c)) return vistos;
+    if (c) return vistos;
+    await vai(page, 2);
+  }
+  return vistos;
+}
+const tela = (page) => av(page, () => ({ nome: ciHosp && ciHosp.nome, tutor: ciHosp && ciHosp.tutor, modo: [ciCorrigindoId, ciEditandoId], entrada: val('ciEntrada'), saida: val('ciSaida'), pern: ciTipoEstadia, seg: segVal('ciTipoEstadia'),
+  banho: segVal('ciBanho'), banhoTipo: val('ciBanhoTipo'), cafe: ciRefs.cafe.racao, marca: val('ciAlimMarca'), traz: val('ciAlimTraz'), obs: [val('ciObsGeral'), val('ciMedObs'), val('ciAlimObs')], quadro: (document.getElementById('ciJaHospedado') || {}).innerText || '',
+  salvo: ciSalvoAgora, status: (document.getElementById('ci-status') || {}).textContent, botao: (document.getElementById('ciBtnSalvar') || {}).textContent, preso: document.getElementById('ciBtnSalvar').disabled, sem: CI_ALIM_SEM_RACAO, conf: CI_ALIM_CONF }));
+const corrigir = async (page, p, id) => { await abreFilhot(page, p); await av(page, (i) => { ciCorrigirExistente(i); }, id); await vai(page, 4); };
+const acrescentar = async (page, p, id) => { await abreFilhot(page, p); await av(page, (i) => { ciAcrescentarNoExistente(i); }, id); await vai(page, 4); };
+const estadiasDe = (page) => ler(page, 'auaulandia/estadias');
+const semVolta = (e) => { const x = JSON.parse(JSON.stringify(e)); ['_ts', '_ultimaEdicao', 'checkinFeito', 'correcoes', 'conferencia', 'pdf'].forEach((k) => delete x[k]); return x; };
+
+// ================================================================== AC1 — o modo não passa de um FILHOt para o outro
+async function novoDoBidu(page, antes, extra) {
+  await preenche(page, Object.assign({ saida: '2026-12-22' }, extra || {}));
+  await salvar(page);
+  const vistos = await ateOFim(page, [['É isso mesmo hoje', 'É isso mesmo']]);
+  const b = await doNome(page, P.bidu);
+  assert.strictEqual(b.length, 1, 'a estadia nova do Bidu; cartazes: ' + JSON.stringify(vistos.map((x) => x.slice(0, 160))));
+  assert.strictEqual(b[0].refKey, K(P.bidu));
+  const agora = await estadiasDe(page); delete agora[b[0].id];
+  assert.deepStrictEqual(agora, antes, 'as outras estadias ficam iguais');
+  return b[0];
+}
+prova('AC1-busca', 'o ✎ Corrigir do Cacau aberto e abandonado; o check-in novo do Bidu pela busca é gravado como estadia nova dele e a do Cacau fica igual', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await corrigir(page, P.cacau, '-C1');
+  assert.deepStrictEqual((await tela(page)).modo, ['-C1', null]);
+  await av(page, () => ciVoltar());
+  await abreFilhot(page, P.bidu);
+  await novoDoBidu(page, antes);
+});
+prova('AC1-menu', 'idem, saindo pelo menu Check-in; e o Acrescentar abandonado não deixa nada ligado', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await corrigir(page, P.cacau, '-C1');
+  await acrescentar(page, P.duda, '-D1');
+  assert.deepStrictEqual((await tela(page)).modo, [null, '-D1'], 'ligar o Acrescentar desliga o Corrigir');
+  await av(page, () => { ciSalvoAgora = true; abrirCheckin(); });
+  assert.deepStrictEqual(await av(page, () => [ciCorrigindoId, ciEditandoId, CI_ACR_ESTADIA, window.__ciAntes]), [null, null, null, null], 'o menu desliga tudo');
+  await abreFilhot(page, P.bidu);
+  await novoDoBidu(page, antes);
+});
+prova('AC1-orcamento', 'idem, abrindo o Bidu pelo orçamento: valem as datas do orçamento; e o orçamento sem ficha também desliga o modo', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await corrigir(page, P.cacau, '-C1');
+  await av(page, () => { ORC_LISTA_CACHE = Object.assign(ORC_LISTA_CACHE || {}, { o2: { pets: [{ nome: 'Fulano Sem Ficha Teste', tutor: 'Zé Teste', key: '' }], entrada: '2026-12-20', saida: '2026-12-22', tutor: 'Zé Teste' } }); ciSalvoAgora = true; return orcAbrirCheckin('o2'); });
+  assert.deepStrictEqual((await tela(page)).modo, [null, null], 'sem ficha achada');
+  await corrigir(page, P.cacau, '-C1');
+  await av(page, (p) => { ORC_LISTA_CACHE.o1 = { pets: [{ nome: p.n, tutor: p.tutor, key: p.k }], entrada: '2026-12-20', saida: '2026-12-24', tutor: p.tutor }; ciSalvoAgora = true; return orcAbrirCheckin('o1'); }, Object.assign({ k: K(P.bidu) }, P.bidu));
+  await vai(page, 4);
+  const t = await tela(page);
+  assert.deepStrictEqual([t.nome, t.modo, t.entrada, t.saida], ['Bidu Teste', [null, null], '2026-12-20', '2026-12-24']);
+  const b = await novoDoBidu(page, antes, { saida: '' });
+  assert.deepStrictEqual([b.entrada, b.saida], ['2026-12-20', '2026-12-24']);
+});
+prova('AC1-pernoite', 'idem, abrindo o Bidu pela fila de pernoite: a estadia nova é a pernoite dele, e a fila fecha com ela', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await corrigir(page, P.cacau, '-C1');
+  const chave = await av(page, (p) => { const c = dcKey(p.n, p.tutor); const r = { nome: p.n, chave: c, status: 'aguardando' }; window.__banco.poe(pernNo(pernHoje()) + '/' + c, r); PERN_FILA = Object.assign({}, PERN_FILA || {}); PERN_FILA[c] = r; PERN_FILA_DIA = pernHoje(); ciSalvoAgora = true; pernFazerCheckin(c); return c; }, P.bidu);
+  await vai(page, 4);
+  const t = await tela(page);
+  assert.deepStrictEqual([t.nome, t.modo, t.entrada, t.saida, t.pern], ['Bidu Teste', [null, null], DIA, AMANHA, 'pernoite']);
+  const b = await novoDoBidu(page, antes, { saida: '', conf: 'confirmado' });
+  assert.deepStrictEqual([b.tipo, b.origem, b.entrada, b.saida], ['pernoite', 'daycare-pernoite', DIA, AMANHA]);
+  const f = await av(page, (c) => window.__banco.ler(pernNo(pernHoje()) + '/' + c), chave);
+  assert.deepStrictEqual([f.status, f.estadiaId], ['checkin_feito', b.id]);
+});
+prova('AC1-outro-corrigir', 'o ✎ Corrigir do Cacau abandonado e o ✎ Corrigir da Duda: só a da Duda muda', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  await corrigir(page, P.cacau, '-C1');
+  await av(page, () => ciVoltar());
+  await corrigir(page, P.duda, '-D1');
+  await av(page, (m) => { document.getElementById('ciSaida').value = '2026-12-24'; document.getElementById('ciCorrigirMotivo').value = m; document.getElementById('ciCorrigirQuem').value = 'Recepção Teste'; }, MOTIVO);
+  await preenche(page, { med: null, pert: null });
+  await salvar(page); await ateOFim(page);
+  assert.strictEqual((await estadia(page, '-D1')).saida, '2026-12-24');
+  assert.deepStrictEqual(await estadia(page, '-C1'), antes);
+  assert.deepStrictEqual((await tela(page)).modo, [null, null], 'salvo: o modo desliga');
+});
+prova('AC1-substituir', 'com o ✎ Corrigir do Cacau abandonado, a janela «JÁ ESTÁ HOSPEDADO» da Duda › SUBSTITUIR muda só a Duda', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  await corrigir(page, P.cacau, '-C1');
+  await av(page, () => ciVoltar());
+  await abreFilhot(page, P.duda);
+  await preenche(page, { saida: '2026-12-25', conf: 'confirmado', pert: null });
+  await salvar(page);
+  assert.ok(/JÁ ESTÁ HOSPEDADO/.test(await cartaz(page)), await cartaz(page));
+  await toca(page, '✎ SUBSTITUIR');
+  await av(page, (m) => { document.getElementById('zCampoTexto').value = m; }, MOTIVO);
+  await toca(page, 'Substituir'); await ateOFim(page);
+  const d = await estadia(page, '-D1');
+  assert.strictEqual(d.saida, '2026-12-25');
+  assert.strictEqual(d.correcoes.length, 1);
+  assert.deepStrictEqual(await estadia(page, '-C1'), antes);
+});
+
+// ================================================================== AC2 — a última barreira
+prova('AC2-barreira', 'com o modo forçado na estadia de outro FILHOt, nada é gravado, o aviso diz a saída, e o Salvar seguinte grava a estadia do FILHOt aberto', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await abreFilhot(page, P.bidu);
+  await preenche(page, { saida: '2026-12-22' });
+  for (const modo of ['corrigir', 'acrescentar']) {
+    await av(page, (x) => { ciCorrigindoId = null; ciEditandoId = null; if (x.modo === 'corrigir') ciCorrigindoId = '-C1'; else ciEditandoId = '-C1'; window.__ciAntes = { ficha: {}, medicacao: [], pertences: [], entrada: '', saida: '' };
+      const q = document.getElementById('ciJaHospedado'); q.style.display = 'block'; q.innerHTML = '<input id="ciCorrigirMotivo" value="' + x.m + '"><input id="ciCorrigirQuem" value="Recepção Teste">'; }, { modo, m: MOTIVO });
+    await salvar(page);
+    const c = await cartaz(page);
+    assert.deepStrictEqual(await estadiasDe(page), antes, modo + ': nada gravado');
+    assert.ok(/NÃO FOI SALVO/.test(c) && /outro FILHOt/.test(c) && /Bidu Teste/.test(c), modo + ': ' + c);
+    assert.ok((await auditoria(page, 'checkin-bloqueado')).some((x) => /outro FILHOt/.test(x)), 'registro');
+    await toca(page, 'Continuar o check-in de Bidu Teste');
+    const t = await tela(page);
+    assert.deepStrictEqual([t.modo, t.preso, t.saida], [[null, null], false, '2026-12-22'], 'o modo desligou e a tela ficou');
+  }
+  await salvar(page); await ateOFim(page);
+  assert.strictEqual((await doNome(page, P.bidu)).length, 1);
+});
+prova('AC2-xaras', 'xarás com tutor diferente não se misturam; a estadia do mesmo FILHOt com a refKey antiga ou vazia salva normalmente', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await abreFilhot(page, P.luna2);
+  await av(page, () => { ciCorrigirExistente('-L1'); }); await vai(page, 4);
+  await preenche(page, { saida: '2026-12-26', pert: null });
+  await av(page, (m) => { const a = document.getElementById('ciCorrigirMotivo'); if (a) { a.value = m; document.getElementById('ciCorrigirQuem').value = 'Recepção Teste'; } }, MOTIVO);
+  await salvar(page); await ateOFim(page, [['É isso mesmo hoje', 'É isso mesmo']]);
+  assert.deepStrictEqual((await estadia(page, '-L1')), antes['-L1'], 'a Luna da Lia não é tocada pela tela da Luna do Rui');
+  for (const [p, id] of [[P.gigi, '-G1'], [P.hugo, '-H1']]) {
+    await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+    await corrigir(page, p, id);
+    await preenche(page, { saida: '2026-12-26', med: null, pert: null });
+    await av(page, (m) => { document.getElementById('ciCorrigirMotivo').value = m; document.getElementById('ciCorrigirQuem').value = 'Recepção Teste'; }, MOTIVO);
+    await salvar(page); await ateOFim(page);
+    assert.strictEqual((await estadia(page, id)).saida, '2026-12-26', p.n + ': ' + await cartaz(page));
+  }
+});
+
+// ================================================================== AC3 e AC4 — o Salvar pergunta e resolve ali
+prova('AC3-botoes', 'sem motivo, a pergunta abre no Salvar; cada um dos quatro botões salva sem novo toque, com o motivo aceito pela régua e o nome; motivo curto em «Outro motivo» diz o que falta e fica aberto', async () => {
+  const page = await abrir();
+  const casos = [['O tutor avisou', 'O tutor avisou que mudou'], ['Foi lançado errado', 'Foi lançado errado no check-in'], ['Não veio', 'O item anotado não veio hoje'], ['Outro motivo', 'a saída combinada mudou ontem']];
+  for (let i = 0; i < casos.length; i += 1) {
+    const [botao, motivo] = casos[i], saida = '2026-12-2' + (4 + i);
+    await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+    await corrigir(page, P.duda, '-D1');
+    await preenche(page, { saida, med: null, pert: null });
+    await salvar(page);
+    const c = await cartaz(page);
+    assert.ok(/Por que você está mudando\?/.test(c) && /Seu nome/.test(c), c);
+    assert.strictEqual(await av(page, () => document.getElementById('ciPmQuem').value), await av(page, () => quemSou()), 'o nome vem preenchido');
+    if (i === 0) {   // sem nome: diz e fica aberto
+      await av(page, () => { document.getElementById('ciPmQuem').value = ''; });
+      await toca(page, botao);
+      assert.ok(/Escreva o seu nome/.test(await cartaz(page)), await cartaz(page));
+      await av(page, () => { document.getElementById('ciPmQuem').value = 'Recepção Teste'; });
+    }
+    await toca(page, botao, 3);
+    if (botao === 'Outro motivo') {
+      await av(page, () => { document.getElementById('ciPmTexto').value = 'mudou tudo'; });
+      await toca(page, 'Salvar com este motivo');
+      assert.ok(/pelo menos 4 palavras/.test(await cartaz(page)), await cartaz(page));
+      assert.strictEqual((await estadia(page, '-D1')).correcoes.length, i, 'nada gravado ainda');
+      await av(page, (m) => { document.getElementById('ciPmTexto').value = m; }, motivo);
+      await toca(page, 'Salvar com este motivo');
+    }
+    await ateOFim(page);
+    const d = await estadia(page, '-D1'), k = d.correcoes[d.correcoes.length - 1];
+    assert.deepStrictEqual([d.saida, d.correcoes.length, k.motivo, k.quem === '' || k.quem === '-'], [saida, i + 1, motivo, false], botao);
+    assert.strictEqual(await av(page, (m) => motivoQuatroPalavras(m).ok, motivo), true);
+  }
+});
+prova('AC3-desistir', 'desistir não grava e não perde a tela; o motivo curto do cartão vermelho abre a pergunta com o texto; só o nome faltando pede só o nome', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await corrigir(page, P.duda, '-D1');
+  await preenche(page, { saida: '2026-12-27', med: null, pert: null });
+  await salvar(page);
+  await toca(page, 'Desistir');
+  assert.deepStrictEqual(await estadiasDe(page), antes);
+  let t = await tela(page);
+  assert.deepStrictEqual([t.saida, t.modo, t.preso, await cartaz(page)], ['2026-12-27', ['-D1', null], false, '']);
+  assert.ok((await auditoria(page, 'checkin-bloqueado')).some((x) => /desistiu/.test(x)), JSON.stringify(await auditoria(page, 'checkin-bloqueado')));
+  await av(page, () => { document.getElementById('ciCorrigirMotivo').value = 'mudou'; });
+  await salvar(page);
+  assert.deepStrictEqual([/pelo menos 4 palavras/.test(await cartaz(page)), await av(page, () => document.getElementById('ciPmTexto').value)], [true, 'mudou'], await cartaz(page));
+  await toca(page, 'Desistir');
+  await av(page, (m) => { document.getElementById('ciCorrigirMotivo').value = m; document.getElementById('ciCorrigirQuem').value = ''; }, MOTIVO);
+  await salvar(page);
+  assert.ok(!/Foi lançado errado/.test(await cartaz(page)) && /Seu nome/.test(await cartaz(page)), 'pede só o nome: ' + await cartaz(page));
+  await av(page, () => { document.getElementById('ciPmQuem').value = 'Recepção Teste'; });
+  await toca(page, 'Salvar'); await ateOFim(page);
+  const d = await estadia(page, '-D1');
+  assert.deepStrictEqual([d.saida, d.correcoes[0].motivo, d.correcoes[0].quem], ['2026-12-27', MOTIVO, 'Recepção Teste']);
+});
+prova('AC4-registro', 'cada recusa e cada desistência deixam registro com o motivo, e nenhuma manda procurar um campo que não está na tela', async () => {
+  const page = await abrir(); const novo = async (n) => { const L = await auditoria(page, 'checkin-bloqueado'); assert.ok(L.length > n, 'sem registro: ' + (await cartaz(page))); return L; };
+  let n = 0; const conta = async () => { n = (await auditoria(page, 'checkin-bloqueado')).length; };
+  const limpa = () => av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+  // nada mudou
+  await corrigir(page, P.duda, '-D1'); await preenche(page, { med: null, pert: null });
+  await av(page, () => { ciDiffCorrecao = ((f) => function () { return window.__semDiff ? [] : f.apply(this, arguments); })(ciDiffCorrecao); window.__semDiff = true; });
+  await conta(); await salvar(page); assert.ok(/NADA MUDOU/.test(await cartaz(page))); await novo(n); await limpa(); await av(page, () => { window.__semDiff = false; });
+  // cancelar a janela «já está hospedado»
+  await abreFilhot(page, P.duda); await preenche(page, { saida: '2026-12-25', conf: 'confirmado', pert: null }); await conta(); await salvar(page); await toca(page, 'Cancelar'); await novo(n);
+  // desistir do motivo do SUBSTITUIR
+  await conta(); await salvar(page); await toca(page, '✎ SUBSTITUIR'); await toca(page, 'Cancelar'); await novo(n);
+  // ACRESCENTAR com «Não» e remédio no check-in que já existe
+  await abreFilhot(page, P.cacau); await preenche(page, { saida: '2026-12-25', conf: 'confirmado', pert: null }); await conta(); await salvar(page); await toca(page, '✅ ACRESCENTAR'); assert.ok(/PARA DIZER QUE PAROU/.test(await cartaz(page))); await novo(n); await limpa();
+  // cancelar a pergunta de quem recebeu
+  await abreFilhot(page, P.duda); await av(page, () => { ciAcrescentarNoExistente('-D1'); }); await vai(page, 4); await preenche(page, { med: null }); await conta(); await salvar(page);
+  assert.ok(/Nome de quem recebeu/.test(await cartaz(page)), await cartaz(page)); await toca(page, 'Cancelar'); await toca(page, 'Cancelar o lançamento'); await novo(n);
+  assert.strictEqual((await tela(page)).preso, false);
+  // tocar de novo enquanto salva
+  await conta(); await av(page, () => { __ciTravar(true); ciSalvar(); }); await novo(n); await av(page, () => __ciTravar(false)); await limpa();
+  // a estadia não pôde ser lida
+  await abreFilhot(page, P.duda); await conta(); await av(page, () => { window.__banco.falhar(['auaulandia/estadias/-D1']); ciCorrigirExistente('-D1'); }); await vai(page, 4); await av(page, () => window.__banco.falhar([])); await novo(n); await limpa();
+  // não conferiu se já está hospedado
+  await abreFilhot(page, P.bidu); await preenche(page, { saida: '2026-12-25' }); await conta(); await av(page, () => { const z = zMapaUma; zMapaUma = () => { zMapaUma = z; return Promise.reject(new Error('teste')); }; }); await salvar(page);
+  assert.ok(/NÃO CONSEGUI CONFERIR/.test(await cartaz(page)), await cartaz(page)); await toca(page, 'Cancelar'); await novo(n);
+  // nenhum FILHOt aberto
+  await conta(); await av(page, () => { ciHosp = null; ciSalvar(); }); await novo(n); await limpa();
+  const orfas = await av(page, () => window.__aud.filter((l) => /cartão vermelho/.test(l[1])));
+  assert.deepStrictEqual(orfas, []);
+});
+
+// ================================================================== AC16 e AC17 — trocar de FILHOt com o banco lento
+prova('AC16', 'o quadro «já está hospedado», o ✎ Corrigir e o Acrescentar do Cacau com a resposta atrasada: a tela do Bidu, aberta antes, não mostra o quadro, não entra em modo e não recebe dado', async () => {
+  const page = await abrir();
+  const caso = async (re, toque, nome) => {
+    if (toque) await abreFilhot(page, P.cacau);
+    await av(page, (r) => segurar(r), re);
+    if (toque) await av(page, (f) => { window[f]('-C1'); }, toque); else await abreFilhot(page, P.cacau, 1);
+    await vai(page, 2);
+    await av(page, () => pararDeSegurar());
+    await abreFilhot(page, P.bidu, 3);
+    const antes = await tela(page);
+    const n = await av(page, () => soltar()); await vai(page, 4);
+    assert.ok(n > 0, nome + ': a prova não segurou nada');
+    const t = await tela(page);
+    assert.deepStrictEqual(t, antes, nome);
+    assert.deepStrictEqual([t.nome, t.modo, t.quadro.trim()], ['Bidu Teste', [null, null], ''], nome);
+    assert.strictEqual(await av(page, () => !!document.getElementById('zAlertaoBox')), false, nome + ': sem cartaz na tela do outro');
+  };
+  await caso('^mapa:auaulandia/estadias', '', 'o quadro');
+  await caso('^auaulandia/estadias/-C1#once', 'ciCorrigirExistente', 'o ✎ Corrigir');
+  await caso('^auaulandia/estadias/-C1#once', 'ciAcrescentarNoExistente', 'o Acrescentar');
+  // o mesmo FILHOt aberto de novo: o toque era da tela de antes, e o modo não liga sozinho na nova
+  await abreFilhot(page, P.cacau);
+  await av(page, () => { segurar('^auaulandia/estadias/-C1#once'); ciCorrigirExistente('-C1'); }); await vai(page, 2);
+  await av(page, () => pararDeSegurar()); await abreFilhot(page, P.cacau, 3);
+  await av(page, () => soltar()); await vai(page, 4);
+  assert.deepStrictEqual((await tela(page)).modo, [null, null], 'o Cacau aberto de novo');
+});
+prova('AC17-novo', 'o Salvar da Amora em andamento (o banco lento) e o Bidu aberto no meio: a estadia, a ficha, o PDF e o fim da gravação são da Amora; a tela do Bidu continua aberta e «não salva»', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.amora);
+  await preenche(page, { saida: '2026-12-23', comida: '88', conf: 'mudou', obs: 'Recado de hoje da Amora' });
+  await av(page, () => segurar('^mapa:auaulandia/estadias'));
+  await salvar(page, 2);
+  await av(page, () => pararDeSegurar());
+  await abreFilhot(page, P.bidu, 3);
+  await av(page, () => { document.getElementById('ciObsGeral').value = 'Recado do Bidu'; });
+  assert.ok(await av(page, () => soltar()) > 0, 'segurou');
+  await vai(page, 5); await ateOFim(page);
+  const a = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1');
+  assert.strictEqual(a.length, 1, 'a estadia da Amora');
+  assert.deepStrictEqual([a[0].refKey, a[0].saida, a[0].ficha.alim.refs.fixas.cafe.racao, a[0].ficha.obsGeral], [K(P.amora), '2026-12-23', '88', 'Recado de hoje da Amora']);
+  assert.strictEqual((await doNome(page, P.bidu)).length, 0);
+  const plano = await av(page, (ps) => ps.map((p) => { const x = pelExtra(PELUDINHOS[idxDe(p.n, p.tutor)]).alim_plano; return x ? x.refs.fixas.cafe.racao : null; }), [P.amora, P.bidu]);
+  assert.deepStrictEqual(plano, ['88', null], 'o plano guardado na ficha');
+  assert.deepStrictEqual((await av(page, () => window.__pdf)).pop(), { nome: 'Amora Teste', entrada: DIA, saida: '2026-12-23', obs: 'Recado de hoje da Amora' });
+  assert.ok((await av(page, () => (window.__tg || []).map((x) => x.texto).join(' '))).indexOf('Recado do Bidu') < 0, 'o Telegram leva a Amora');
+  const t = await tela(page);
+  assert.deepStrictEqual([t.nome, t.salvo, t.obs[0], /Salv/.test(t.status || '')], ['Bidu Teste', false, 'Recado do Bidu', false], t.status);
+});
+prova('AC17-remedio', 'o Salvar do Cacau (✎ Corrigir, com remédio) em andamento e o Bidu aberto: a agenda e a estadia são do Cacau; o Bidu não ganha agenda', async () => {
+  const page = await abrir();
+  await corrigir(page, P.cacau, '-C1');
+  await preenche(page, { med: 'Sim', saida: '2026-12-26', pert: null });
+  await av(page, (m) => { document.getElementById('ciCorrigirMotivo').value = m; document.getElementById('ciCorrigirQuem').value = 'Recepção Teste'; segurar('^auaulandia/estadias/-C1#once'); }, MOTIVO);
+  await salvar(page, 2);
+  await av(page, () => pararDeSegurar());
+  await abreFilhot(page, P.bidu, 3);
+  assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 5); await ateOFim(page);
+  const c = await estadia(page, '-C1'), ag = await ler(page, 'auaulandia/medicacao-agenda');
+  assert.deepStrictEqual([c.nome, c.saida, c.ficha.obsGeral, c.medicacao.map((m) => m.nome)], ['Cacau Teste', '2026-12-26', 'Tutora pediu para ver se manca à noite', ['Remédio Um Teste']]);
+  assert.deepStrictEqual([ag[K(P.cacau)].nome, ag[K(P.cacau)].tutor, ag[K(P.bidu)]], ['Cacau Teste', 'Cida Teste', undefined]);
+  const t = await tela(page);
+  assert.deepStrictEqual([t.nome, t.modo, t.salvo], ['Bidu Teste', [null, null], false]);
+});
+prova('AC17-nao', '«Não está em uso» com a lista de remédios atrasada e o Bidu aberto na espera: a Nina é salva inteira e o remédio de antes fica «já não toma mais»; o Bidu não', async () => {
+  const page = await abrir();
+  await av(page, () => segurar('^auaulandia/medicacao-agenda/nina'));
+  await abreFilhot(page, P.nina, 3);
+  await preenche(page, { saida: '2026-12-22', comida: '36', med: 'Não' });
+  await salvar(page, 2);
+  assert.strictEqual((await doNome(page, P.nina)).length, 1, 'esperou a lista');
+  await abreFilhot(page, P.bidu, 2);
+  await av(page, () => { pararDeSegurar(); return soltar(); }); await vai(page, 4);
+  await av(page, () => soltar()); await vai(page, 6); await ateOFim(page);
+  const n = (await doNome(page, P.nina)).filter((e) => e.id !== '-N1'), m = await ler(page, 'auaulandia/medicacao-agenda/' + K(P.nina) + '/itens/n1');
+  assert.deepStrictEqual([n.length, n[0] && n[0].saida, n[0] && n[0].ficha.medEmUso, !!(m.paradoEm || m.parado || m.fim)], [1, '2026-12-22', 'Não', true], JSON.stringify(m));
+  assert.deepStrictEqual([(await doNome(page, P.bidu)).length, (await tela(page)).nome, (await tela(page)).salvo], [0, 'Bidu Teste', false]);
+});
+prova('AC17-pergunta', 'parado na pergunta da saída no passado, com o Bidu aberto antes da resposta: «Salvar assim mesmo» grava a Amora, inteira', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.amora);
+  await preenche(page, { saida: '2026-12-15', comida: '77' });
+  await av(page, () => { document.getElementById('ciEntrada').value = '2026-12-12'; });
+  await salvar(page);
+  assert.ok(/no passado \(15\/12\)/.test(await cartaz(page)), await cartaz(page));
+  await av(page, (x) => { const b = document.getElementById('zAlertaoBox'); ciEscolher(idxDe(x.n, x.tutor)); if (!document.getElementById('zAlertaoBox')) document.body.appendChild(b); }, P.bidu); await vai(page, 3);
+  await toca(page, 'Salvar assim mesmo'); await ateOFim(page);
+  const a = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1');
+  assert.deepStrictEqual([a.length, a[0] && a[0].saida, a[0] && a[0].ficha.alim.refs.fixas.cafe.racao], [1, '2026-12-15', '77']);
+  assert.deepStrictEqual([(await doNome(page, P.bidu)).length, (await tela(page)).salvo], [0, false]);
+});
+
+// ================================================================== AC7 e AC8 — os recados e o que é da estadia
+prova('AC7', 'dois check-ins seguidos: os três recados e o «quanto trouxe» não passam de um FILHOt para o outro, e o da vez passada não volta', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.bidu);
+  await av(page, () => { ['ciObsGeral', 'ciMedObs', 'ciAlimObs', 'ciAlimTraz'].forEach((id) => { document.getElementById(id).value = 'do Bidu'; }); });
+  await abreFilhot(page, P.amora);
+  const t = await tela(page);
+  assert.deepStrictEqual([t.obs, t.traz], [['', '', ''], '']);
+});
+prova('AC8-corrigir', 'o ✎ Corrigir mudando só a saída: os recados, o «quanto trouxe», o «sem ração» (com quem e quando), a confirmação da comida, a coleira, o banho e a comida ficam iguais', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  await corrigir(page, P.cacau, '-C1');
+  await preenche(page, { med: 'Sim', saida: '2026-12-23', pert: null });
+  await av(page, (m) => { document.getElementById('ciSaida').value = '2026-12-24'; document.getElementById('ciCorrigirMotivo').value = m; document.getElementById('ciCorrigirQuem').value = 'Recepção Teste'; }, MOTIVO);
+  await salvar(page); await ateOFim(page);
+  const d = await estadia(page, '-C1');
+  iguais(d, antes, '2026-12-24');
+});
+function iguais(d, antes, saida, op) {
+  op = op || {};
+  assert.strictEqual(d.saida, saida, 'gravou');
+  assert.strictEqual(d.entrada, antes.entrada);
+  assert.deepStrictEqual([d.ficha.obsGeral, d.ficha.medObs, d.ficha.alim.obs, d.ficha.alim.trazida], [antes.ficha.obsGeral, antes.ficha.medObs, antes.ficha.alim.obs, antes.ficha.alim.trazida], 'recados e quanto trouxe');
+  assert.deepStrictEqual(d.alimentacao, antes.alimentacao, 'sem ração');
+  if (!op.semConf) assert.deepStrictEqual(d.ficha.alim.confirmacao, antes.ficha.alim.confirmacao, 'a confirmação da comida');
+  assert.deepStrictEqual([d.ficha.alim.tipo, d.ficha.alim.marca, d.ficha.alim.unidade, d.ficha.alim.refs.fixas, d.ficha.alim.entrada, d.ficha.alim.saida], [antes.ficha.alim.tipo, antes.ficha.alim.marca, antes.ficha.alim.unidade, antes.ficha.alim.refs.fixas, antes.ficha.alim.entrada, antes.ficha.alim.saida], 'a comida');
+  assert.deepStrictEqual(d.ficha.coleira, antes.ficha.coleira, 'a coleira');
+  assert.deepStrictEqual([d.ficha.banho, d.ficha.spa.banho, d.ficha.spa.tipo, d.ficha.spa.horario], [antes.ficha.banho, antes.ficha.spa.banho, antes.ficha.spa.tipo, antes.ficha.spa.horario], 'o banho');
+}
+prova('AC8-acrescentar', 'o Acrescentar mudando só a saída: idem; e o bilhete de um orçamento do mesmo FILHOt não troca as datas da estadia', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  await av(page, (k) => { ORC_CI_DATAS = { orcId: 'x', petKey: k, entrada: '2027-01-10', saida: '2027-01-12' }; }, K(P.cacau));
+  await acrescentar(page, P.cacau, '-C1');
+  const t = await tela(page);
+  assert.deepStrictEqual([t.entrada, t.saida], ['2026-12-18', '2026-12-23'], 'as datas da estadia');
+  await preenche(page, { med: 'Sim', saida: '2026-12-25', pert: null });
+  await salvar(page); await ateOFim(page);
+  iguais(await estadia(page, '-C1'), antes, '2026-12-25');
+});
+prova('AC8-plano', 'reabrir a estadia com a comida «Mudou» de antes não regrava a ficha; mexer na comida pede a palavra de novo', async () => {
+  const S = casa(); S.estadias['-D1'].ficha.alim.confirmacao = { estado: 'mudou', quem: 'Recepção Antiga Teste', ts: 7 };
+  const page = await abrir(S);
+  await corrigir(page, P.duda, '-D1');
+  assert.strictEqual((await tela(page)).conf, 'mudou');
+  await preenche(page, { med: null, saida: '2026-12-25', pert: null });
+  await av(page, (m) => { document.getElementById('ciCorrigirMotivo').value = m; document.getElementById('ciCorrigirQuem').value = 'Recepção Teste'; window.__plano = 0; const f = setPelExtra; setPelExtra = function (p, x) { if (x && x.alim_plano) window.__plano += 1; return f.apply(this, arguments); }; }, MOTIVO);
+  await salvar(page); await ateOFim(page);
+  assert.deepStrictEqual([(await estadia(page, '-D1')).ficha.alim.confirmacao, await av(page, () => window.__plano)], [{ estado: 'mudou', quem: 'Recepção Antiga Teste', ts: 7 }, 0]);
+  await av(page, () => ciRefSet('cafe', 'racao', '51'));
+  assert.strictEqual((await tela(page)).conf, '');
+});
+
+// ================================================================== AC9 — a resposta atrasada
+prova('AC9-outro', 'a última estadia da Amora chega com a tela já no Bidu: nada muda', async () => {
+  const page = await abrir();
+  await av(page, () => segurar('^auaulandia/(estadias\\?|manuais)'));
+  await abreFilhot(page, P.amora, 2);
+  await av(page, () => { setSeg('ciTipoEstadia', 'Pernoite (uma noite)'); ciTipoEstadiaChange('pernoite'); });
+  await vai(page, 1);
+  await av(page, () => pararDeSegurar());
+  await abreFilhot(page, P.bidu, 3);
+  const antes = await tela(page);
+  assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 4);
+  assert.deepStrictEqual(await tela(page), antes);
+  assert.strictEqual(antes.cafe, '');
+});
+prova('AC9-modo', 'a última estadia chega depois de ligado o ✎ Corrigir, e depois de salvo: a tela não muda; o que a pessoa já preencheu na comida não é trocado', async () => {
+  const S = casa(); S.estadias['-Z9'] = est(P.duda, { status: 'finalizada', entrada: '2026-10-01', saida: '2026-10-03', ficha: { medEmUso: 'Não', alim: alim('11') }, pertences: [] });
+  const page = await abrir(S);
+  await av(page, () => segurar('^auaulandia/estadias\\?'));
+  await abreFilhot(page, P.duda, 2);
+  await av(page, () => { ciCorrigirExistente('-D1'); }); await vai(page, 3);
+  let antes = await tela(page);
+  assert.deepStrictEqual([antes.modo, antes.cafe], [['-D1', null], '50']);
+  assert.ok(await av(page, () => soltar()) > 0); await vai(page, 4);
+  assert.deepStrictEqual(await tela(page), antes, 'depois do modo');
+  // depois de salvo
+  await av(page, () => { ciVoltar(); segurar('^auaulandia/estadias\\?'); });
+  await abreFilhot(page, P.bidu, 2);
+  await av(page, () => { const k = ciKey(); window.__banco.poe('auaulandia/estadias/-B0', { nome: 'Bidu Teste', tutor: 'Beto Teste', refKey: k, status: 'finalizada', entrada: '2026-10-01', saida: '2026-10-03', ficha: { alim: { tipo: 'Ração', marca: 'Velha Teste', unidade: 'gramas', refs: { fixas: { cafe: { on: true, racao: '12' } } } } } }); ciPreencherUltimaEstadia(); });
+  await preenche(page, { saida: '2026-12-22', comida: '33', conf: 'confirmado' });
+  await salvar(page); await ateOFim(page);
+  antes = await tela(page);
+  assert.strictEqual(antes.salvo, true, await cartaz(page));
+  await av(page, () => soltar()); await vai(page, 4);
+  assert.deepStrictEqual(await tela(page), antes, 'depois de salvo');
+  // o que foi preenchido à mão
+  await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); segurar('^auaulandia/estadias\\?'); });
+  await abreFilhot(page, P.amora, 2);
+  await preenche(page, { med: null, comida: '44', pert: null });
+  await av(page, () => soltar()); await vai(page, 4);
+  let t = await tela(page);
+  assert.deepStrictEqual([t.cafe, t.marca], ['44', ''], 'a comida escrita à mão fica');
+  // idem com o plano da ficha
+  await av(page, (p) => setPelExtra(PELUDINHOS[idxDe(p.n, p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '', racao: '61', natural: '', extra: '' } }, extras: [] } } }), P.flor);
+  await av(page, () => segurar('^auaulandia/estadias\\?'));
+  await abreFilhot(page, P.flor, 2);
+  await preenche(page, { med: null, comida: '45', pert: null });
+  await av(page, () => soltar()); await vai(page, 4);
+  t = await tela(page);
+  assert.deepStrictEqual([t.cafe, t.marca], ['45', ''], 'o plano da ficha não troca a comida escrita à mão');
+});
+prova('AC9-remedio', 'a lista de remédios de antes chega depois de a pessoa ter escrito um à mão: a linha escrita não some', async () => {
+  const page = await abrir();
+  await av(page, () => segurar('^auaulandia/medicacao-agenda/nina'));
+  await abreFilhot(page, P.nina, 2);
+  await av(page, () => { setSeg('ciMedEmUso', 'Sim'); ciMedEmUsoChange(true); document.querySelector('#ciMeds .magitem [data-c=m]').value = 'Escrito à Mão Teste'; });
+  await av(page, () => soltar()); await vai(page, 4);
+  assert.deepStrictEqual((await av(page, () => Array.from(document.querySelectorAll('#ciMeds .magitem [data-c=m]')).map((x) => x.value))).sort(), ['Escrito à Mão Teste', 'Remédio Antigo Teste']);
+});
+
+// ================================================================== AC10 e AC20 — o check-in novo sem o passado marcado
+prova('AC10-novo', 'quem já veio: entrada hoje, saída em branco, sem pernoite e sem banho; a comida vem como sugestão; a última vez de pernoite não marca pernoite', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.amora);
+  let t = await tela(page);
+  assert.deepStrictEqual([t.entrada, t.saida, t.pern, t.banho, t.banhoTipo, t.cafe, t.marca], [DIA, '', 'hospedagem', '', '', '70', 'Marca Teste']);
+  assert.deepStrictEqual(await av(page, () => [Array.from(document.querySelectorAll('#ciMealEnt .on')).map((b) => b.dataset.m), Array.from(document.querySelectorAll('#ciMealSai .on')).map((b) => b.dataset.m)]), [['jantar'], ['cafe']], 'os botões do primeiro e do último dia');
+  await abreFilhot(page, P.eva);
+  t = await tela(page);
+  assert.deepStrictEqual([t.entrada, t.saida, t.pern, t.seg, t.cafe], [DIA, '', 'hospedagem', '', '55']);
+  // com o orçamento: as datas dele
+  await av(page, (p) => { ORC_LISTA_CACHE = Object.assign(ORC_LISTA_CACHE || {}, { o1: { pets: [{ nome: p.n, tutor: p.tutor, key: p.k }], entrada: '2026-12-21', saida: '2026-12-29', tutor: p.tutor } }); ciSalvoAgora = true; return orcAbrirCheckin('o1'); }, Object.assign({ k: K(P.amora) }, P.amora));
+  await vai(page, 4); t = await tela(page);
+  assert.deepStrictEqual([t.nome, t.entrada, t.saida], ['Amora Teste', '2026-12-21', '2026-12-29']);
+  // voltar e abrir o mesmo FILHOt pela busca: as datas do orçamento continuam valendo
+  await av(page, () => { ciVoltar(); }); await abreFilhot(page, P.amora); t = await tela(page);
+  assert.deepStrictEqual([t.nome, t.entrada, t.saida], ['Amora Teste', '2026-12-21', '2026-12-29'], 'pela busca');
+});
+prova('AC10-excluida', 'a última estadia excluída não empresta nada; vale o plano da ficha', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.flor);
+  let t = await tela(page);
+  assert.deepStrictEqual([t.entrada, t.saida, t.banho, t.cafe, t.marca, t.obs[0], await av(page, () => (ciPertSel || []).length)], [DIA, '', '', '', '', '', 0]);
+  await av(page, (p) => setPelExtra(PELUDINHOS[idxDe(p.n, p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '', racao: '61', natural: '', extra: '' } }, extras: [] } } }), P.flor);
+  await abreFilhot(page, P.flor); t = await tela(page);
+  assert.deepStrictEqual([t.cafe, t.marca], ['61', 'Plano Teste']);
+});
+prova('AC10-passado', 'a saída no passado: a pergunta aparece; «Corrigir a data» não grava e destaca o campo; «Salvar assim mesmo» salva', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.bidu);
+  await preenche(page, { saida: '2026-12-19' });
+  await av(page, () => { document.getElementById('ciEntrada').value = '2026-12-17'; });
+  await salvar(page);
+  assert.ok(/A saída está no passado \(19\/12\)\. Com essa data o alarme do remédio não toca\./.test(await cartaz(page)), await cartaz(page));
+  await toca(page, 'Corrigir a data');
+  assert.deepStrictEqual([(await doNome(page, P.bidu)).length, await av(page, () => document.getElementById('ciSaida').classList.contains('z-falta')), (await tela(page)).preso], [0, true, false]);
+  await salvar(page); await toca(page, 'Salvar assim mesmo'); await ateOFim(page);
+  assert.strictEqual((await doNome(page, P.bidu))[0].saida, '2026-12-19');
+});
+prova('AC20', 'a comida da vez passada sem nenhum toque: a pergunta aparece uma vez; «Vou ajustar» não grava; «É isso mesmo» salva com a confirmação; comida mexida ou confirmada não pergunta', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.amora);
+  await preenche(page, { saida: '2026-12-22' });
+  await salvar(page);
+  assert.ok(/A comida veio da vez passada\. É isso mesmo hoje\?/.test(await cartaz(page)), await cartaz(page));
+  await toca(page, 'Vou ajustar');
+  assert.deepStrictEqual([(await doNome(page, P.amora)).length, (await tela(page)).preso, await av(page, () => document.getElementById('ciAlimConfirma').classList.contains('z-falta'))], [1, false, true]);
+  await salvar(page); await toca(page, 'É isso mesmo');
+  const v = await ateOFim(page);
+  assert.ok(!v.some((x) => /É isso mesmo hoje/.test(x)), 'uma vez só');
+  const a = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1')[0];
+  assert.deepStrictEqual([a.ficha.alim.confirmacao.estado, a.ficha.alim.refs.fixas.cafe.racao, a.ficha.alim.trazida, a.saida], ['confirmado', '70', '', '2026-12-22']);
+  for (const [p, o] of [[P.eva, { conf: 'confirmado' }], [P.nina, { comida: '36' }]]) {
+    await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+    await abreFilhot(page, p); await preenche(page, Object.assign({ saida: '2026-12-22' }, o)); await salvar(page);
+    const w = await ateOFim(page);
+    assert.ok(!w.some((x) => /É isso mesmo hoje/.test(x)), p.n + ': ' + w.join(' | '));
+    assert.strictEqual((await doNome(page, p)).length, 2, p.n);
+  }
+});
+prova('AC22', 'as perguntas vêm uma de cada vez, na ordem, cada uma uma vez: saída no passado, comida, remédio de antes; desistir nunca deixa o botão em «Salvando…»; dois toques no Salvar não fazem duas estadias', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.nina);
+  await av(page, () => { document.querySelectorAll('#ciMeds .magitem').forEach((x) => x.remove()); setSeg('ciMedEmUso', 'Sim'); ciMedEmUsoChange(true); });
+  await preenche(page, { med: null, saida: '2026-12-18' });
+  await av(page, () => { document.getElementById('ciEntrada').value = '2026-12-16'; const f = ciFaltandoBloqueios; ciFaltandoBloqueios = () => f().filter((x) => !/medica|remédio|NOME|veio da ficha/i.test(x.t)); });
+  const vistas = [];
+  await salvar(page);
+  for (const [frase, botao] of [['no passado', 'Salvar assim mesmo'], ['É isso mesmo hoje', 'É isso mesmo'], ['não toma mais', 'Não toma mais']]) {
+    const c = await cartaz(page); vistas.push(c.slice(0, 80));
+    assert.ok(c.indexOf(frase) >= 0, 'esperava «' + frase + '»: ' + c);
+    assert.strictEqual((await tela(page)).preso, false, 'o botão livre durante a pergunta');
+    await toca(page, botao);
+  }
+  const v = await ateOFim(page);
+  assert.strictEqual((await doNome(page, P.nina)).length, 2, JSON.stringify(v));
+  // dois toques com a leitura pendente: uma estadia só
+  await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+  await abreFilhot(page, P.bidu); await preenche(page, { saida: '2026-12-22', med: 'Não' });
+  await av(page, () => { setSeg('ciMedEmUso', 'Sim'); ciFaltandoBloqueios = () => []; segurar('^auaulandia/medicacao-agenda/'); ciSalvar(); }); await vai(page, 1);
+  await av(page, () => { ciSalvar(); }); await vai(page, 1);
+  await av(page, () => soltar()); await vai(page, 6); await ateOFim(page);
+  assert.strictEqual((await doNome(page, P.bidu)).length, 1, 'uma estadia do Bidu');
+});
+
+// ================================================================== AC21 (a parte dos campos) — a janela «JÁ ESTÁ HOSPEDADO»
+async function pelaJanela(page, botao, o) {
+  await abreFilhot(page, P.cacau);
+  await preenche(page, Object.assign({ med: 'Sim', conf: 'confirmado', pert: null }, o || {}));
+  await salvar(page);
+  assert.ok(/JÁ ESTÁ HOSPEDADO/.test(await cartaz(page)), await cartaz(page));
+  await toca(page, botao);
+  if (/SUBSTITUIR/.test(botao)) { await av(page, (m) => { document.getElementById('zCampoTexto').value = m; }, MOTIVO); await toca(page, 'Substituir'); }
+  await ateOFim(page);
+}
+prova('AC21-acrescentar', 'a tela em branco › ACRESCENTAR: entrada, saída, recados, «quanto trouxe», coleira, banho e «sem ração» gravados ficam iguais', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  await pelaJanela(page, '✅ ACRESCENTAR');
+  const d = await estadia(page, '-C1');
+  assert.strictEqual(d.checkinFeito && d.checkinFeito.via, 'acrescentar');
+  iguais(d, antes, '2026-12-23', { semConf: true });
+  assert.deepStrictEqual([d.ficha.alim.dias, (await av(page, () => window.__pdf)).pop().saida], [6, '2026-12-23'], 'os dias da comida e o PDF');
+});
+prova('AC21-substituir', 'a tela em branco › SUBSTITUIR: idem; o que foi preenchido na tela (a saída e o recado) entra', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  await pelaJanela(page, '✎ SUBSTITUIR', { saida: '2026-12-25', obs: 'Recado novo de hoje' });
+  const d = await estadia(page, '-C1');
+  assert.deepStrictEqual([d.checkinFeito && d.checkinFeito.via, d.ficha.obsGeral], ['substituir', 'Recado novo de hoje']);
+  iguais(d, Object.assign({}, antes, { ficha: Object.assign({}, antes.ficha, { obsGeral: 'Recado novo de hoje' }) }), '2026-12-25', { semConf: true });
+  assert.ok(!d.correcoes[0].mudou.some((x) => /coleira|Entrada|banho|medObs/i.test(x)), 'o histórico não acusa o que não mudou: ' + JSON.stringify(d.correcoes[0].mudou));
+});
+
+// ================================================================== AC14 e AC15
+prova('AC14', 'a pergunta do motivo a 375 px: sem rolagem lateral, botões de 44 px ou mais, tudo dentro da tela', async () => {
+  const page = await abrir();
+  await corrigir(page, P.duda, '-D1'); await preenche(page, { saida: '2026-12-27', med: null, pert: null }); await salvar(page);
+  await toca(page, 'Outro motivo');
+  const m = await av(page, () => { const b = document.getElementById('zAlertaoBox'); return { lado: document.documentElement.scrollWidth <= window.innerWidth, botoes: Array.from(b.querySelectorAll('button,input')).filter((x) => x.offsetParent).map((x) => { const r = x.getBoundingClientRect(); return [x.textContent.trim() || x.id, Math.round(r.height), r.left >= 0 && r.right <= 375]; }), alto: b.firstElementChild.getBoundingClientRect().height <= window.innerHeight }; });
+  assert.ok(m.lado && m.alto, JSON.stringify(m));
+  assert.ok(m.botoes.length >= 6 && m.botoes.every((x) => x[1] >= 44 && x[2]), JSON.stringify(m.botoes));
+});
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
+function fonte(nome) { const m = new RegExp('\\n  (async )?function ' + nome + '\\(').exec(html); return m ? html.slice(m.index + 1, html.indexOf('\n  }\n', m.index + 1) + 4) : ''; }
+const GUARDAS = { medDiffAcao: '700d1ca00fb64e98', motivoQuatroPalavras: 'a7175e01c364fd3c', mcrTravaAgenda: 'fc243a86aceb7e89', mcrReguaDaAgenda: 'd3b0dd820a086d91', ciMedMarcarParou: '26db070792e31d2a', ciMedTravar: '33e398e622109349', ciMedPreparar: '3e4cf011bdf841af', ciMedConferirTela: '6c99e03de2994cca', medAgendaRecusaDaTela: 'd45647d85ecf465c', pendAvisarChegada: 'fe2bf78d579085f7', '#v-daycare': 'fc497126c2f1117c' };
+prova('AC15', 'a régua do remédio, a régua do motivo, a trava da agenda e a tela do Day Care são as do master (sha)', async () => {
+  const agora = {}; Object.keys(GUARDAS).forEach((n) => { agora[n] = n === '#v-daycare' ? sha(html.slice(html.indexOf('id="v-daycare"'), html.indexOf('id="v-daycare"') + 20000)) : sha(fonte(n)); });
+  assert.deepStrictEqual(agora, GUARDAS);
+});
+
+// ================================================================== rodar
+(async () => {
+  let ok = 0, falhou = 0, pulou = 0; const nomes = [];
+  const escolhidas = fila.filter((p) => !FILTRO.length || FILTRO.some((f) => p.id.indexOf(f) === 0));
+  if (chromium) NAVEGADOR = await chromium.launch();
+  for (const p of escolhidas) {
+    if (!NAVEGADOR) { pulou += 1; console.log('  - ' + p.id + ' PULADO (sem Playwright)'); continue; }
+    const t0 = Date.now();
+    try { await p.fn(); ok += 1; console.log('  ✓ ' + p.id + ' ' + p.nome + ' (' + (Date.now() - t0) + ' ms)'); }
+    catch (e) { falhou += 1; nomes.push(p.id); console.log('  ✗ ' + p.id + ' ' + p.nome + '\n      ' + String((e && e.message) || e).split('\n').slice(0, 14).join('\n      ')); }
+    for (const c of ABERTAS) await c.close();
+    ABERTAS = [];
+  }
+  if (NAVEGADOR) await NAVEGADOR.close();
+  console.log('\ncheckin-filhot-certo211 (' + FUSO + '): ' + ok + ' passaram, ' + falhou + ' falharam' + (pulou ? (', ' + pulou + ' puladas') : '') + (nomes.length ? (' — ' + nomes.join(', ')) : ''));
+  process.exit(falhou ? 1 : 0);
+})();
