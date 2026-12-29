@@ -91677,18 +91677,50 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // anuladas; a cópia, do plano com o registro inteiro.
   function hospPlanoDaTrocaValendo(o){
     o=o||{};
-    var semAn={};
+    var semAn={}, F=hospFichaDaSaida(o);
+    // 6.130 (F14): o plano da ficha errada veio de OUTRA hospedagem do próprio FILHOt: não sai dela nem vai para a ficha certa.
+    if(F.caso==='outra' || F.deOutra){ var fa=o.ficha, pa=fa.alim_plano; o=Object.assign({}, o, {ficha:Object.assign({}, fa, {alim_plano:Object.assign({}, pa, {conf:Object.assign({}, pa.conf, {ts:0})})})}); }
     Object.keys(o.logs||{}).forEach(function(d){ var x=(o.logs||{})[d]||{}, y={}; Object.keys(x).forEach(function(k){ if(medDoseValendo(x[k])) y[k]=x[k]; }); semAn[d]=y; });
     var P=hospPlanoDaTroca(Object.assign({}, o, {logs:semAn})), T=hospPlanoDaTroca(o);
     P.copiarLog=T.copiarLog;
-    return hospPlanoDevolver(P, o);
+    return (F.caso==='devolver')?hospPlanoDevolver(P, o, F.antes):P;
+  }
+  // PURA (6.130, F14): outra hospedagem dele, que continua valendo, diz esta mesma comida? Então a ficha está em dia (é comum a mesma
+  // hospedagem ser lançada duas vezes, e uma das duas ser excluída). Só a que nasceu depois desta, ou cuja comida foi dita depois do plano.
+  function hospComidaEmOutra(id, e, pl, dele){
+    var ch=ciPlanoChave(pl), criada=hospCriadaEm(id, e), ts=Number((pl.conf||{}).ts)||0;
+    return Object.keys(dele||{}).filter(function(k){
+      var x=dele[k]||{}, quando=ciComidaData(x), c;
+      if(k===String(id) || /^(cancel|exclu|anul)/.test(String(x.status||''))) return false;
+      if(!quando && (x.origem==='aba-hospedes' || x.origem==='pernoite-recepcao')) return false;   // só copiou
+      c=mcrComidaDe(x);
+      return !c.semRacao && ciPlanoChave(c)===ch && (hospCriadaEm(k, x)>=criada || (!!quando && quando>=ts));
+    })[0]||'';
+  }
+  // Não grava nada (6.130, F14): esta hospedagem sai da ficha (trocada ou excluída). O que acontece com «O que ele come»?
+  //   nada     — não há plano, ou ele não veio desta hospedagem (deOutra: veio de outra)
+  //   outra    — veio desta, mas outra hospedagem dele diz a mesma comida: a ficha está em dia
+  //   devolver — volta a ser o de antes (guardado pelo ciPlanoGuardarAnterior)
+  //   esvaziar — antes estava vazio
+  //   conferir — o de antes não ficou guardado, ou é a comida de outra hospedagem excluída ou mandada para outra ficha: ninguém adivinha
+  function hospFichaDaSaida(o){
+    o=o||{}; var ap=(o.ficha||{}).alim_plano, id=String(o.id||''), e=o.e||{};
+    if(!ap || typeof ap!=='object' || !id) return {caso:'nada'};
+    var c=ap.conf||{}, a=ap.anterior, de=String(c.estadia||''), criada=hospCriadaEm(id, e);
+    if(de && de!==id) return {caso:'nada', deOutra:true};
+    if(!de && (!criada || !(Number(c.ts)>=criada-HOSP_JANELA_ANTES))) return {caso:'nada'};
+    var todas=o.todas||((typeof EST_TODAS!=='undefined'&&EST_TODAS)?EST_TODAS:{}), p=repPelaChave(String(e.refKey||(o.de||{}).refKey||'')), dele=p?ciEstadiasDele(todas, p):{};
+    var k=hospComidaEmOutra(id, e, ap, dele); if(k) return {caso:'outra', outra:String((dele[k]||{}).entrada||'')};
+    if(!de) return {caso:'conferir'};   // gravado pela versão de antes, sem dizer por qual hospedagem
+    if(!a || !a.refs) return {caso:(String(c.estado||'')==='confirmado')?'esvaziar':'conferir'};
+    var ka=String((a.conf||{}).estadia||''), x=ka?todas[ka]:null;
+    if(x && (!dele[ka] || /^(cancel|exclu|anul)/.test(String(x.status||'')))) return {caso:'conferir'};
+    return {caso:'devolver', antes:a};
   }
   // 6.130 (F6): o check-in gravou na ficha errada o que a hóspede come, e guardou o plano de antes: a troca devolve esse plano. Só se a
   // ficha ainda tem o plano que veio DESTA hospedagem (alguém pode ter arrumado à mão).
-  function hospPlanoDevolver(P, o){
-    var ap=(o.ficha||{}).alim_plano, c=(ap&&ap.conf)||{}, a=ap&&ap.anterior;
-    if(!a || !a.refs || !o.id || String(c.estadia||'')!==String(o.id)) return P;
-    P.fichaDevolver={alim_plano:a}; P.fichaVista.alim_plano=ap;
+  function hospPlanoDevolver(P, o, antes){
+    P.fichaDevolver={alim_plano:antes}; P.fichaVista.alim_plano=o.ficha.alim_plano; P.fichaTirar=P.fichaTirar.filter(function(c){ return c!=='alim_plano'; });
     P.conferir.forEach(function(x){
       if(x.tipo!=='comida-mudou') return;
       x.k=x.k.replace('comida-mudou','comida-da-antiga'); x.tipo='comida-da-antiga'; x.ficha='nova';
@@ -91927,7 +91959,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var ex=Object.assign({}, atual.exclusao||{});
     ex[reg.tk]=hospLimpo({ motivo:reg.motivo||'', motivo_tipo:'lancada-por-engano', quem:reg.quem||'', quem_papel:reg.quem_papel||'',
       logado:reg.logado||'', ts:Number(reg.ts)||0, quando_br:reg.quando_br||'', status_antes:String(atual.status||'ativa'),
-      planilha:reg.planilha||'', orcamento:reg.orcamento||'', orcamento_id:reg.orcamento_id||'' });
+      planilha:reg.planilha||'', orcamento:reg.orcamento||'', orcamento_id:reg.orcamento_id||'', ficha:reg.ficha, conferir:reg.conferir });   // 6.130 (F14)
     novo.exclusao=ex;
     // o _ts NÃO muda (4ª rodada, QA R3): a hora da exclusão fica em canceladaTs, e a excluída não
     // vira a "mais recente" da ficha. Quem chegar depois vê o status "cancelada" e não grava.
@@ -91972,6 +92004,12 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         if(!c||!c.k||feitos[c.k]) return;
         out.push(Object.assign({tk:tk, de:t.de||{}, para:t.para||{}}, c));
       });
+    });
+    // 6.130 (F14): a comida da ficha que ficou para conferir na exclusão; reaberta a hospedagem, a comida volta a ser a dela
+    var xs=(e&&e.exclusao)||{}, re=(e&&e.reaberturas)||{}, reab={}; Object.keys(re).forEach(function(k){ reab[(re[k]||{}).exclusao]=1; });
+    Object.keys(xs).sort().forEach(function(tk){
+      var x=xs[tk]||{}, feitos=x.conferidos||{};
+      if(!reab[tk]) (Array.isArray(x.conferir)?x.conferir:[]).forEach(function(c){ if(c && c.k && !feitos[c.k]) out.push(Object.assign({tk:tk, de:(x.ficha||{}).de||{}, para:{}}, c)); });
     });
     return out;
   }
@@ -92492,12 +92530,22 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         try{ pelCadCache[para.refKey]=Object.assign({}, pelCadCache[para.refKey]||{}, hospLimpo(pN)); }catch(x){} /* silencioso de propósito: o cadastro vivo chega pelo ouvinte */
       }
     }
-    var tir=Array.isArray(pl.fichaTirar)?pl.fichaTirar:[], vista=pl.fichaVista||{};
+    await hospFichaComoAntes(de, pl);
+    await DB.ref('auaulandia/estadias/'+id+'/trocaFicha/'+tk).update({completa:true, completa_ts:hospAgora()});
+    // K2: de novo, com tudo no lugar — em TODA troca, mesmo sem remédio movido (3ª rodada, QA R2):
+    // a estadia mudou de ficha, e os outros aparelhos remontam o Plantão e o alarme.
+    await hospGravarSinalAgenda(Object.assign({}, sinal, {ts:hospAgora(), fase:'feito'}));
+    return {ok:true};
+  }
+  // A ficha de onde a hospedagem sai volta ao que era, só no que ninguém mexeu depois (`pl.fichaVista` é o que se viu nela). O mesmo
+  // caminho para a troca de ficha, a exclusão e o «Reabrir» (6.130, F14). Devolve os campos que mudaram; sem banco, rejeita.
+  async function hospFichaComoAntes(de, pl){
+    var tir=Array.isArray(pl.fichaTirar)?pl.fichaTirar:[], vista=pl.fichaVista||{}, feito=[];
     if(tir.length){
       var sA=await DB.ref('daycare/cadastro/'+de.refKey).once('value'), fAnt=((sA&&sA.val)?sA.val():null)||{}, pA={};
       tir.forEach(function(c){ if(fAnt[c]!==undefined && JSON.stringify(fAnt[c])===JSON.stringify(vista[c])) pA[c]=null; });
       if(Object.keys(pA).length){
-        await DB.ref('daycare/cadastro/'+de.refKey).update(pA);
+        await DB.ref('daycare/cadastro/'+de.refKey).update(pA); feito=Object.keys(pA);
         try{ var pc=Object.assign({}, pelCadCache[de.refKey]||{}); Object.keys(pA).forEach(function(c){ delete pc[c]; }); pelCadCache[de.refKey]=pc; }catch(x){} /* silencioso de propósito */
         try{ var lc=JSON.parse(localStorage.getItem('zeluz_pel_'+de.refKey)||'{}'); Object.keys(pA).forEach(function(c){ delete lc[c]; }); localStorage.setItem('zeluz_pel_'+de.refKey, JSON.stringify(lc)); }catch(x){} /* silencioso de propósito: a cópia local é conveniência */
         // O espelho do cadastro na AuAulândia (o cartão "cadastro incompleto" grava nos dois).
@@ -92511,17 +92559,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var volta=(pl.fichaDevolver||{}).alim_plano;
     if(volta){
       var sV=await DB.ref('daycare/cadastro/'+de.refKey+'/alim_plano').once('value'), agoraNela=(sV&&sV.val)?sV.val():null;
-      if(hospMesmoPlano(agoraNela, vista.alim_plano)){   // só se ninguém mexeu nela depois; retomar a troca não devolve duas vezes
-        await DB.ref('daycare/cadastro/'+de.refKey).update({alim_plano:hospLimpo(volta)});
+      if(pl.deVazia?!agoraNela:hospMesmoPlano(agoraNela, vista.alim_plano)){   // só se ninguém mexeu nela depois; retomar a troca não devolve duas vezes
+        await DB.ref('daycare/cadastro/'+de.refKey).update({alim_plano:hospLimpo(volta)}); feito.push('alim_plano');
         try{ pelCadCache[de.refKey]=Object.assign({}, pelCadCache[de.refKey]||{}, {alim_plano:hospLimpo(volta)}); }catch(x){} /* silencioso de propósito: o cadastro vivo chega pelo ouvinte */
-        try{ var lv=JSON.parse(localStorage.getItem('zeluz_pel_'+de.refKey)||'{}'); if(lv.alim_plano){ lv.alim_plano=hospLimpo(volta); localStorage.setItem('zeluz_pel_'+de.refKey, JSON.stringify(lv)); } }catch(x){} /* silencioso de propósito: a cópia local é conveniência */
+        try{ var lv=JSON.parse(localStorage.getItem('zeluz_pel_'+de.refKey)||'{}'); if(lv.alim_plano || (pl.deVazia && Object.keys(lv).length)){ lv.alim_plano=hospLimpo(volta); localStorage.setItem('zeluz_pel_'+de.refKey, JSON.stringify(lv)); } }catch(x){} /* silencioso de propósito: a cópia local é conveniência */
       }
     }
-    await DB.ref('auaulandia/estadias/'+id+'/trocaFicha/'+tk).update({completa:true, completa_ts:hospAgora()});
-    // K2: de novo, com tudo no lugar — em TODA troca, mesmo sem remédio movido (3ª rodada, QA R2):
-    // a estadia mudou de ficha, e os outros aparelhos remontam o Plantão e o alarme.
-    await hospGravarSinalAgenda(Object.assign({}, sinal, {ts:hospAgora(), fase:'feito'}));
-    return {ok:true};
+    return feito;
   }
   async function hospRetomarTroca(id, tk){
     if(!DB) return {ok:false, erro:'Sem conexão com o banco agora. Tente de novo em instantes.'};
@@ -92567,7 +92611,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       detalhe=(est.nome||'')+' ('+hospDiaBR(est.entrada||'')+' a '+hospDiaBR(est.saida||est.entrada||'')+') — lançada por engano — motivo: '+(reg.motivo||'')+' — '+assinado;
       texto='HOSPEDAGEM EXCLUÍDA: '+detalhe+'.'
         +(reg.planilha==='tirar'?' Saiu do Plantão nos dias da estadia.':'')
-        +(reg.orcamento==='cancelar'?' A reserva (orçamento) também foi cancelada.':'');
+        +(reg.orcamento==='cancelar'?' A reserva (orçamento) também foi cancelada.':'')
+        +((reg.ficha&&reg.ficha.caso==='conferir')?' Para conferir: a comida da ficha dele, em Hóspedes de hoje.':'');
+      if(reg.ficha) no.fichaComida=reg.ficha.caso;   // 6.130 (F14)
     }
     try{ var pr=DB.ref('auaulandia/hospedagem-correcoes/'+id).push(hospLimpo(no)); if(pr&&typeof pr.catch==='function') pr.catch(function(e){ _logFalhaGrav('auaulandia/hospedagem-correcoes', e); }); }
     catch(e){ _logFalhaGrav('auaulandia/hospedagem-correcoes', e); }
@@ -92617,6 +92663,41 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       return {agenda:r[0]||{}, logs:logs, rels:rels};
     });
   }
+  // O que a tela diz da ficha: antes de excluir e depois («feito»: voltou, mudou ou nada).
+  function hospFichaSaiTexto(F, feito){
+    if(!F || !F.de) return '';
+    var x='A ficha de '+(F.de.nome||'ele'), fica=x+' continua como está';
+    if(feito==='mudou') return fica+': ela mudou enquanto este cartaz estava aberto.';
+    if(F.caso==='devolver') return feito?(x+' voltou a dizer o que dizia antes desta hospedagem: '+fichaPlanoAlimHospTexto(F.antes)+'.')
+      :(x+': «O que ele come» volta a ser o de antes desta hospedagem — '+fichaPlanoAlimHospTexto(F.antes)+'.');
+    if(F.caso==='esvaziar') return feito?(x+' voltou a ficar sem «O que ele come», como antes desta hospedagem.')
+      :(x+': «O que ele come» foi escrito nesta hospedagem e antes estava vazio: volta a ficar vazio.');
+    if(F.caso==='conferir') return feito?(x+' não mudou: confira o item abaixo.')
+      :(x+': «O que ele come» foi escrito nesta hospedagem, e o de antes não ficou guardado. A ficha não muda sozinha: fica uma pendência para conferir com a tutora.');
+    if(F.caso==='outra') return fica+': outra hospedagem dele'+(F.outra?(', de '+hospDiaBR(F.outra)+','):'')+' tem esta mesma comida.';
+    return fica+(F.vista?': «O que ele come» não veio desta hospedagem.':'.');
+  }
+  // O que fica guardado na exclusão: o plano que sai, o que volta (o «Reabrir» usa os dois) e a pendência, que nasce junto com a exclusão
+  // e só fecha quando a ficha confirma: se a internet cair no meio, ninguém fica sem saber.
+  function hospFichaSaiGuardar(F, reg){
+    if(!F || !/^(devolver|esvaziar|conferir)$/.test(F.caso)) return;
+    var nm=F.de.nome||'ele', sabe=F.caso!=='conferir', tipo=sabe?'comida-nao-voltou':'comida-mudou';
+    reg.ficha={caso:F.caso, de:F.de, tirou:F.vista, deixou:F.antes};
+    reg.conferir=[{k:'c0_'+tipo, tipo:tipo, ficha:'antiga', aba:'ps-rotina', texto:sabe
+      ?('A ficha de '+nm+' devia voltar a dizer o que ele comia antes desta hospedagem, lançada por engano, e a gravação não confirmou: confira «O que ele come» com a tutora de '+nm+' e corrija na ficha.')
+      :('«O que ele come» da ficha de '+nm+' foi escrito nesta hospedagem, lançada por engano, e o de antes não ficou guardado: confira com a tutora de '+nm+' e corrija na ficha.')}];
+  }
+  // Depois de excluída: a ficha volta, e a pendência fecha. Devolve 'voltou', 'mudou' (alguém mexeu nela) ou 'falhou'.
+  async function hospFichaSaiGravar(id, tk, F){
+    var r='falhou';
+    try{
+      var feito=await hospFichaComoAntes(F.de, F.caso==='devolver'?{fichaDevolver:{alim_plano:F.antes}, fichaVista:{alim_plano:F.vista}}:{fichaTirar:['alim_plano'], fichaVista:{alim_plano:F.vista}});
+      r=feito.length?'voltou':'mudou';
+      try{ if(typeof audit==='function') audit('hospedagem-ficha-voltou', hospFichaSaiTexto(F, r), {alvo:F.de.refKey, pet:F.de.nome||'', estadia:id}); }catch(x){} /* silencioso de propósito: o audit() tem bolso próprio */
+      await hospMarcarConferido(id, tk, 'c0_comida-nao-voltou', 'o app');
+    }catch(x){ _logFalhaGrav('daycare/cadastro (a ficha da hospedagem excluída)', x); }
+    return r;
+  }
   async function hospExcluirPreparar(){
     var S=HOSP_CORR; if(!S) return;
     S.passo='carregando'; S.msg=''; hospCorrRender();
@@ -92627,6 +92708,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       S.card=hospCardDaPlanilha(e);
       var lido=await hospLerProvasExcluir(S, e, dias);
       S.provas=hospProvaDeEstadia(e, lido.logs, lido.rels);
+      var kF=String(e.refKey||''), sF=kF?await DB.ref('daycare/cadastro/'+kF+'/alim_plano').once('value'):null, pF=(sF&&sF.val)?sF.val():null;   // 6.130 (F14)
+      S.fichaSai=kF?Object.assign(hospFichaDaSaida({id:S.id, e:e, ficha:{alim_plano:pF}}), {vista:pF, de:{refKey:kF, nome:e.nome||'', tutor:e.tutor||'', raca:e.raca||''}}):null;
       await hospGarantirOrcamentos();
       S.nascidos=hospPlanoDaTroca({id:S.id, e:e, agenda:lido.agenda||{}, logs:{}, ficha:{}, auditoria:{}, de:{}, para:{}, agora:hospAgora()}).mover;
       // FR7 (QA A5): pela ficha; sem achado, o orçamento da mesma data e nome com OUTRO tutor — a tela diz de quem é
@@ -92672,6 +92755,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var id=S.id, agora=hospAgora(), mot=String(motivo).trim();
       var reg={tk:'x'+agora, motivo:mot, quem:ass.nome, quem_papel:ass.papel, logado:hospQuemLogado(), ts:agora, quando_br:hospQuandoBR(agora),
         planilha:pl, orcamento:oc, orcamento_id:(oc?S.orcId:'')};
+      if(S.fichaSai) hospFichaSaiGuardar(S.fichaSai, reg);
       var s0=await DB.ref('auaulandia/estadias/'+id).once('value'), eV=(s0&&s0.val)?s0.val():null;
       var pre=hospExclusaoPatch(eV, S.aberto, reg);
       if(!pre.ok) return falha(pre.erro);
@@ -92696,7 +92780,12 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // o rastro grava agora; o Telegram corre em paralelo e não segura o alarme (3ª rodada, O7)
       var tgP=hospRastro('excluiu', id, vNovo, reg, {});
       hospEstadiaLocal(id, vNovo);
-      var ext=[];
+      var ext=[], fxTxt='';
+      if(S.fichaSai){
+        var fx=(S.fichaSai.caso==='devolver'||S.fichaSai.caso==='esvaziar')?await hospFichaSaiGravar(id, reg.tk, S.fichaSai):'nada';
+        if(fx==='falhou') ext.push('a ficha de '+(S.fichaSai.de.nome||'ele')+' ainda não voltou a dizer o que ele comia antes: confira o item abaixo');
+        else fxTxt=hospFichaSaiTexto(S.fichaSai, fx);
+      }
       // o alarme dos remédios nascidos neste check-in para (marca "parou", com o motivo)
       var k=String(vNovo.refKey||''), hoje=(typeof hospHojeISO==='function')?hospHojeISO():hospIsoDe(agora), quando=(typeof agoraBR==='function')?agoraBR():hospQuandoBR(agora);
       // C5-1 (6ª rodada): o "parou" de todos e o carimbo da agenda numa escrita só (multi-caminho): um
@@ -92739,7 +92828,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         else if(!orcR||!orcR.ok) ext.push('o orçamento NÃO foi cancelado ('+((orcR&&orcR.erro)||'sem resposta')+'): cancele em Orçamentos');
       }
       var tg=await tgP;
-      S.resultado={acao:'excluir', tg:!!tg.ok, tgErro:tg.erro||'', extras:ext, planilha:pl, orcamento:oc};
+      S.resultado={acao:'excluir', tg:!!tg.ok, tgErro:tg.erro||'', extras:ext, planilha:pl, orcamento:oc, ficha:fxTxt};
       S.passo='feito'; S.msg='';
       hospCorrDepois();
       if(HOSP_CORR===S) hospCorrRender();
@@ -92772,13 +92861,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // «Desfazer o parou», que é de quem mexe na medicação).
   async function hospMarcarConferido(id, tk, k, quem){
     if(!DB) return {ok:false, erro:'Sem conexão com o banco agora.'};
-    var v={quem:quem, ts:hospAgora()};
-    try{ await DB.ref('auaulandia/estadias/'+id+'/trocaFicha/'+tk+'/conferidos/'+k).set(v); }
+    var v={quem:quem, ts:hospAgora()}, no=(String(tk).charAt(0)==='x')?'exclusao':'trocaFicha';   // 6.130 (F14): a pendência da exclusão
+    try{ await DB.ref('auaulandia/estadias/'+id+'/'+no+'/'+tk+'/conferidos/'+k).set(v); }
     catch(err){ return {ok:false, erro:'Não consegui marcar ('+((err&&err.message)||err)+').'}; }
     [((typeof EST_TODAS!=='undefined'&&EST_TODAS)?EST_TODAS[id]:null), (HOSP_CORR&&HOSP_CORR.id===id)?HOSP_CORR.e:null].forEach(function(e){
-      try{ if(e&&e.trocaFicha&&e.trocaFicha[tk]){ e.trocaFicha[tk].conferidos=Object.assign({}, e.trocaFicha[tk].conferidos||{}); e.trocaFicha[tk].conferidos[k]=v; } }catch(x){} /* silencioso de propósito: o ouvinte traz o valor do banco */
+      try{ if(e&&e[no]&&e[no][tk]){ e[no][tk].conferidos=Object.assign({}, e[no][tk].conferidos||{}); e[no][tk].conferidos[k]=v; } }catch(x){} /* silencioso de propósito: o ouvinte traz o valor do banco */
     });
-    try{ if(typeof audit==='function') audit('hospedagem-conferido','conferiu um item da troca de ficha',{estadia:id, item:k, quem:quem}); }catch(x){} /* silencioso de propósito: o audit() tem bolso próprio */
+    try{ if(typeof audit==='function') audit('hospedagem-conferido','conferiu um item da '+(no==='exclusao'?'exclusão':'troca de ficha'),{estadia:id, item:k, quem:quem}); }catch(x){} /* silencioso de propósito: o audit() tem bolso próprio */
     return {ok:true};
   }
   async function hospConferidoTela(id, tk, k){
@@ -92919,7 +93008,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var identidade='Animal: '+String(e.nome||'não informado')+' · Tutor: '+String(e.tutor||'não informado')+' · Raça: '+String(e.raca||'não informada')+' · Referência da hospedagem: '+String(S.id||'não registrada');
     var titulo={menu:'Corrigir esta hospedagem', trocar:'Trocar a ficha — para qual FILHOt?', carregando:'Um momento…',
       'trocar-confirmar':'Trocar a ficha — confira antes de gravar', excluir:'Excluir a hospedagem', feito:'Correção gravada',
-      conferir:'Conferir depois da troca de ficha'}[S.passo]||'Corrigir esta hospedagem';
+      conferir:(String(e.status||'')==='cancelada')?'Conferir depois da exclusão':'Conferir depois da troca de ficha'}[S.passo]||'Corrigir esta hospedagem';
     var h='<div style="background:#FFFDF6;border-radius:18px;max-width:620px;width:100%;box-shadow:0 24px 70px rgba(0,0,0,.45);overflow:hidden;margin:0 auto;font-family:Poppins,system-ui,-apple-system,sans-serif">'
       +'<div style="background:#234D67;color:#FFFDF6;padding:16px 18px"><div style="font-weight:800;font-size:20px;line-height:1.2">'+esc(titulo)+'</div>'
       +'<div style="font-size:14px;font-weight:600;opacity:.92;margin-top:4px;overflow-wrap:anywhere">'+esc(cab)+' · '+esc(per)+'</div>'
@@ -93040,6 +93129,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           +'<div style="font-size:14.5px;font-weight:600;margin-top:4px">Ela sai do Plantão, da Conferência, do Check-out, da chamada do Day Care, da contagem de check-in e do acerto. Fica em "Já saíram — histórico" com o selo EXCLUÍDA, o motivo e quem assinou. Nada é apagado.</div>';
         if(e.valor_cent) h+='<div style="margin-top:8px;font-weight:700">Pernoite com valor: '+esc(fmtCent(Number(e.valor_cent)||0))+'. A noite sai do relatório de pernoites'+(String(e.origem||'')==='daycare-pernoite'?'; a fila da pernoite do Day Care não reabre sozinha':'')+'.</div>';
         if((S.nascidos||[]).length) h+='<div style="margin-top:8px;font-size:14.5px;font-weight:600">O alarme destes remédios, lançados nesta hospedagem (no check-in ou depois), para (nada é apagado): '+esc(S.nascidos.map(function(x){ return (x.item&&x.item.nome)||'remédio'; }).filter(function(n, i, a){ return a.indexOf(n)===i; }).join(', '))+'.</div>';
+        if(S.fichaSai) h+='<div style="margin-top:8px;font-size:14.5px;font-weight:600">'+esc(hospFichaSaiTexto(S.fichaSai))+'</div>';
         var radio=function(nome, val, txt){ return '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:14.5px;font-weight:600"><input type="radio" name="'+nome+'" value="'+val+'"'+(S['esc_'+nome]===val?' checked':'')+' style="width:20px;height:20px;flex:0 0 auto"> '+esc(txt)+'</label>'; };
         var dTodos=hospDiasDoPeriodo(e);
         var perTxt=dTodos.length?(hospDiaBR(dTodos[0])+' a '+hospDiaBR(dTodos[dTodos.length-1])):per;
@@ -93073,7 +93163,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       } else {
         h+='<div style="font-weight:800;color:#1E8449">Pronto: a hospedagem de '+esc(e.nome||'')+' foi excluída. Ela fica no histórico como EXCLUÍDA.</div>'
           +(R.planilha==='tirar'?'<div style="margin-top:6px;font-weight:600">Saiu do Plantão nos dias da estadia.</div>':'')
-          +(R.orcamento==='cancelar'?'<div style="margin-top:6px;font-weight:600">A reserva (orçamento) também foi cancelada.</div>':'');
+          +(R.orcamento==='cancelar'?'<div style="margin-top:6px;font-weight:600">A reserva (orçamento) também foi cancelada.</div>':'')
+          +(R.ficha?('<div style="margin-top:6px;font-weight:600">'+esc(R.ficha)+'</div>'):'');
         (R.extras||[]).forEach(function(t){ h+='<div style="margin-top:6px;font-weight:800;color:#B3261E">Atenção: '+esc(t)+'.</div>'; });
       }
       h+=R.tg?'<div style="margin-top:8px;font-weight:600">O grupo da Gestão no Telegram foi avisado.</div>'
@@ -93441,7 +93532,29 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       Object.keys(ag).forEach(function(iid){ var it=ag[iid]||{}, pe=it.paradoEm||{};
         if(pe && /hospedagem excluída/i.test(String(pe.motivo||'')) && (!ex.ts || Math.abs((Number(pe.ts)||0)-Number(ex.ts))<15*60000)) parados.push(String(it.nome||iid)); });
     }
-    return {ex:ex, removidos:removidos, parados:parados};
+    return {ex:ex, removidos:removidos, parados:parados, ficha:await hospReabrirFicha(id, e, ex.ficha)};
+  }
+  // 6.130 (F14): a exclusão tirou da ficha a comida desta hospedagem. Reabrir põe de volta só se a ficha está como a exclusão deixou e
+  // nenhuma hospedagem mais nova dele vale. null = não há o que fazer nem o que dizer.
+  async function hospReabrirFicha(id, e, F){
+    if(!F || !F.de || !F.tirou || String(F.de.refKey||'')!==String(e.refKey||'')) return null;
+    var s=await DB.ref('daycare/cadastro/'+F.de.refKey+'/alim_plano').once('value'), agora=(s&&s.val)?s.val():null, nm='A ficha de '+(F.de.nome||'ele');
+    if(hospMesmoPlano(agora, F.tirou)) return null;
+    var nao=function(pq){ return {volta:false, texto:nm+' continua como está: '+pq+'. Confira com a tutora o que ele come.'}; };
+    if(F.caso==='esvaziar'?!!agora:!(F.caso==='devolver' && hospMesmoPlano(agora, F.deixou))) return nao('ela mudou depois da exclusão');
+    var p=repPelaChave(String(F.de.refKey)), viva=Object.assign({}, e, {status:'ativa'}), dele=p?ciEstadiasDele(EST_TODAS, p):{}; dele[id]=viva;
+    if(!ciEstadiaVale(id, viva, dele, zHojeISO()) || (agora && hospComidaEmOutra(id, viva, agora, dele))) return nao('há outra hospedagem dele mais nova');
+    return {volta:true, F:F, nome:nm, texto:nm+' volta a dizer a comida desta hospedagem: '+fichaPlanoAlimHospTexto(F.tirou)+'.'};
+  }
+  async function hospReabrirFichaGravar(id, e, ex){
+    var R=null, F=(ex||{}).ficha;
+    try{
+      R=await hospReabrirFicha(id, e, F); if(!R || !R.volta) return R;
+      var feito=await hospFichaComoAntes(F.de, {fichaDevolver:{alim_plano:F.tirou}, fichaVista:{alim_plano:F.deixou}, deVazia:F.caso==='esvaziar'});
+      R.texto=feito.length?(R.nome+' voltou a dizer a comida desta hospedagem.'):(R.nome+' continua como está: ela mudou depois da exclusão. Confira com a tutora o que ele come.');
+      try{ if(typeof audit==='function') audit('hospedagem-ficha-voltou', R.texto, {alvo:F.de.refKey, pet:F.de.nome||'', estadia:id}); }catch(x){} /* silencioso de propósito: o audit() tem bolso próprio */
+      return R;
+    }catch(x){ _logFalhaGrav('daycare/cadastro (a ficha da hospedagem reaberta)', x); return F?{volta:false, texto:'A ficha de '+((F.de||{}).nome||'ele')+' não confirmou a mudança: confira «O que ele come» com a tutora.'}:null; }
   }
   async function hospReabrirExcluidaAbrir(id){
     if(!hospAbaPode()) return corrBarrar('reabrir uma hospedagem excluída', corrQuemPode('aba-hospedes'), {estadia:id});
@@ -93454,6 +93567,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var nm=String(e.nome||'O FILHOt'), volta=[nm+' volta ao Plantão nos dias da estadia, de hoje em diante'+(lido.removidos.length?(' ('+lido.removidos.map(function(r){ return hospDiaBR(r.dia); }).filter(function(d, i, a){ return a.indexOf(d)===i; }).join(', ')+').'):'.')];
     if(lido.parados.length) volta.push('Os remédios que pararam com a exclusão ('+lido.parados.join(', ')+') não voltam sozinhos: confira com a veterinária e use «Voltou a tomar» na ficha (aba Medicamentos).');
     if(String(lido.ex.orcamento||'')==='cancelar') volta.push('A reserva do orçamento cancelada junto continua cancelada.');
+    if(lido.ficha) volta.push(lido.ficha.texto);
     volta.push('A exclusão continua guardada na hospedagem, com a reabertura ao lado. O grupo da Gestão recebe uma linha.');
     return corrAbrir({acao:'reabrir', titulo:'Reabrir a hospedagem de '+nm, oque:'a hospedagem de '+nm+' ('+hospDiaBR(e.entrada||'')+' a '+hospDiaBR(e.saida||e.entrada||'')+')',
       original:{caminho:'auaulandia/estadias/'+id, id:String(id)}, estado:'excluída', paraEstado:'ativa (no Plantão)', volta:volta,
@@ -93462,8 +93576,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       campos:[{c:'entrada', rotulo:'Entrada', valor:hospDataBR(e.entrada)}, {c:'saida', rotulo:'Saída', valor:hospDataBR(e.saida)}], validar:hospDatasValidar,
       gravar:function(reg){ return hospReabrirExcluidaGravar(id, reg, lido); }}).then(function(r){
         if(r && r.ok){ hospCorrDepois();
+          var parados=function(){
           if(lido.parados.length) try{ zEscolha('HOSPEDAGEM REABERTA', [nm+' voltou ao Plantão.', 'Os remédios que pararam com a exclusão ('+lido.parados.join(', ')+') não voltaram: confira com a veterinária e use «Voltou a tomar» na ficha.'],
             [{t:'Abrir a ficha (aba Medicamentos)', cor:'#234D67', fn:function(){ hospAbrirFichaAba(String(e.refKey||''), 'ps-med'); }}, {t:'Fechar', cor:'#6b5f4b', fn:function(){}}]); }catch(x){} /* silencioso de propósito: o cartaz já disse */
+          };
+          if(lido.fichaFim) zAlertao('HOSPEDAGEM REABERTA', [nm+' voltou ao Plantão.', lido.fichaFim.texto], {ok:true, botao:'Entendi', aoFechar:parados}); else parados();   // 6.130 (F14)
         }
         return r;
       });
@@ -93499,6 +93616,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // os dias tirados do Plantão pela exclusão deixam de valer (o mesmo efeito do «Trazer de volta»); quais eram ficou em reaberturas
     var ps=(lido.removidos||[]).map(function(r){ return DB.ref('auaulandia/removidos/'+r.dia+'/'+r.chave).remove(); });
     try{ await Promise.all(ps); }catch(x){ _logFalhaGrav('auaulandia/removidos (reabrir a hospedagem excluída)', x); }
+    lido.fichaFim=await hospReabrirFichaGravar(id, v, hospExclusaoUltima(v));   // 6.130 (F14)
     await hospGravarSinalAgenda({tipo:'reabertura', ts:ts, de:'', para:String(v.refKey||''), itens:[], estadia:id});
     hospReabriuRastro(id, v, reg);
     return {ok:true};
