@@ -2493,6 +2493,10 @@ prova('check-in rápido: a tela na ordem da conversa com o tutor — coleira, al
   igual([run(`ciColeiraTexto({tem:'Sim', qual:'Seresto'})`), run(`ciColeiraTexto({tem:'Sim', qual:''})`), run(`ciColeiraTexto({tem:'Não'})`), run('ciColeiraTexto(null)')],
     ['Sim — Seresto', 'Sim (qual não foi dito)', 'Não', '']);
 });
+// Story 6.128 (AC16, volta 4): o «Tudo igual — confirmar todos» saiu (ciMedTudoIgual não existe mais): a pergunta vem sem
+// resposta e cada remédio de antes é confirmado na própria linha («Confirmado» ou «Mudou»). O resto desta prova é o de antes.
+// O título fica o de antes, de propósito: a guarda 6.80 P35 confere, um por um, os títulos do 788fb9e (este é um deles), e
+// trocar o nome derrubaria a guarda. O «"Tudo igual" confirma todos» do título é a história da prova; o que vale é o de cima.
 provaAsync('check-in rápido: "Está em uso de alguma medicação?" — sem resposta não salva; "Não" não liga alarme e marca os da ficha como "já não toma mais"; "Tudo igual" confirma todos', async () => {
   run(`__bkMU={sv:segVal, ge:document.getElementById, qsa:document.querySelectorAll, qs:document.querySelector, ce:canEditCheckinMed, qs2:quemSou, za:zAlertao, db:DB, au:audit, cm:carregarAgendaMedTodos};
     __segMU={}; segVal=function(id){ return __segMU[id]||''; };
@@ -2513,14 +2517,16 @@ provaAsync('check-in rápido: "Está em uso de alguma medicação?" — sem resp
     // sem resposta: o salvar pede, e é a primeira coisa da lista
     let f = JSON.parse(JSON.stringify(run('ciFaltando()')));
     assert.strictEqual(f[0].f, 'ciMedEmUso', JSON.stringify(f.map((x) => x.t)));
-    // "Tudo igual — confirmar todos (2)" e o toque confirma os dois
+    // 6.128 (AC16): com «Sim», nenhum botão «Tudo igual»; cada remédio é confirmado no próprio «Confirmado»
     run(`__segMU.ciMedEmUso='Sim'; ciMedTudoIgualRender();`);
-    assert.ok(/Tudo igual — confirmar todos \(2\)/.test(run('__elsMU.ciMedTudoIgual.innerHTML')));
-    run('ciMedTudoIgual();');
+    assert.strictEqual(run('__elsMU.ciMedTudoIgual.innerHTML'), '', 'sem o botão «Tudo igual»');
+    assert.strictEqual(run(`typeof ciMedTudoIgual`), 'undefined', 'o «confirmar todos» não existe mais');
+    run(`ciMedConfirmar(__linhasMU[0].querySelector('.ci-med-conf button[data-cf="ok"]'));`);
+    igual([run('__linhasMU[0].dataset.conf'), run('__linhasMU[1].dataset.conf')], ['ok', ''], 'confirmar um não confirma o outro');
+    run(`ciMedConfirmar(__linhasMU[1].querySelector('.ci-med-conf button[data-cf="ok"]'));`);
     igual([run('__linhasMU[0].dataset.conf'), run('__linhasMU[1].dataset.conf')], ['ok', 'ok']);
-    assert.strictEqual(run('__elsMU.ciMedTudoIgual.innerHTML'), '', 'confirmados, o botão sai');
     // sem permissão: aviso na página (não o alert nativo) e nada muda
-    run(`__linhasMU[0].dataset.conf=''; canEditCheckinMed=function(){ return false; }; ciMedTudoIgual();`);
+    run(`__linhasMU[0].dataset.conf=''; canEditCheckinMed=function(){ return false; }; ciMedConfirmar(__linhasMU[0].querySelector('.ci-med-conf button[data-cf="ok"]'));`);
     assert.ok(run('__alMU.length') === 1 && /SÓ QUEM CUIDA DA MEDICAÇÃO/.test(run('__alMU[0]')) && run('__linhasMU[0].dataset.conf') === '');
     run('canEditCheckinMed=function(){ return true; };');
     // "Não": nada vai para a estadia nem para o alarme, e a validação da ficha não cobra
@@ -3954,7 +3960,11 @@ prova('QA39 — o "Não" só vale quando alguém toca nele agora; não para rem�
   igual([run(`ciMedEmVigor({continuo:true})`), run(`ciMedEmVigor({suspenso:true})`), run(`ciMedEmVigor({paradoEm:{}})`),
     run(`ciMedEmVigor({dataFim:'2020-01-01'})`), run(`ciMedEmVigor({dataFim:'2099-01-01'})`)], [true, false, false, false, true]);
   assert.ok(/Object\.keys\(itens\)\.filter\(function\(id\)\{ return ciMedEmVigor\(itens\[id\]\); \}\)/.test(src), 'a lista do check-in só traz o que está em vigor');
-  assert.ok(/if\(!ciMedEmUso\(\) \|\| \(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\)\) setSeg\('ciMedEmUso','Sim'\);/.test(src), 'com remédio em vigor, a resposta vem Sim (e o "Não" que só voltou da estadia não esconde)');
+  // Story 6.128 (AC15, decisão da coordenação de 23/12/2026): a pergunta não vem mais «Sim» sozinha — com remédio em vigor, ela
+  // fica sem resposta até a Consultora de Bem-Estar ouvir o tutor; só o «Não» que voltou da estadia (ninguém tocou agora) vira
+  // «Sim», para não esconder a lista. Antes: «com remédio em vigor, a resposta vem Sim (e o "Não" que só voltou da estadia não esconde)».
+  assert.ok(!/if\(!ciMedEmUso\(\) \|\| \(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\)\) setSeg\('ciMedEmUso','Sim'\);/.test(src)
+    && /if\(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\) setSeg\('ciMedEmUso','Sim'\);/.test(src), 'com remédio em vigor, a pergunta vem sem resposta (e o "Não" que só voltou da estadia não esconde)');
   assert.ok(/if\(!MED_GATE_ULTIMO\['auaulandia\|'\+key\] && ciMedEmUso\(\)!=='Não'\)\{/.test(src), 'com "Não", o salvar não repergunta "tomava X?"');
   const cor = src.slice(src.indexOf("    if(modo==='corrigir'){"), src.indexOf("    else if(modo==='acrescentar'){"));
   assert.ok(cor.indexOf('if(!(!P.temMed && P.medEmUsoNao)){') > 0
@@ -3986,12 +3996,14 @@ prova('QA39 — o "Não" só vale quando alguém toca nele agora; não para rem�
     // o toque de verdade: agora sim, "parou"
     run(`__sgN.ciMedEmUso='Não'; ciMedEmUsoChange(true);`);
     igual(JSON.parse(JSON.stringify(run('ciMedNaoEmUso()'))), [{ id: 'a1', nome: 'Antibiótico X' }]);
-    // "Tudo igual" não passa por cima de quem tocou em "Mudou"
+    // Story 6.128 (AC16, volta 4): sem o «Tudo igual», o «Mudou» de uma linha não é passado por cima — confirmar a outra
+    // linha (um a um) só mexe nela
     run(`__sgN.ciMedEmUso='Sim'; __bkN.cs=ciMedConfSet; __csN=[]; ciMedConfSet=function(b, v){ __csN.push(v); b.__el.dataset.conf=v; };
       __rowsN=[{dataset:{id:'m1', daficha:'1', conf:'mudou'}}, {dataset:{id:'m2', daficha:'1', conf:''}}];
-      __rowsN.forEach(function(r){ var bt={__el:r}; r.querySelector=function(){ return bt; }; }); ciMedTudoIgual();`);
+      __rowsN.forEach(function(r){ var bt={__el:r}; r.querySelector=function(){ return bt; }; }); ciMedConfirmar(__rowsN[1].querySelector());`);
     assert.strictEqual(run('__rowsN[0].dataset.conf'), 'mudou', 'o "Mudou" fica');
-    igual([run('__rowsN[1].dataset.conf'), run('__csN.length')], ['ok', 1], 'só o que faltava é confirmado');
+    igual([run('__rowsN[1].dataset.conf'), run('__csN.length')], ['ok', 1], 'só a linha tocada é confirmada');
+    assert.strictEqual(run(`typeof ciMedTudoIgual`), 'undefined', 'o «confirmar todos» não existe mais');
     run('ciMedConfSet=__bkN.cs;');
   } finally { run('segVal=__bkN.sv; setSeg=__bkN.ss; document.getElementById=__bkN.ge; document.querySelectorAll=__bkN.qsa; canEditCheckinMed=__bkN.ce; zAlertao=__bkN.za; ciEditandoId=__bkN.ed; ciColeiraAplicar=__bkN.ca; CI_MED_NAO_TOCADO=false;'); }
 });
@@ -31521,6 +31533,13 @@ provaAsync('6.58 P16 (AC3.2, guarda) — sem dose anulada e sem remédio anulado
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const H = ['00:15', '02:00', '06:00', '07:30', '08:00', '09:30', '12:00', '14:00', '18:00', '20:00', '22:00', '23:30'];
   const dif = []; let n = 0;
+  // Story 6.128 (Fase 0, decisão da coordenação de 23/12/2026): a regra do remédio da estadia (o alarme toca só o confirmado no
+  // check-in DESTA estadia, ou o mudado durante ela) fica NEUTRA neste sorteio: o Biscoito tem a estadia ativa, com check-in
+  // salvo, cobrindo o dia, e a lista do check-in tem os três remédios possíveis do sorteio (ci_0 a ci_2, pelo agendaId). Sem
+  // isto, o Biscoito sem estadia não tocava nada (ou, com o índice das estadias sem ler, o vigia saía «parcial») e a guarda
+  // comparava a regra da 6.128 com a base, não a dose anulada, que é o que ela guarda. Os sorteios e as asserções não mudam.
+  run(`__bkEst658=[EST_TODAS, CF_ESTADIAS_LIDO]; CF_ESTADIAS_LIDO=true; EST_TODAS={e658:{refKey:'${K658}', nome:'Biscoito', tutor:'Rita Teste', status:'ativa', origem:'checkin',
+    entrada:'2026-10-01', saida:'2026-10-20', medicacao:[{nome:'Rem0', agendaId:'ci_0'}, {nome:'Rem1', agendaId:'ci_1'}, {nome:'Rem2', agendaId:'ci_2'}]}};`);
   try {
     for (let s = 0; s < 120; s++) {
       const itens = {}; const ni = 1 + Math.floor(rnd() * 3);
@@ -31567,7 +31586,7 @@ provaAsync('6.58 P16 (AC3.2, guarda) — sem dose anulada e sem remédio anulado
         if (a !== b) { dif.push(s + '/' + k); if (dif.length < 3) console.log('      diferença: ' + a.slice(0, 300) + ' ≠ ' + b.slice(0, 300)); }
       }
     }
-  } finally { usa(false); run('renderPlacarMedDia=__rpm658;'); solta658(); }
+  } finally { usa(false); run('renderPlacarMedDia=__rpm658; EST_TODAS=__bkEst658[0]; CF_ESTADIAS_LIDO=__bkEst658[1];'); solta658(); }
   console.log('      ' + n + ' sorteios comparados com a base (fila, vigia, teto, painel, despertador, ontem, placar); diferenças: ' + dif.length);
   igual(dif, []);
 });
@@ -41193,7 +41212,11 @@ provaAsync('6.66 P11 (AC1.2, AC1.7, guarda) — a Ficha › Medicamentos troca p
   igual(Object.keys(it).sort(), ['apq', 'mcr_t_apq_20261010'], JSON.stringify(Object.keys(it)));
   igual([await filaQA659f0(it, 9), await filaQA659f0(it, 10)], [['apq@08:00'], ['mcr_t_apq_20261010@20:00']]);
   const h = (t) => crypto658.createHash('sha256').update(t).digest('hex');
-  const BASE = { carregarAgendaMedTodos: 'deb5deb515266386da1daa0c4f6239f8b873e8dbc4e51c832008f93914ea1bcd', medVigenteEm: '9de3a1429cb6d81ebdf3733be5efec9f6d86dcf36628309731055c54dc45fcb7',
+  // Story 6.128 (AC2, AC10; decisão da coordenação de 23/12/2026): a carga do alarme (carregarAgendaMedTodos) mudou DE PROPÓSITO —
+  // o remédio de outra estadia, ou sem check-in salvo, não toca (medValeNaEstadia), e o índice das estadias sem ler marca o vigia
+  // «parcial» (__medAgendaEstSemLer). Só o sha dela mudou. Antes: 'deb5deb515266386da1daa0c4f6239f8b873e8dbc4e51c832008f93914ea1bcd'.
+  // As outras cinco funções continuam letra por letra iguais às da base.
+  const BASE = { carregarAgendaMedTodos: '232104f5ff9f5a776fba58b526a85705ec09d3695e02cd8780d266eebbf7fd5c', medVigenteEm: '9de3a1429cb6d81ebdf3733be5efec9f6d86dcf36628309731055c54dc45fcb7',
     medOntemTeto: '7da0747bd9e668e951d49e2875ce246844c381176f8593089f6bd47b2974fffe', medAgendaGravarItens: '25f628deb71f8375ac55b9fe5ca8cf3dc7e11a5c17bce3511daaf63139fe7dc8',
     mcrTravaAgenda: '64a75a2ee28d747166219568207a981836edc2cc383635dab2aee600e78708ef', ciMedEmVigor: '559210893b82e28014cbab120d8792a2dd236c7d3c041d5e88627cbc9ad7c901' };
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = h(run(n + '.toString()')); });
@@ -41905,6 +41928,14 @@ provaAsync('6.66 P38 (AC17, AC18, guarda) — a área protegida e as declaraçõ
   const decl = (x) => x.split('\n').filter((l) => /^\s*(var|let|const)\s+(ck|ckt|pt)[A-Z_]/.test(l)).join('\n');
   igual([nomes.length, h(nomes.map((n) => n + '\n' + run(n + '.toString()')).join('\n\n')), h(sec(html)), h(decl(html))], [PROT_BASE658.n, PROT_BASE658.funcoes, PROT_BASE658.daycare, PROT_BASE658.decl]);
   const BASE = {"repSaldo": "566c707e9b91295e7f498532b5c59c00772525fe829081ed5b3864266aed6c9c", "repAnulados": "6e310abb12aca9e4e23b627bd38d5b7d8f79395c19d767c3a560783c02a3f587", "repAgendaDe": "6250ee1d9dcd111e953577bdbf238caa605b0bd060188daff1d41b6d24ae7916", "repAgendaDeL": "26d9ab54f79e6d431390c5a9ed9ac5d6c5ecc3b185b681053da39f5cc0d8d94f", "repSaldoDe": "66cfbca5de0062599b253ac3d253f0c4a73fd36c5aedcee99e0ffe365c425e1a", "repSaldoReposicao": "300b3fd968334c7beee48a8c39dc8017e0dd60c2b0c6889c7aeced7c94b07253", "repSaldoReposicaoDe": "4c40b17e4573d280fced0b8fdd80011b35b6635e89262463398f80a128e7ffbf", "repSaldoRepDepois": "056465752fd250dce69fb5374b0da3edc8f08a372a7ce04fcb4262899a04d4a4", "repTetosDe": "f4bf8f7e9b0e5c37656bfec99ed9b733cd0d4fb91da75df6ea764ede13700731", "repTetoVencidas": "c98fa52623cd05028b2806f86f7726a05910289a03d23213c6bab9007edeb574", "repTrocasPendentesLista": "4b385e6e6aed312bf4b80d56de0569df5035ad8cc09eda5a43c48a314d46a4e8", "repVoltasVencidas": "50c7396bdde63eeadae143c005306ed1b46e73aad1701efeeec3ec8c8714c1e5", "repVoltasVencidasValendo": "9f280e810abe51240ad3b2ddd6b37bedff4af9c521afcfa3df9fb58657e29477", "repVencidasSemDesfecho": "aa10590f67b3a659eb7c8bea6eba0019f20b88dc8fb5055ee1c4a001dab19d0f", "repLivresParaMarcar": "0e3be33e19678e9bb089202ac7a8f35a27c187297378841e00b8c6b10dfde8a8", "repCreditoLivre": "c067dcf0ae259d45de5116111c1136a628b9b2be3e1aa089e570b1166fcaf7a1", "repRepetidas": "edaa3359be68bf3aca24d49ccf389ebfa5b6c817de44ba62988d84a24873ae1d", "repCreditoVivoNaData": "60be90cc31b12d3dd080b999395108d7f74b447ad2929461f9b0a36c65fa1e4f", "repFaltaChave": "b992f24f940cd0e7b6859e3bb6b0815a3d8cb28bd9c1e51e507025386782840e", "repVeioChave": "8546c8e199b4ee96a9ca5fc89f783f574f42516418caf07deeac918c388dd8ae", "repDiaTemUso": "b950e48dd4e895daa8956a567a8d78ca80c5cdc369cd464839f2cc1b3dc211a4", "repVeioDevolvido": "28a52eb718b1dc8f5df5fa90eed50a1cbea0944ee6f0040e155079aa57e351cc", "repExtratoPares": "1779749be00c5ee6fb9e7d2e3c7319798e7953ffc340fd99338c707f33784a90", "repDesfechoRegistro": "ed2fc57bd306e5427237b862c2bc03372366099b8e8ba7370ef9e4f2063fd1d7", "repDesfechoGravar": "62279ae41b19ae4d4d69545522c4471ae852d7769c3334fdce437c76d7e1d99c", "repBaixaPelaPresenca": "f47db188a17d584f92a06512fccf5e72b11dcc579d74848495e7201404912de5", "banhoFaltaAgendar": "7d2036b8abdc5e8e52b429c2d93b58e3695039ba2222934d3b46e3e57dddecca", "banhoFaltaVerificar": "1bd91886890b46db62644529be03bb5e51a7711eeb7208d47778f6e2e73e6b3e", "ckRedesenharDeFora": "2bc367e117371b22b548ceb15dfb5cd7e8889d5a98dd87eabf89c7c75acf8466", "pendAvisarChegada": "afd47e11d9a89feddbb49380bf058a8421874353472c17c423bb653302b803e8", "tgAvisar": "fe030a1d1f9175992bed0d2416d57ebb298ab60f55dd7990c1f9682d16ef1c49", "tgAvisarAlteracao": "a2992b21868f9377003340f350e3b2b93421697d83c57e2cb300ecbd281440e9", "dashPonteChamarJa": "dcddee702d3a081a5a619b60737fcc3b604e41131d26309da44a6427a8dfaa1c", "dashEspelhar": "b391f81b75745520a46daaa65f2284a4a3a4b475797e642167e09e922d9b6405", "dashAutoSincronizar": "ba29c5cfc857f2c630014f1c649bbeb2788dcfc00db27f3137a607d3161bdf1a", "hospConfirmarAntecipada": "626c463d53e361d819dc385be496f223e5114d22e3f745d1ba4ee060ba6b8d8e", "medTocaDepoisDeHoje": "a15191d36b756f139803e519b66e9a41be6a0a6c3027c4688740e2cfeeb1e50f", "medAgendaToca": "b8e6e081565815561679fa5a1ad2849112c8e585a1e4b45a3fa4f5754f7a6b08", "medAgendaRecusa": "5f7c1c8d9ad87cf3aa3c59c44a5b64054fb8f72f2d2cc4464423de38734552c3", "medAgendaRecusaDaTela": "e846c0a88ecd84341de8a314a4ffe994fb21cc4b1c8c93e3fef8a0e045ea05cf", "mcrReguaDaAgenda": "1a85ebb971f86c45d94625b564326540d505b8b4f2e073362218401f6653f248", "mcrAgendaRegua": "b4b9b00c706caae89d5f244456bd389ba1940f11b71e660718e2d3c6cd281c69", "medDoseValendo": "192a5c12ce8aff3bd066a5c55718853fdd33559500d9c9657309584a1144a0d5", "medItemAnulado": "fc6ae76333bbf135f6f05e5a7584d1304e88098b7467e53b9774e883b73db416", "hospPlanoDaTroca": "c9bb8f5d958fb597ad150c577896cacd602a588e7bedec6047df446d342f950c", "repTransacaoExtrato": "8c5dd1d9c5aae5dc7218873406d5b3ac88ea52d98fe9613d781ca95801d63787", "repLoteEstornarGravar": "8e3122cea6575a93921b7fa85bf44f4b4fe5d8ec6fae866cbfff5886d62a38b6"};
+  // 6.128 (QA6128v4-01, volta 5 do dev; registrado na volta 6, QA6128v5-04): a mcrAgendaRegua compara a hora depois da normHora
+  // (vetMedHorasIguais) e mantém a hora do banco — «6:00» × «06:00» não é horário mudado. Na base, 'b4b9b00c706caae8…' (o valor acima).
+  // 6.128 (volta 9 do dev, QA6128v8-01): a troca por datas que veio só do horário da refeição mudado em Configurações leva a marca
+  // `soRefeicao` na linha dela (a agenda segue a refeição como antes; a regra da estadia não conta essa linha como remédio mudado).
+  // Na volta 5, '630f21c28a18e20d…'; na base, 'b4b9b00c706caae8…' (o valor acima).
+  // 6.128 (volta 10 do dev, QA6128v9-01): a dose da troca por datas comparada como o formulário a grava (medDoseMudouNaTroca: a
+  // pomada com a quantidade antiga guardada e a dose com espaço não são dose nova). Na volta 9, 'f7e3542e21ea3264…'.
+  BASE.mcrAgendaRegua = '2c9e258183e646c03a9d79f235a40c84bba0b11f24355a6b07c002cd54a0dedf';
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = h(run(n + '.toString()')); });
   igual(agora, BASE, 'letra por letra iguais às da base c71e55d');
   const src = fs.readFileSync(__filename, 'utf8');
