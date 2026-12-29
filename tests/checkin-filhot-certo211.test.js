@@ -736,7 +736,7 @@ prova('J-atrasada', 'a última estadia que chega atrasada não põe quadradinho 
   const segura = () => av(page, () => segurar('^auaulandia/estadias\\?'));
   await segura(); await abreFilhot(page, P.amora, 2); await av(page, () => pararDeSegurar());
   await abreFilhot(page, P.bidu, 3); assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 4);
-  assert.deepStrictEqual(await pertDaTela(page), [0, 0, '', null], 'a tela do Bidu');
+  assert.deepStrictEqual([await pertDaTela(page), (await tela(page)).cafe], [[0, 0, '', null], ''], 'a tela do Bidu, sem o quadradinho nem a comida da Amora');
   await segura(); await abreFilhot(page, P.duda, 2); await av(page, () => { ciCorrigirExistente('-D1'); }); await vai(page, 3);
   assert.ok(await av(page, () => soltar()) > 0); await vai(page, 4);
   assert.deepStrictEqual([(await tela(page)).modo, await quads(page)], [['-D1', null], []], 'o ✎ Corrigir da Duda, sem o pote velho');
@@ -802,7 +802,8 @@ prova('J-ordem', 'todas as perguntas num Salvar só, uma por vez, na ordem, cada
   assert.deepStrictEqual([d.checkinFeito && d.checkinFeito.via, itens(d), d.entrada, d.ficha.obsGeral, (await doNome(page, P.cacau)).length], ['substituir', ['c1:Comida saco', 'c2:Cama rosa'], '2026-12-16', 'Tutora pediu para ver se manca à noite', 2], 'nenhuma estadia a mais');
 });
 prova('J-pergunta-outro', 'a pergunta de um FILHOt respondida com a tela já em outro: «Sim, tirar» e «Manter» do Cacau e «veio sem nada» da Amora valem para eles; a tela do outro não ganha nem perde nada', async () => {
-  const page = await abrir();
+  const S = casa(); S.estadias['-E9'] = est(P.eva, { entrada: '2026-12-19', saida: '2026-12-23', ficha: { medEmUso: 'Não', alim: alim('55') }, pertences: [{ uid: 'e1', k: 'guia', nome: 'Guia', spec: 'verde' }] });
+  const page = await abrir(S);
   for (const [botao, fica] of [['Manter', ['c1:Comida saco', 'c2:Cama rosa']], ['Sim, tirar', ['c1:Comida saco']]]) {
     await acrescentar(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', pert: null }); await quad(page, 'Cama — rosa'); await salvar(page);
     await abreComPergunta(page, P.amora); await quad(page, 'Cama — azul'); const antes = await tela(page);
@@ -811,6 +812,12 @@ prova('J-pergunta-outro', 'a pergunta de um FILHOt respondida com a tela já em 
     assert.deepStrictEqual([await tela(page), await quads(page)], [antes, ['[x] Cama — azul']], botao + ': a tela da Amora');
     await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
   }
+  // o outro também está no Acrescentar, com um item dele desmarcado: o «Manter» do Cacau não o marca de volta
+  await acrescentar(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', pert: null }); await quad(page, 'Comida — saco'); await salvar(page);
+  await abreComPergunta(page, P.eva); await av(page, () => { ciAcrescentarNoExistente('-E9'); }); await vai(page, 3); await quad(page, 'Guia — verde');
+  assert.deepStrictEqual(await quads(page), ['[ ] Guia — verde'], 'a Eva, com a guia desmarcada'); await toca(page, 'Manter'); await ateOFim(page);
+  assert.deepStrictEqual([await quads(page), itens(await estadia(page, '-C1')), itens(await estadia(page, '-E9'))], [['[ ] Guia — verde'], ['c1:Comida saco'], ['e1:Guia verde']]);
+  await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
   await abreFilhot(page, P.amora); await preenche(page, { saida: '2026-12-23', conf: 'confirmado', pert: null });
   await av(page, () => ciSalvar()); await vai(page, 4); await abreComPergunta(page, P.duda); await escreve(page, 'Bola da Duda');
   await toca(page, 'Sim, veio sem nada'); await ateOFim(page);
@@ -823,7 +830,9 @@ prova('J-substituir-outro', 'SUBSTITUIR com a leitura da estadia lenta e o Bidu 
   await salvar(page); await av(page, () => segurar('^auaulandia/estadias/-C1#once'));
   await toca(page, '✎ SUBSTITUIR', 1); assert.strictEqual((await tela(page)).preso, true, 'lendo a estadia');
   await av(page, () => pararDeSegurar()); await abreFilhot(page, P.bidu, 2);
-  assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 3);
+  // um cartaz do Bidu está na frente: o do Cacau espera a vez, em vez de tomar o lugar dele
+  await av(page, () => ciSalvar()); assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 3);
+  assert.ok(/JÁ ESTOU SALVANDO/.test(await cartaz(page)), await cartaz(page)); await toca(page, 'Entendi'); await page.clock.fastForward(1100); await vai(page, 3);
   await demora(page, 'Saem do check-in: Comida — saco.');
   await av(page, (m) => { document.getElementById('zCampoTexto').value = m; }, MOTIVO); await toca(page, 'Substituir'); await ateOFim(page);
   const d = await estadia(page, '-C1');
