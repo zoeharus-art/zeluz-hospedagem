@@ -84647,8 +84647,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(!todas || !todas[id]) return naCasa;
     var rk=String((e&&e.refKey)||'').toLowerCase(), ordem=function(x){ return String((x&&x.entrada)||''); };
     if(!rk) return naCasa;
+    // A cópia (pernoite da Recepção, aba Hóspedes) cuja comida ninguém mudou não tira a vez da hospedagem de agora. Sem a saída marcada, tira: pode ser a de agosto.
+    var copia=function(x){ return naCasa && !!e.saida && (x.origem==='aba-hospedes' || x.origem==='pernoite-recepcao') && !ciComidaData(x); };
     return !Object.keys(todas).some(function(k){ var x=todas[k]||{};
-      return k!==id && String(x.refKey||'').toLowerCase()===rk && !/^(cancel|exclu|anul)/.test(String(x.status||'')) && ordem(x)>ordem(e) && (!naCasa || ordem(x)<=hoje); });
+      return k!==id && !copia(x) && String(x.refKey||'').toLowerCase()===rk && !/^(cancel|exclu|anul)/.test(String(x.status||'')) && ordem(x)>ordem(e) && (!naCasa || ordem(x)<=hoje); });
   }
   // O que o Salvar vai fazer com o plano da ficha, dito ANTES (a faixa) e fixado no toque em Salvar (o pacote): o FILHOt e a
   // comida vão juntos, e o que for gravado depois nunca lê a tela aberta depois (AC16: a comida de um na ficha de outro).
