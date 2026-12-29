@@ -85466,6 +85466,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   var CI_PERT_Q=[];          // [{id, k, nome, spec, uid?}]
   var CI_PERT_Q_ORIGEM='';   // '' | 'passada' (última estadia) | 'estadia' (o que já está neste check-in)
   var CI_PERT_Q_DE=null;     // depois de salvar, com o modo já desligado: de que estadia são os quadradinhos da tela
+  var CI_SAIDA_SALVA='';     // a saída com que ela foi salva (QA6131V3-06)
   // O item sem maiúscula, acento e pontuação: «Comida — ração Royal» e «comida (ração Royal)» são o mesmo.
   function ciPertChave(p){ var t=jsNorm(ciPertLinha(p)); return t.replace(/[^a-z0-9]+/g,' ').trim()||t; }
   function ciPertEscritos(){ return (ciPertSel||[]).filter(function(p){ return p && !p.q; }); }
@@ -85498,7 +85499,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var chaves=function(l){ var m={}; ciPertLista(l).forEach(function(p){ m[ciPertChave(p)]=1; }); return m; };
       var salvos=chaves(gravados), agora=chaves(ciPertSel), noToque=chaves(P.pertTela);
       var novos=(ciPertSel||[]).filter(function(p){ return p && !salvos[ciPertChave(p)]; }).map(function(p){ var c=Object.assign({}, p); delete c.q; return c; });
-      ciPertGravadosNaTela(gravados); CI_PERT_Q_DE=id;
+      ciPertGravadosNaTela(gravados); CI_PERT_Q_DE=id; CI_SAIDA_SALVA=P.dados.saida||'';
       ciPertSel=ciPertSel.filter(function(p){ var c=ciPertChave(p); return !noToque[c] || agora[c]; }).concat(novos);
       var ta=document.getElementById('ciPertTexto'); if(ta) ta.value=novos.map(ciPertLinha).join('\n');
       ciPertQuadRender(); ciPertMostrar();
@@ -87697,7 +87698,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(ciCorrigindoId) P.correcao={motivo:'', quem:'', diff:ciDiffCorrecao(window.__ciAntes||{}, d, P.meds)};
     return Object.assign(P, { pedido:pedido, hosp:Object.assign({}, ciHosp), pel:ciPelAtual, tela:CI_TELA, fonte:fonte,
       modo:(ciCorrigindoId?'corrigir':(ciEditandoId?'acrescentar':'novo')), estadiaId:(ciCorrigindoId||ciEditandoId||null),
-      spaAbriu:CI_SPA_ABRIU, spaTela:Object.assign({}, f.spa), ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(), pertDe:CI_PERT_Q_DE, pertTela:ciPertLista(d.pertences).slice(),
+      spaAbriu:CI_SPA_ABRIU, spaTela:Object.assign({}, f.spa), saidaSalva:CI_SAIDA_SALVA, ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(), pertDe:CI_PERT_Q_DE, pertTela:ciPertLista(d.pertences).slice(),
       // a confirmação que já estava na estadia reaberta não regrava a ficha
       alimConf:(CI_ALIM_CONF_DE?'':CI_ALIM_CONF), alimTinha:CI_ALIM_PLANO_TINHA, plano:ciPlanoDaTela(), planoFrase:ciAlimResumoFrase(),
       alimSemToque:(CI_ALIM_VEIO && !CI_ALIM_CONF && !CI_ALIM_SEM_RACAO && !ciAlimMexida()),
@@ -87791,6 +87792,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciPerguntaSaida(P, seguir){
     var sai=P.dados.saida;
     if(P.saidaVista || P.modo!=='novo' || !sai || sai>=zHojeISO()) return false;
+    if(P.pertDe && sai===P.saidaSalva) return false;   // QA6131V3-06: a tela é da estadia já salva, com esta data: quem fala é a janela «já terminou»
     P.saidaVista=true;
     zEscolha('A saída está no passado ('+sai.slice(8,10)+'/'+sai.slice(5,7)+').', ['Com essa data o alarme do remédio não toca.', 'Check-in de '+(ciNomeDe(P)||'este FILHOt')+': a data está certa?'],
       [ {t:'Corrigir a data', cor:'#1E8449', fn:function(){ ciNaoSalvou('a saída estava no passado: voltou para corrigir a data', P);
@@ -87941,7 +87943,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // TRAVA DURA anti-duplicidade (item 15, caso Ozzy 01/ago/2026: 3 check-ins do mesmo dia).
       // O cache local pode estar atrasado, então a checagem vai ao BANCO antes de criar qualquer coisa.
       __ciTravar(true); CI_GRAVANDO=pacote;
+      // a data que passou volta a ser pergunta quando a estadia desta tela não vale mais (excluída) ou não respondeu
+      const saidaAinda=function(vai){ pacote.saidaSalva=null; return ciPerguntaSaida(pacote, vai); };
       ciEstadiaDaTela(pacote).then(function(a){ return a||__ciEstadiaAtivaNoBanco(key, H); }).then(function(a){ return a||ciSalvaHaPouco(key, H); }).then(function(ativa){
+        if(pacote.pertDe && !(ativa && ativa.id===pacote.pertDe) && saidaAinda(denovo)){ __ciTravar(false); return; }
         if(!ativa){ __ciGravar('novo', null, pacote); return; }
         __ciTravar(false);
         const entTxt=ativa.e.entrada?ciBRdata(ativa.e.entrada):'';
@@ -87969,7 +87974,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
             {t:'✎ SUBSTITUIR o que já existe pelo desta tela', cor:'#234D67', fn:function(){ ciSubstituirExistente(ativa, pacote); }},
             // o novo nunca nasce com as datas, o recado e os itens da estadia que acabou: abre a tela de um check-in novo
             acabou?{t:'Ele voltou: abrir um check-in novo', cor:'#6b5f4b', fn:function(){ if(!ciMesmaTela(pacote)){ zAlertao('ABRA O CHECK-IN DE NOVO', [ciTelaFicou(pacote)], {botao:'Entendi'}); return; }
-              ciNaoSalvou('a hospedagem já terminou: abriu um check-in novo', pacote); ciEscolher((PELUDINHOS||[]).findIndex(function(p){ return pelKey(p)===key; })); }}
+              ciNaoSalvou('a hospedagem já terminou: abriu um check-in novo', pacote); ciEscolher((PELUDINHOS||[]).findIndex(function(p){ return pelKey(p)===key; })); window.scrollTo({top:0, behavior:'instant'}); }}
             :{t:'Criar mesmo assim um 2º check-in (duplica)', cor:'#B3261E', fn:function(){ __ciTravar(true); __ciGravar('novo', null, pacote); }},
             {t:'Cancelar', cor:'#6b5f4b', fn:function(){ ciNaoSalvou((acabou?'a hospedagem já terminou':'já está hospedado')+': cancelou', pacote); ciDizNaTela(pacote, 'Nada foi salvo — o check-in que já existe continua como estava.'); }} ]);
       }).catch(function(e){
@@ -87980,7 +87985,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           ['Motivo: '+((e&&e.message)||e)+'.',
            'Nada foi salvo ainda e a ficha continua preenchida. Você escolhe: tentar de novo (o normal) ou salvar assim mesmo — neste caso confira depois, na Conferência, se ele não ficou com dois check-ins.'],
           [ {t:'Tentar de novo', cor:'#1E8449', fn:denovo},
-            {t:'Salvar assim mesmo', cor:'#DEB428', fn:function(){ __ciTravar(true); __ciGravar('novo', null, pacote); }},
+            {t:'Salvar assim mesmo', cor:'#DEB428', fn:function(){ const vai=function(){ __ciTravar(true); __ciGravar('novo', null, pacote); }; if(!saidaAinda(vai)) vai(); }},
             {t:'Cancelar', cor:'#6b5f4b', fn:function(){ ciNaoSalvou('não conferiu se já está hospedado: cancelou', pacote); ciDizNaTela(pacote, 'Nada foi salvo. A ficha continua aqui — é só tocar em Salvar quando a internet voltar.'); }} ]);
       });
     };
@@ -88593,9 +88598,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // Itens 3/4 — já na entrada: o que o tutor trouxe cobre a estadia inteira?
       try{
         var _idEst=(modo==='acrescentar')?estadiaId:ref.key;
-        var _estCalc={ nome:H.nome||'', tutor:H.tutor||'', entrada:dados.entrada, saida:dados.saida,
+        var _estCalc={ status:antes.status, nome:H.nome||'', tutor:H.tutor||'', entrada:dados.entrada, saida:dados.saida,
                        ficha:dados.ficha, medicacao:ciMedsToLista(meds) };
-        setTimeout(function(){ checarFaltasDaEstadia(_idEst,_estCalc,'conferido na entrada'); }, 800);
+        if(ciEstadiaEmCurso(_estCalc)) setTimeout(function(){ checarFaltasDaEstadia(_idEst,_estCalc,'conferido na entrada'); }, 800);   // QA6131V3-03: da que já terminou, nada vai faltar
       }catch(e){} /* silencioso de propósito: guarda defensiva — falhar aqui não pode interromper quem chamou */
       if(typeof audit==='function') audit('checkin',
         modo==='corrigir'?('CORREÇÃO: '+(((P.correcao&&P.correcao.diff)||[]).join(' | '))+' — motivo: '+((P.correcao&&P.correcao.motivo)||''))

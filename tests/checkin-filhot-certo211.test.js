@@ -1180,6 +1180,40 @@ prova('S1-banho', 'o banho trocado para «Não», salvo, e trocado de volta para
   await banho('Não'); await salvar(page); await fimR(page); await fecha(page); assert.strictEqual((await estadia(page, '-C1')).ficha.spa.banho, 'Não');
   await banho('Sim'); await pelaJanela(page, ACR); assert.deepStrictEqual(noBanco(await estadia(page, '-C1')).banho, ['Sim', 'Hidratação Teste', '14:30']);
 });
+prova('S3', 'corrigir a hospedagem que já terminou não abre «VAI FALTAR» nem cria cobrança em «Pendências com o tutor»; a que está em andamento continua criando', async () => {
+  for (const [op, n] of [[{ status: 'finalizada', entrada: '2026-11-01', saida: '2026-11-04' }, 0], [{ entrada: '2026-12-15', saida: '2026-12-19' }, 0], [{ status: 'finalizada' }, 0], [{}, 1]]) {
+    const S = casa(); Object.assign(S.estadias['-D1'], op); S.estadias['-D1'].ficha.alim.trazida = '100';
+    const page = await abrir(S); await anotaAvisos(page); await corrigir(page, P.duda, '-D1'); await preenche(page, { med: null, pert: null, obs: 'Outro recado' }); await salvar(page); await toca(page, 'O tutor avisou'); await ateOFim(page); await vai(page, 6);
+    const c = Object.values((await ler(page, 'auaulandia/avisos-racao')) || {}).filter((x) => x.estadiaId === '-D1');
+    assert.deepStrictEqual([(await estadia(page, '-D1')).ficha.obsGeral, c.length, /VAI FALTAR/.test(await avisos(page))], ['Outro recado', n, n > 0], JSON.stringify(op) + await avisos(page));
+  }
+});
+prova('S6-saida', 'na tela da estadia salva que já terminou, sem mudar a data, o Salvar não pergunta «A saída está no passado»; mudada para outro dia que passou, pergunta; excluída a estadia, pergunta antes de criar outra', async () => {
+  const nova = async (op) => { const S = casa(); Object.assign(S.estadias['-D1'], { pertences: POTES }, op); const page = await abrir(S); await corrigeTerminada(page); return page; };
+  for (const op of [{ status: 'finalizada', saida: '2026-12-19' }, { saida: '2026-12-19' }]) {
+    const page = await nova(op); await salvar(page); assert.ok(/JÁ TERMINOU/.test(await cartaz(page)), await cartaz(page)); await toca(page, 'Cancelar');
+    await av(page, () => ciPor('ciSaida', '2026-12-18')); await salvar(page); assert.ok(/^A saída está no passado \(18\/12\)/.test(await cartaz(page)), await cartaz(page));
+  }
+  const page = await nova({ saida: '2026-12-19' }); await av(page, () => DB.ref('auaulandia/estadias/-D1').update({ status: 'cancelada' })); const total = Object.keys(await estadiasDe(page)).length;
+  await salvar(page); assert.ok(/^A saída está no passado \(19\/12\)/.test(await cartaz(page)), await cartaz(page)); assert.deepStrictEqual([(await tela(page)).preso, Object.keys(await estadiasDe(page)).length], [false, total]);
+  await toca(page, 'Salvar assim mesmo', 5); await fimR(page); assert.strictEqual(Object.keys(await estadiasDe(page)).length, total + 1);
+  // o banco não respondeu sobre a estadia da tela: «Salvar assim mesmo» também pergunta da data antes de criar
+  const p2 = await nova({ saida: '2026-12-19' }), n2 = Object.keys(await estadiasDe(p2)).length; await av(p2, () => segurar('^auaulandia/estadias/-D1#once')); await salvar(p2, 22);
+  await toca(p2, 'Salvar assim mesmo'); assert.ok(/^A saída está no passado \(19\/12\)/.test(await cartaz(p2)), await cartaz(p2)); assert.strictEqual(Object.keys(await estadiasDe(p2)).length, n2);
+});
+prova('S6-voltou', '«Ele voltou: abrir um check-in novo» com a tela rolada: volta ao alto, com o nome do FILHOt à vista', async () => {
+  const S = casa(); Object.assign(S.estadias['-D1'], { pertences: POTES, status: 'finalizada' }); const page = await abrir(S); await corrigeTerminada(page);
+  await av(page, () => document.getElementById('ciBtnSalvar').scrollIntoView({ block: 'center', behavior: 'instant' })); const rolada = await av(page, () => scrollY); await ateAJanela(page); await toca(page, 'Ele voltou: abrir um check-in novo', 1);
+  const m = await av(page, () => { const r = document.getElementById('ciNome').getBoundingClientRect(), t = document.elementFromPoint(r.left + 5, r.top + r.height / 2); return [scrollY, r.top >= 0 && r.bottom <= innerHeight, !!t && document.getElementById('ciNome').contains(t), document.getElementById('ciNome').textContent]; });
+  assert.ok(rolada > 600, 'estava rolada: ' + rolada); assert.deepStrictEqual(m, [0, true, true, 'Duda Teste']);
+});
+prova('S7', '«Ele voltou» tocado com a tela já em outro FILHOt: a tela do outro e o que foi escrito nela ficam como estão', async () => {
+  const S = casa(); Object.assign(S.estadias['-D1'], { pertences: POTES, status: 'finalizada' }); const page = await abrir(S); await corrigeTerminada(page);
+  await av(page, () => segurar('^auaulandia/estadias/-D1#once')); await salvar(page, 2); await abreFilhot(page, P.bidu); await av(page, () => ciPor('ciObsGeral', 'Texto do Bidu')); await escreve(page, 'Bola do Bidu');
+  assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 4); assert.ok(/ESTA HOSPEDAGEM DE Duda Teste JÁ TERMINOU/.test(await cartaz(page)), await cartaz(page)); const antes = await estadiasDe(page);
+  await toca(page, 'Ele voltou: abrir um check-in novo'); assert.ok(/^ABRA O CHECK-IN DE NOVO/.test(await cartaz(page)), await cartaz(page));
+  const t = await tela(page); assert.deepStrictEqual([t.nome, t.obs[0], await av(page, () => val('ciPertTexto')), await estadiasDe(page)], ['Bidu Teste', 'Texto do Bidu', 'Bola do Bidu', antes]);
+});
 prova('AC14', 'a pergunta do motivo a 375 px: sem rolagem lateral, botões de 44 px ou mais, tudo dentro da tela', async () => {
   const page = await abrir();
   await corrigir(page, P.duda, '-D1'); await preenche(page, { saida: '2026-12-27', med: null, pert: null }); await salvar(page);
