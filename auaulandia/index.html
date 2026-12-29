@@ -4309,9 +4309,9 @@
         <div class="field"><label>Tipo</label>
           <div class="seg" id="ciAlimTipo" data-single><button onclick="pick(this);ciAlimTipoChange()">Ração</button><button onclick="pick(this);ciAlimTipoChange()">Comida natural</button><button onclick="pick(this);ciAlimTipoChange()">Ração + natural</button></div></div>
         <div class="cad-grid">
-          <div class="field"><label>Marca</label><input class="cad-in" id="ciAlimMarca" placeholder="Ex: marca da ração ou da comida natural" autocomplete="off"></div>
+          <div class="field"><label>Marca</label><input class="cad-in" id="ciAlimMarca" placeholder="Ex: marca da ração ou da comida natural" autocomplete="off" oninput="ciAlimMexeu()"></div>
           <div class="field"><label>Medida</label>
-            <div class="seg" id="ciAlimUnid" data-single><button onclick="pick(this)">gramas</button><button onclick="pick(this)">medidor</button><button onclick="pick(this)">lata</button><button onclick="pick(this)">sachê</button></div></div>
+            <div class="seg" id="ciAlimUnid" data-single><button onclick="pick(this);ciAlimMexeu()">gramas</button><button onclick="pick(this);ciAlimMexeu()">medidor</button><button onclick="pick(this);ciAlimMexeu()">lata</button><button onclick="pick(this);ciAlimMexeu()">sachê</button></div></div>
         </div>
         <!-- CADA refeição tem a SUA quantidade. Tem FILHOt que come ração no café, só comida
              natural no almoço e ração + iogurte no jantar — e tem quem faça 4, 5 refeições.
@@ -84209,7 +84209,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var _cw=document.getElementById('ciComidaTrazWrap'); if(_cw) _cw.style.display='none';
     if(typeof ciRefsZerar==='function') ciRefsZerar();
     // A confirmação da comida é DESTE check-in: nada do FILHOt anterior gruda no próximo.
-    CI_ALIM_CONF=''; CI_ALIM_SEM_RACAO=null; CI_ALIM_PLANO_TINHA=false;
+    CI_ALIM_CONF=''; CI_ALIM_SEM_RACAO=null; CI_ALIM_PLANO_TINHA=false; CI_ALIM_ABERTA=null; CI_ALIM_PARTIDA=null;
     try{ ciAlimConfRender(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
     var _bt=document.getElementById('ciBanhoTipo'); if(_bt) _bt.value='';
     var _bh=document.getElementById('ciBanhoHora'); if(_bh){ _bh.value=''; _bh.disabled=false; }
@@ -84514,6 +84514,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   var CI_ALIM_CONF='';             // '' | 'confirmado' | 'mudou'
   var CI_ALIM_SEM_RACAO=null;      // null, ou {quem, ts} — só nesta estadia, nunca na ficha
   var CI_ALIM_PLANO_TINHA=false;   // a ficha já tinha plano quando este check-in abriu
+  // 6.130 (item 4): de onde veio a comida da tela e como ela estava quando abriu — é o que diz se alguém mexeu nela.
+  var CI_ALIM_ABERTA=null;         // ✎ Corrigir ou ➕ Acrescentar: {e: a estadia, plano: a comida da tela ao abrir}
+  var CI_ALIM_PARTIDA=null;        // check-in novo: {plano, daEstadia} depois do pré-preenchimento
   // As quantidades que a casa usa de verdade. Botão evita o erro de digitação de quem está
   // com o tutor na frente — e o campo ao lado continua aceitando qualquer número.
   var CI_ALIM_GRAMAS=[20,30,40,50,60,80,100];
@@ -84535,27 +84538,143 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       refs:{ fixas:JSON.parse(JSON.stringify(ciRefs)), extras:JSON.parse(JSON.stringify(ciRefsExtras||[])) }
     };
   }
+  // ===== 6.130 (itens 4, 5 e 6) — o plano da ficha acompanha o check-in =====
+  // PURA: o plano numa frase só para comparar. Espaço, maiúscula, refeição desligada, extra vazia e unidade vazia (= gramas)
+  // não são diferença: sem isso, a ficha seria regravada a cada check-in sem ninguém ter mudado a comida.
+  function ciPlanoChave(pl){
+    pl=pl||{}; var fx=(pl.refs&&pl.refs.fixas)||{}, ex=(pl.refs&&Array.isArray(pl.refs.extras))?pl.refs.extras:[];
+    var t=function(v){ return jsNorm(String(v==null?'':v)); };
+    var q=function(v){ v=t(v); return /^\d+([.,]\d+)?$/.test(v)?(ciNum(v)>0?String(ciNum(v)):''):v; };
+    var ref=function(r){ return [t(r.hora), q(r.racao), q(r.natural), t(r.extra)]; };
+    return JSON.stringify([t(pl.tipo), t(pl.unidade)||'gramas', t(pl.marca),
+      CI_REF_FIXAS.map(function(f){ var r=fx[f.k]||{}; return r.on?ref(r):null; }),
+      ex.map(function(r){ r=r||{}; return [t(r.nome)].concat(ref(r)); }).filter(function(x){ return x.join(''); })]);
+  }
+  // PURA: há comida de verdade no plano? Refeição marcada sem quantidade nem complemento não apaga a ficha (AC9).
+  function ciPlanoTemComida(pl){
+    var fx=(pl&&pl.refs&&pl.refs.fixas)||{}, ex=(pl&&pl.refs&&Array.isArray(pl.refs.extras))?pl.refs.extras:[];
+    var tem=function(r){ return !!r && (ciNum(r.racao)>0 || ciNum(r.natural)>0 || !!String(r.extra||'').trim()); };
+    return CI_REF_FIXAS.some(function(f){ var r=fx[f.k]; return !!(r&&r.on) && tem(r); }) || ex.some(tem);
+  }
+  // PURA: as mudanças de comida feitas em «Mudar comida e remédio», da mais antiga para a mais nova. A que mexeu só na
+  // observação não tem `ficha` (6.121) e não conta.
+  function ciComidaMudancas(e){
+    var alt=(e&&e.alteracoes)||{};
+    return Object.keys(alt).map(function(k){ return alt[k]; }).filter(function(a){ return !!(a && a.comida && typeof a.comida.ficha==='boolean'); })
+      .sort(function(a,b){ return (Number(a.quando)||0)-(Number(b.quando)||0); });
+  }
+  function ciComidaSoDestaVez(e){ var m=ciComidaMudancas(e); return m.length>0 && m[m.length-1].comida.ficha===false; }
+  // PURA: QUANDO a comida desta estadia foi dita (0 = não sei; na dúvida, vale a ficha). A aba Hóspedes e a pernoite da Recepção
+  // criam estadia nova COPIANDO a comida antiga: nelas só conta a data em que alguém mudou a comida, nunca a da criação.
+  function ciComidaData(e){
+    e=e||{};
+    if(/^(cancel|exclu|anul)/.test(String(e.status||'')) || ciComidaSoDestaVez(e)) return 0;
+    var copiada=(e.origem==='aba-hospedes' || e.origem==='pernoite-recepcao'), d=0;
+    var poe=function(ts){ ts=Number(ts)||0; if(ts>d) d=ts; };
+    ciComidaMudancas(e).forEach(function(a){ poe(a.quando); });
+    var cor=Array.isArray(e.correcoes)?e.correcoes:[];
+    cor.forEach(function(c,i){   // a correção que mudou a comida: o «antes» dela contra o que ficou no lugar
+      var depois=(i+1<cor.length)?((cor[i+1]||{}).antes||{}):e;
+      if(c && c.antes && c.antes.ficha && depois.ficha && ciPlanoChave(mcrComidaDe(c.antes))!==ciPlanoChave(mcrComidaDe(depois))) poe(c.quando);
+    });
+    if(!copiada){
+      if(e.checkinFeito) poe(e.checkinFeito.ts);
+      else if(medEstadiaPassouCheckin(e) && !cor.length && !e._ultimaEdicao && !e.alteracoes && !e.datas_historico && !e.trocaFicha) poe(e._ts);
+    }
+    return d;
+  }
+  // PURA: de qual das estadias dele vem a comida do próximo check-in (null = da ficha). Empate, ficha sem data ou estadia sem
+  // comida: vale a ficha.
+  function ciComidaMaisNova(estadias, daFicha){
+    var ts=Number(daFicha&&daFicha.conf&&daFicha.conf.ts)||0, melhor=null, md=ts;
+    if(!daFicha || !ts) return null;
+    (estadias||[]).forEach(function(e){ var d=ciComidaData(e); if(d>md && ciPlanoTemComida(mcrComidaDe(e))){ md=d; melhor=e; } });
+    return melhor;
+  }
+  // PURA: a estadia corrigida é a de agora, ou a mais nova dele? (AC17: a correção de uma hospedagem antiga não vira o plano)
+  function ciEstadiaVale(id, e, todas, hoje){
+    if(mcrAgoraNaCasa(e, hoje)) return true;
+    if(!todas || !todas[id]) return false;
+    var rk=String((e&&e.refKey)||'').toLowerCase(), ordem=function(x){ return String((x&&x.entrada)||''); };
+    return !!rk && !Object.keys(todas).some(function(k){ var x=todas[k]||{};
+      return k!==id && String(x.refKey||'').toLowerCase()===rk && !/^(cancel|exclu|anul)/.test(String(x.status||'')) && ordem(x)>ordem(e); });
+  }
+  // O que o Salvar vai fazer com o plano da ficha, dito ANTES (a faixa) e fixado no toque em Salvar (o pacote): o FILHOt e a
+  // comida vão juntos, e o que for gravado depois nunca lê a tela aberta depois (AC16: a comida de um na ficha de outro).
+  function ciPlanoDestino(){
+    var p=(typeof ciPelAtual!=='undefined')?ciPelAtual:null, daFicha=ciPlanoDaFicha(p), plano=ciPlanoDaTela(), A=CI_ALIM_ABERTA;
+    var r={p:p, nome:(ciHosp&&ciHosp.nome)||'', plano:plano, frase:ciAlimResumoFrase(), estado:daFicha?'mudou':'confirmado', gravar:false, motivo:''};
+    var mudou=r.tocou=(CI_ALIM_CONF==='mudou'), sai=function(m){ r.motivo=m; return r; };
+    var mesma=!!p && !!ciHosp && String(ciHosp.refKey||'')===pelKey(p);
+    if(mesma && A && A.e.refKey && String(A.e.refKey).toLowerCase()!==pelKey(p)) mesma=false;
+    if(!mesma) return sai('sem-ficha');
+    if(!ciPlanoTemComida(plano)) return sai('vazio');
+    if(mudou){ r.gravar=true; return r; }
+    var chave=ciPlanoChave(plano);
+    if(daFicha && chave===ciPlanoChave(daFicha)) return sai('igual');
+    if(A){
+      if(ciComidaSoDestaVez(A.e)) return sai('so-desta-vez');
+      if(chave===ciPlanoChave(A.plano)) return sai('sem-mexer');
+      if(!ciEstadiaVale(ciCorrigindoId||ciEditandoId, A.e, (typeof CF_ESTADIAS_LIDO!=='undefined'&&CF_ESTADIAS_LIDO===true)?EST_TODAS:null, zHojeISO())) return sai('antiga');
+    } else if(daFicha && CI_ALIM_PARTIDA && !CI_ALIM_PARTIDA.daEstadia && chave===ciPlanoChave(CI_ALIM_PARTIDA.plano)) return sai('igual');
+    r.gravar=true; return r;
+  }
+  // Um erro nesta conta não pode impedir o check-in de salvar: fica no rastro, e a ficha não muda.
+  function ciPlanoFixar(){ try{ return ciPlanoDestino(); }catch(e){ _logFalhaGrav('fixar o plano da ficha no check-in', e); return null; } }
+  // O aviso da faixa, antes de salvar.
+  function ciPlanoAviso(D){
+    if(D.gravar) return (typeof canEditPel==='function' && !canEditPel())
+      ?'O seu acesso não muda a ficha: ao salvar, só esta hospedagem fica com esta comida.'
+      :'Ao salvar, a ficha dele passa a dizer isto. Na próxima vez já vem assim.';
+    if(D.motivo==='so-desta-vez') return 'Esta comida é só desta vez: a ficha continua como está. Se é para valer sempre, toque em «Mudou».';
+    if(D.motivo==='antiga') return 'Esta não é a hospedagem mais nova dele: a ficha continua como está. Se é para valer sempre, toque em «Mudou».';
+    return '';
+  }
+  // Depois de salvar: grava na ficha DELE (o pacote do toque) e devolve a linha do cartaz final. Nunca rejeita: o check-in já
+  // está salvo, e quem salvou precisa saber quando a ficha não mudou (AC18).
+  function ciPlanoDepoisDeSalvar(D){
+    var ele=(D&&D.nome)||'ele', nao='A ficha de '+ele+' NÃO mudou: ';
+    if(!D || !D.gravar) return Promise.resolve((D&&(D.motivo==='so-desta-vez'||D.motivo==='antiga'))?('A ficha de '+ele+' continua como está: '+(D.motivo==='antiga'?'esta não é a hospedagem mais nova.':'a comida é só desta vez.')):'');
+    if(typeof canEditPel==='function' && !canEditPel()) return ciPlanoGravarNaFicha(D.estado, D).then(function(){ return nao+'o seu acesso não muda a ficha. O check-in está salvo.'; });
+    var espera=new Promise(function(ok){ setTimeout(function(){ ok({ok:false, demora:true}); }, 8000); });
+    return Promise.race([Promise.resolve().then(function(){ return ciPlanoGravarNaFicha(D.estado, D); }), espera]).then(function(r){
+      if(r&&r.ok) return 'A ficha de '+ele+' agora diz: '+D.frase+'.';
+      return nao+((r&&r.demora)?'o banco ainda não respondeu. Confira o plano alimentar na ficha dele.':'o banco não aceitou a gravação. Avise a recepção para corrigir na ficha.')+' O check-in está salvo.';
+    }).catch(function(e){ _logFalhaGrav('guardar na ficha o que '+ele+' come', e); return nao+'deu erro ao gravar. O check-in está salvo.'; });
+  }
+  // Chamada quando o ✎ Corrigir ou o ➕ Acrescentar acabou de pôr a estadia na tela.
+  function ciAlimAbrir(e){
+    CI_ALIM_ABERTA={p:ciPelAtual, e:e||{}, plano:ciPlanoDaTela()}; CI_ALIM_PLANO_TINHA=!!ciPlanoDaFicha(ciPelAtual); CI_ALIM_CONF='';
+    ciAlimConfRender();
+  }
+  // Põe um plano nos campos. O da ficha não apaga o que a última estadia trouxe e ela não diz (a marca); o da estadia mais nova
+  // (`inteiro`) entra como é, sem misturar com o de outra.
+  function ciPlanoPorNaTela(pl, inteiro){
+    if((pl.tipo||inteiro) && typeof setSeg==='function') setSeg('ciAlimTipo', pl.tipo);
+    if((pl.unidade||inteiro) && typeof setSeg==='function') setSeg('ciAlimUnid', pl.unidade);
+    var m=document.getElementById('ciAlimMarca'); if(m && (pl.marca||inteiro)) m.value=pl.marca||'';
+    if(pl.refs && typeof ciCarregarRefs==='function') ciCarregarRefs({refs:pl.refs});
+  }
   // Põe o plano da ficha na tela. Roda DEPOIS do pré-preenchimento da última estadia: a
   // ficha é o que foi confirmado por último com o tutor, então é ela que vale.
-  function ciPlanoAplicarDaFicha(){
-    var pl=ciPlanoDaFicha(ciPelAtual);
+  // 6.130 (item 6): menos quando a comida de uma hospedagem dele é MAIS NOVA que a da ficha (`estadias`): aí vale a dela.
+  function ciPlanoAplicarDaFicha(estadias){
+    var pl=ciPlanoDaFicha(ciPelAtual), nova=null;
     CI_ALIM_PLANO_TINHA=!!pl;
+    try{ nova=ciComidaMaisNova(estadias, pl); }catch(e){ nova=null; } /* silencioso de propósito: na dúvida, vale a ficha */
     if(pl){
-      try{
-        if(pl.tipo && typeof setSeg==='function') setSeg('ciAlimTipo', pl.tipo);
-        if(pl.unidade && typeof setSeg==='function') setSeg('ciAlimUnid', pl.unidade);
-        var m=document.getElementById('ciAlimMarca'); if(m && pl.marca) m.value=pl.marca;
-        if(pl.refs && typeof ciCarregarRefs==='function') ciCarregarRefs({refs:pl.refs});
+      try{ ciPlanoPorNaTela(nova?mcrComidaDe(nova):pl, !!nova);
       }catch(e){} /* silencioso de propósito: se algo não entrar, a consultora preenche à mão — a faixa abaixo continua cobrando a confirmação */
     }
     CI_ALIM_CONF=''; CI_ALIM_SEM_RACAO=null;
+    CI_ALIM_PARTIDA={plano:ciPlanoDaTela(), daEstadia:!!nova};
     try{ ciAlimConfRender(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
   }
   // Mexeu na comida depois de ter confirmado? Então a confirmação de antes não vale mais —
   // ela era sobre outro prato. A faixa volta a cobrar, em vez de guardar uma palavra dada
   // sobre número que já mudou.
+  // 6.130 (AC7): a faixa redesenha a cada mexida, mesmo sem resposta — é ela que avisa que a ficha vai mudar junto.
   function ciAlimMexeu(){
-    if(!CI_ALIM_CONF) return;
     CI_ALIM_CONF='';
     try{ ciAlimConfRender(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
   }
@@ -84603,7 +84722,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       +((pern&&!CI_ALIM_CONF)?'var(--crm-critico)':'var(--z-gold)')+';background:var(--z-cream-warm)">'
       +'<div style="font-weight:800;color:var(--z-blue);font-size:14px">Confirme com quem trouxe: é isso mesmo?</div>'
       +'<div class="hint" style="margin-top:3px">'
-      +(CI_ALIM_PLANO_TINHA
+      +(CI_ALIM_ABERTA ? 'Isto é o que está no <strong>check-in desta hospedagem</strong>.'
+        : (CI_ALIM_PARTIDA&&CI_ALIM_PARTIDA.daEstadia) ? 'Isto veio da <strong>última hospedagem</strong> dele, que é mais nova que a ficha.'
+        : CI_ALIM_PLANO_TINHA
         ? 'Isto veio da <strong>ficha dele</strong> — foi o que ficou combinado da última vez.'
         : 'A ficha dele ainda não tem o que ele come guardado. Preencha abaixo e toque em <strong>Mudou</strong>: da próxima vez já vem pronto.')
       +'</div>'
@@ -84612,8 +84733,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       +bt('confirmado','Confirmado — é isso mesmo')
       +bt('mudou','Mudou — guardar na ficha')
       +'</div>';
-    if(CI_ALIM_CONF==='mudou') h+='<div class="hint" style="margin-top:6px;color:var(--crm-ok);font-weight:700">'
-      +'Ao salvar, o que estiver abaixo passa a ser o que a ficha dele diz — na próxima vez já vem assim.</div>';
+    // 6.130 (AC7, AC8, AC17): a tela diz ANTES o que o Salvar vai fazer com a ficha, com ou sem a resposta de cima
+    var aviso=''; try{ aviso=ciPlanoAviso(ciPlanoDestino()); }catch(e){ aviso=''; } /* silencioso de propósito: sem o aviso, o cartaz depois de salvar ainda diz */
+    if(aviso) h+='<div class="hint" id="ciAlimAvisoFicha" style="margin-top:6px;color:var(--z-blue);font-weight:700">'+escAttr(aviso)+'</div>';
     if(pern&&!CI_ALIM_CONF) h+='<div class="hint" style="margin-top:6px;color:var(--crm-atencao-text);font-weight:800">'
       +'A pernoite não fecha sem esta resposta: quem serve à noite precisa saber se o número é o de hoje.</div>';
     // "Não trouxe a ração, aí vai ter que pegar comida úmida, está sem ração."
@@ -84638,23 +84760,25 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Grava o plano na FICHA. Só quem edita ficha grava — o porteiro é o mesmo do cadastro
   // (setPelExtra). Sem permissão, o check-in segue normal e a auditoria diz por que a ficha
   // não mudou: melhor não gravar do que gravar escondido.
-  function ciPlanoGravarNaFicha(estado){
-    var p=(typeof ciPelAtual!=='undefined')?ciPelAtual:null;
+  // 6.130 (AC16): com `fixo` (o pacote do toque em Salvar), nada é lido da tela: nem o FILHOt, nem a comida, nem o nome.
+  function ciPlanoGravarNaFicha(estado, fixo){
+    var p=fixo?fixo.p:((typeof ciPelAtual!=='undefined')?ciPelAtual:null);
+    var nome=fixo?fixo.nome:((ciHosp&&ciHosp.nome)||''), frase=fixo?fixo.frase:ciAlimResumoFrase();
     if(!p) return Promise.resolve({ok:false, erro:'sem ficha aberta'});
     if(typeof canEditPel==='function' && !canEditPel()){
-      try{ if(typeof audit==='function') audit('checkin-alimentacao','NÃO gravei o que ele come na ficha (papel sem permissão de editar ficha)',{pet:(ciHosp&&ciHosp.nome)||''}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho */
+      try{ if(typeof audit==='function') audit('checkin-alimentacao','NÃO gravei o que ele come na ficha (papel sem permissão de editar ficha)',{pet:nome}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho */
       return Promise.resolve({ok:false, erro:'sem permissão para alterar a ficha'});
     }
-    var plano=ciPlanoDaTela();
+    var plano=fixo?JSON.parse(JSON.stringify(fixo.plano)):ciPlanoDaTela();
     plano.conf={estado:String(estado||''), quem:(typeof quemSou==='function'?quemSou():'-'), ts:Date.now()};
     return setPelExtra(p,{alim_plano:plano}).then(function(r){
       if(r&&r.ok){
         try{ if(typeof audit==='function') audit('checkin-alimentacao',
-          'guardou na ficha o que '+((ciHosp&&ciHosp.nome)||'ele')+' come: '+(ciAlimResumoFrase()||'sem quantidade lançada')
+          'guardou na ficha o que '+(nome||'ele')+' come: '+(frase||'sem quantidade lançada')
           +' ('+(estado==='mudou'?'mudou no check-in':'primeira vez que a ficha guarda')+')',
-          {alvo:(typeof pelKey==='function'?pelKey(p):''), pet:(ciHosp&&ciHosp.nome)||''}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho */
+          {alvo:(typeof pelKey==='function'?pelKey(p):''), pet:nome}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho */
       } else {
-        _logFalhaGrav('o que '+((ciHosp&&ciHosp.nome)||'ele')+' come na ficha', (r&&r.erro)||new Error('gravação recusada'));
+        _logFalhaGrav('o que '+(nome||'ele')+' come na ficha', (r&&r.erro)||new Error('gravação recusada'));
       }
       return r;
     });
@@ -84778,9 +84902,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     ciRefsExtras[i][campo]=(String(ciRefsExtras[i][campo]||'')===String(v))?'':String(v);
     ciAlimMexeu(); ciRenderRefs();
   }
-  function ciAddRefExtra(){ ciRefsExtras.push({nome:'',hora:'',racao:'',natural:'',extra:''}); ciRenderRefs();
+  function ciAddRefExtra(){ ciRefsExtras.push({nome:'',hora:'',racao:'',natural:'',extra:''}); ciAlimMexeu(); ciRenderRefs();
     setTimeout(function(){ try{ const el=document.getElementById('ciExNome'+(ciRefsExtras.length-1)); if(el){ el.scrollIntoView({behavior:'smooth',block:'center'}); el.focus(); } }catch(e){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ },40); }
-  function ciRemoveRefExtra(i){ ciRefsExtras.splice(i,1); ciRenderRefs(); }
+  function ciRemoveRefExtra(i){ ciRefsExtras.splice(i,1); ciAlimMexeu(); ciRenderRefs(); }
   function ciRenderRefs(){
     const box=document.getElementById('ciRefBlocos'); if(!box) return;
     const unid=ciUnidLbl(segVal('ciAlimUnid'));
@@ -85589,14 +85713,23 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // comeu; a ficha diz o que ficou combinado — e foi confirmada com o tutor no check-in
     // mais recente. Quando as duas discordam, a ficha ganha. Sem estadia nenhuma, a ficha
     // continua valendo: é justamente o caso da pernoite do FILHOt que só faz Day Care.
-    const aplicarPlano=function(){ try{ if(typeof ciPlanoAplicarDaFicha==='function') ciPlanoAplicarDaFicha(); }catch(e){} /* silencioso de propósito: sem o plano a consultora preenche à mão e a faixa cobra a confirmação */ };
+    // 6.130 (item 6): a ficha ganha, menos da hospedagem cuja comida é mais nova que ela (ciComidaMaisNova)
+    const aplicarPlano=function(estadias){ try{ if(typeof ciPlanoAplicarDaFicha==='function') ciPlanoAplicarDaFicha(estadias); }catch(e){} /* silencioso de propósito: sem o plano a consultora preenche à mão e a faixa cobra a confirmação */ };
     if(!DB){ aplicarPlano(); return; }
     const key=ciKey(); if(!key){ aplicarPlano(); return; }
+    // 6.130: a resposta que chega depois de abrirem outro FILHOt, ou o ✎ Corrigir, não escreve mais nada na tela — a comida
+    // de um não pode cair no check-in do outro, e agora iria também para a ficha.
+    const dele=ciPelAtual, aindaEle=function(){ return ciPelAtual===dele && !(CI_ALIM_ABERTA && CI_ALIM_ABERTA.p===dele); };
     DB.ref('auaulandia/estadias').orderByChild('refKey').equalTo(key).limitToLast(1).once('value').then(function(s){
+      if(!aindaEle()) return;
       const v=s.val()||{}; const ids=Object.keys(v);
       if(!ids.length){ aplicarPlano(); return; }
-      return Promise.resolve(ciAplicarEstadiaNaFicha(banhoSaidaSemHoraDaVezPassada(ciPertAntigoParaComida(v[ids[ids.length-1]]||{})), 'Ficha pré-preenchida da última estadia — confira e ajuste.')).then(aplicarPlano);
-    }).catch(function(e){ _logLeituraFalhou('auaulandia/estadias (ciPreencherUltimaEstadia)', e); aplicarPlano(); });
+      // As outras hospedagens dele já estão na memória do aparelho: a mais nova pode ser só uma cópia (aba Hóspedes).
+      const todas=Object.assign({}, v), mem=(typeof EST_TODAS!=='undefined'&&EST_TODAS)||{};
+      Object.keys(mem).forEach(function(k){ if(!todas[k] && String((mem[k]||{}).refKey||'').toLowerCase()===key) todas[k]=mem[k]; });
+      return Promise.resolve(ciAplicarEstadiaNaFicha(banhoSaidaSemHoraDaVezPassada(ciPertAntigoParaComida(v[ids[ids.length-1]]||{})), 'Ficha pré-preenchida da última estadia — confira e ajuste.'))
+        .then(function(){ if(aindaEle()) aplicarPlano(Object.keys(todas).map(function(k){ return todas[k]; })); });
+    }).catch(function(e){ _logLeituraFalhou('auaulandia/estadias (ciPreencherUltimaEstadia)', e); if(aindaEle()) aplicarPlano(); });
   }
   // SÓ NO PRÉ-PREENCHIMENTO da última estadia (QA19 B4): "Ração — Royal" e "Comida natural"
   // da vez anterior viram o item Comida de hoje, com o que estava escrito. Sem isso, a mesma
@@ -85746,6 +85879,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Reabrir uma estadia (corrigir ou acrescentar) traz de volta a coleira e a resposta da
   // medicação DESTA estadia. O pré-preenchimento da última estadia NÃO traz: são de hoje.
   function ciRespostasDaEstadia(e){
+    try{ ciAlimAbrir(e); }catch(x){ _logFalhaGrav('retrato da comida ao abrir o check-in', x); }   // 6.130 (AC17): como a comida estava ao abrir
     try{
       var f=(e&&e.ficha)||{};
       ciColeiraAplicar(f.coleira||null);
@@ -87504,7 +87638,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // "Não trouxe a ração, aí vai ter que pegar comida úmida." Vai para a ESTADIA, não para
     // a ficha: é o que aconteceu HOJE, e a ficha continua dizendo o que ele come de verdade.
     const alimSem=(typeof ciAlimSemRacaoEstadia==='function')?ciAlimSemRacaoEstadia():null;
-    const pacote=Object.assign({ dados:dados, meds:meds, temMed:temMed, semTutor:semTutor, assina:assina, sig:sig, quemDeixou:quemDeixou, key:key, alimSem:alimSem, medLido:ciMedLidoCopia(key) },
+    // 6.130 (AC16): o FILHOt e o plano da ficha são fixados AGORA, no toque: nada do que for gravado depois lê a tela.
+    const pacote=Object.assign({ hosp:Object.assign({}, ciHosp), planoFicha:ciPlanoFixar(), dados:dados, meds:meds, temMed:temMed, semTutor:semTutor, assina:assina, sig:sig, quemDeixou:quemDeixou, key:key, alimSem:alimSem, medLido:ciMedLidoCopia(key) },
                    ciMedPacoteCampos());
     // TRAVA DURA anti-duplicidade (item 15, caso Ozzy 01/ago/2026: 3 check-ins do mesmo dia).
     // O cache local pode estar atrasado, então a checagem vai ao BANCO antes de criar qualquer coisa.
@@ -87722,6 +87857,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function __ciGravar(modo, estadiaId, P){
     const st=document.getElementById('ci-status');
     const dados=P.dados, meds=P.meds, key=P.key;
+    const hosp=P.hosp||ciHosp;   // 6.130 (AC16): o FILHOt do toque em Salvar, e não o que estiver aberto quando o banco responder
     const assinado=(P.semTutor?('Entregue sem o tutor'+(P.quemDeixou?(' — '+P.quemDeixou):'')):P.assina);
     if(st){ st.style.color='var(--muted)'; st.textContent=(modo==='acrescentar'?'Acrescentando ao check-in…':'Salvando estadia…'); }
     // Em 'acrescentar' e 'corrigir' lê o que JÁ está gravado (banco, não cache) antes.
@@ -87880,11 +88016,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
             audit('medicacao-agenda-dedupe','a correção do check-in tirou '+sumiram.length+' item(ns) da agenda'
               +(_medsCorr.sai.length?(' — '+_medsCorr.sai.length+' era(m) repetido(s)'):'')
               +(_medsCorr.nomes.length?(': '+_medsCorr.nomes.join(', ')):''),
-              {alvo:key, pet:ciHosp.nome||'', itens:sumiram.join(' ')});
+              {alvo:key, pet:hosp.nome||'', itens:sumiram.join(' ')});
         });
       }).catch(function(e){ _logFalhaGrav('auaulandia/medicacao-agenda/ (check-in corrigir)', e); }));
       }
-      if(P.temMed) ops.push(DB.ref('auaulandia/medicacao-agenda/'+key).update({ nome:ciHosp.nome||'', tutor:ciHosp.tutor||'', estadiaId:estadiaId, _ts:(P.medTs0||Date.now()), _quem:quemSou() }));
+      if(P.temMed) ops.push(DB.ref('auaulandia/medicacao-agenda/'+key).update({ nome:hosp.nome||'', tutor:hosp.tutor||'', estadiaId:estadiaId, _ts:(P.medTs0||Date.now()), _quem:quemSou() }));
     }
     else if(modo==='acrescentar'){
       // A mesma regra da janela, aqui dentro, com o que está gravado (QA46 M1): vale também
@@ -87957,7 +88093,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       const _pernTemp=(typeof pernTemporadaDoDia==='function')?pernTemporadaDoDia(dados.entrada||''):'baixa';
       const _pernValor=(_ehPern&&typeof pernPrecoCent==='function')?pernPrecoCent(dados.entrada||''):0;
       ops.push(ref.set({
-        refKey:ciHosp.refKey||'', nome:ciHosp.nome||'', tutor:ciHosp.tutor||'', raca:ciHosp.raca||'',
+        refKey:hosp.refKey||'', nome:hosp.nome||'', tutor:hosp.tutor||'', raca:hosp.raca||'',
         entrada:dados.entrada, saida:dados.saida, status:'ativa',
         ficha:dados.ficha, pertences:dados.pertences, medicacao:ciMedsToLista(meds),
         // "Sem ração — comida úmida da casa", quando é o caso. É o que o plantão lê em
@@ -87988,7 +88124,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(P.temMed && modo!=='corrigir'){   // no corrigir a agenda já foi reescrita acima
       const meds=P.medFinal||P.meds;   // 6.66 (AC1.2): o que a régua devolveu (a linha da troca por datas incluída)
       const eid=(modo==='acrescentar')?estadiaId:ref.key;
-      ops.push(DB.ref('auaulandia/medicacao-agenda/'+key).update({ nome:ciHosp.nome||'', tutor:ciHosp.tutor||'', estadiaId:eid, _ts:(P.medTs0||Date.now()), _quem:quemSou() }));
+      ops.push(DB.ref('auaulandia/medicacao-agenda/'+key).update({ nome:hosp.nome||'', tutor:hosp.tutor||'', estadiaId:eid, _ts:(P.medTs0||Date.now()), _quem:quemSou() }));
       // ⚠ 24/set/2026 — AQUI nascia a duplicata da Lisa. O laço de antes fazia
       // `itens/{mid}.update(...)` com o id que a TELA tinha inventado; agora ciAddMed
       // conserva o id da agenda, e esta porta ainda deduplica por assinatura e REMOVE o que
@@ -88008,10 +88144,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // Grava quando alguém disse que MUDOU, e também na primeira vez em que a ficha ainda
       // não tinha plano nenhum — senão o "não refazer" só começaria na terceira vinda.
       // Só DEPOIS de a estadia existir: ficha nova de check-in que não salvou seria mentira.
-      if(CI_ALIM_CONF==='mudou' || (CI_ALIM_CONF==='confirmado' && !CI_ALIM_PLANO_TINHA)){
-        try{ ciPlanoGravarNaFicha(CI_ALIM_CONF); }
-        catch(e){ _logFalhaGrav('guardar na ficha o que '+((ciHosp&&ciHosp.nome)||'ele')+' come', e); }
-      }
+      // 6.130 (AC7, AC8): «mudou o check-in, mas o plano alimentar continua errado». A ficha acompanha a comida do check-in
+      // sem depender do toque em «Mudou»; quem decide, e as exceções, é o ciPlanoDestino, fixado no toque em Salvar.
+      const _pf=P.planoFicha;
+      if(_pf && _pf.gravar && !_pf.tocou && !P.substituir && ciComidaSoDestaVez(antes)){ _pf.gravar=false; _pf.motivo='so-desta-vez'; }   // «só desta vez» marcado em outro aparelho com esta tela aberta
+      const _plano=ciPlanoDepoisDeSalvar(_pf);
       // A FILA DA PERNOITE FECHA AQUI: a noite já tem estadia, com comida, remédio e valor.
       // Guarda qual estadia nasceu dela — é assim que ninguém faz o check-in duas vezes.
       if(_pernDay){
@@ -88021,7 +88158,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // Itens 3/4 — já na entrada: o que o tutor trouxe cobre a estadia inteira?
       try{
         var _idEst=(modo==='acrescentar')?estadiaId:ref.key;
-        var _estCalc={ nome:ciHosp.nome||'', tutor:ciHosp.tutor||'', entrada:dados.entrada, saida:dados.saida,
+        var _estCalc={ nome:hosp.nome||'', tutor:hosp.tutor||'', entrada:dados.entrada, saida:dados.saida,
                        ficha:dados.ficha, medicacao:ciMedsToLista(meds) };
         setTimeout(function(){ checarFaltasDaEstadia(_idEst,_estCalc,'conferido na entrada'); }, 800);
       }catch(e){} /* silencioso de propósito: guarda defensiva — falhar aqui não pode interromper quem chamou */
@@ -88029,7 +88166,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(typeof audit==='function') audit('checkin',
         modo==='corrigir'?('CORREÇÃO: '+(((P.correcao&&P.correcao.diff)||[]).join(' | '))+' — motivo: '+((P.correcao&&P.correcao.motivo)||''))
         :(modo==='acrescentar'?('acrescentou ao check-in: '+(novosItens.join(', ')||'ajuste de ficha')):'estadia criada'),
-        {pet:ciHosp.nome||'',entrada:dados.entrada,meds:Object.keys(meds).length,quem:(P.correcao&&P.correcao.quem)||undefined});
+        {pet:hosp.nome||'',entrada:dados.entrada,meds:Object.keys(meds).length,quem:(P.correcao&&P.correcao.quem)||undefined});
       if(typeof carregarAgendaMedTodos==='function') carregarAgendaMedTodos();
       if(st){ st.style.color='var(--crm-ok)'; st.textContent='✅ Salvo.'; }
       // ===== A FICHA EM PDF É OBRIGATÓRIA (Adriana, 17/set/2026) ====================
@@ -88038,7 +88175,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // recibo, o que aparece é o cartaz vermelho mandando mandar o PDF pelo celular.
       // Os efeitos colaterais (limpar o modo corrigir, o audit da remoção ignorada) rodam
       // aqui, na hora — só o diálogo espera o recibo.
-      const _pet=(ciHosp.nome||'');
+      const _pet=(hosp.nome||'');
       const _petTit=_pet.toUpperCase();
       const _estadiaTxt=(_pet||'O FILHOt')+' — estadia de '+ciBRdata(dados.entrada)+' até '+(dados.saida?ciBRdata(dados.saida):'data a confirmar')+'.';
       const _eid=(modo==='novo')?ref.key:estadiaId;
@@ -88077,7 +88214,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         _tit='✅ CHECK-IN SALVO';
         _linhas=[_estadiaTxt, 'Já aparece na Conferência e no Plantão.'].concat(ciMedLinhasDaRegua(P));
       }
-      ciFichaObrigatoria(_eid, _pet).then(function(f){
+      // 6.130 (AC7, AC18): o cartaz espera também a ficha do FILHOt, para dizer se ela mudou ou não
+      ciFichaObrigatoria(_eid, _pet).then(function(f){ return _plano.then(function(l){ if(l) _linhas=_linhas.concat([l]); return f; }); }).then(function(f){
         if(f.ok){
           // 6.66 (AC5.3): o que a pessoa apagou da tela e não saiu — «Tirar agora pelo Corrigir» leva ao ✎ Corrigir sem esses itens
           if(_tirar.length){ zEscolha(_tit, _linhas.concat([ciFichaLinhaOk(f), _rodape]), [{t:'Tirar agora pelo Corrigir', cor:'#B3261E', fn:function(){ ciTirarItens(_eid, _tirar); }}, {t:'Entendi', cor:'#6b5f4b', fn:function(){}}]); return; }
@@ -88095,7 +88233,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       __ciTravar(false);
       const msg=(e&&e.message)||String(e);
       if(st){ st.style.color='var(--crm-critico)'; st.textContent='⚠️ Erro ao salvar: '+msg; }
-      try{ if(typeof audit==='function') audit('checkin-bloqueado','erro do banco ao salvar: '+msg,{pet:(ciHosp&&ciHosp.nome)||''}); }catch(x){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho — falhar aqui não pode travar a ação */
+      try{ if(typeof audit==='function') audit('checkin-bloqueado','erro do banco ao salvar: '+msg,{pet:(hosp&&hosp.nome)||''}); }catch(x){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho — falhar aqui não pode travar a ação */
       zAlertao('O CHECK-IN NÃO FOI SALVO',['O banco recusou a gravação: '+msg],{rodape:'NÃO saia da tela: confira a internet e toque em "Salvar no sistema" de novo.',botao:'Tentar de novo'});
     });
     }).catch(function(e){

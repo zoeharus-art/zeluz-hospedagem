@@ -19541,8 +19541,10 @@ async function main() {
             return r && r.ok === false && ctx.__gravouFicha.length === 0
               && ctx.__audits2.some((x) => x.a === 'checkin-alimentacao' && /sem permissão/.test(x.d));
           })());
+        // 6.130 (29/12/2026): a ficha também aprende quando a comida salva é outra, mesmo sem o toque em «Mudou»; quem decide é ciPlanoDestino, e
+        // o resto (igual, só desta vez, estadia antiga) está em tests/hospede-uma-ficha210.test.js (AC7, AC8 e AC17).
         check('v-41 · a ficha aprende no check-in: "mudou" sempre, e na primeira vez em que ela ainda não sabia',
-          html.indexOf("if(CI_ALIM_CONF==='mudou' || (CI_ALIM_CONF==='confirmado' && !CI_ALIM_PLANO_TINHA)){") > 0);
+          html.indexOf("if(mudou){ r.gravar=true; return r; }") > 0 && html.indexOf("estado:daFicha?'mudou':'confirmado', gravar:false") > 0);
 
         // "Não trouxe ração → comida úmida da casa"
         ctx.CI_ALIM_SEM_RACAO = null;
