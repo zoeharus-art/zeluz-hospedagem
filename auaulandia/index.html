@@ -1344,6 +1344,19 @@
   /* 6.47 (2ª rodada): o atraso ("— há 50 min") é um trecho próprio, que o redesenho troca a cada batida; fica na
      mesma linha e no mesmo tamanho do horário, como era (os outros span do alarme são linhas menores). */
   .desp-tx #despMedAtraso{display:inline;font-size:inherit;font-weight:inherit;opacity:1}
+  /* 6.132 (AC14, AC17): o texto rola por dentro (a altura vem de medAlarmeMedir) e os botões ficam sempre à vista, no mesmo lugar */
+  .desp-med .desp-in{flex-direction:column;flex-wrap:nowrap;align-items:stretch;justify-content:flex-start;gap:10px;padding:10px 14px 12px;max-width:640px}
+  .desp-med .desp-tx{font-size:16px;overflow-y:auto;overflow-x:hidden;overflow-wrap:anywhere;-webkit-overflow-scrolling:touch}
+  .desp-med .desp-tx span{font-size:14px;opacity:1}
+  .desp-med .desp-tx span:empty{display:none}
+  .desp-med .desp-tx #despMedFoto{float:left;width:56px;height:56px;margin:0 10px 4px 0;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.24);
+    display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
+  .desp-med #despMedFoto img{width:100%;height:100%;object-fit:cover;display:block}
+  .desp-med .desp-tx #despMedInstr,.desp-med .desp-tx #despMedExtra{font-size:16px;font-weight:700;margin-top:4px}
+  .desp-med .desp-tx #despMedExtra{clear:both;background:#fff;color:var(--crm-critico);border-radius:8px;padding:6px 9px;font-weight:800}
+  .desp-med .desp-tx #despMedTroca{background:rgba(0,0,0,.24);border-radius:8px;padding:6px 9px;margin-bottom:8px;font-weight:700}
+  .desp-bt{display:flex;gap:8px;flex:none}
+  .desp-bt .btn{flex:1 1 0;min-width:0;height:56px;padding:6px 8px;font-size:16px;line-height:1.2;white-space:normal}
   /* Tela trancada — a sessão continua VIVA por baixo (o alarme de dose depende disso). */
   .lock-screen{position:fixed;inset:0;z-index:180;display:none;align-items:center;justify-content:center;
     background:linear-gradient(160deg,var(--z-blue),var(--z-blue-deep));padding:24px}
@@ -1358,6 +1371,21 @@
     background:var(--z-gold);color:var(--z-blue);font-weight:800;font-size:16px;cursor:pointer;font-family:inherit}
   .lock-sair{margin-top:15px;font-size:13.5px;color:var(--z-blue-soft);text-decoration:underline;cursor:pointer;font-weight:600}
   .lock-err{margin-top:11px;font-size:13.5px;font-weight:700;color:var(--crm-critico);min-height:19px}
+  /* 6.132: com o alarme de remédio por cima, a senha vem logo abaixo dele (o padding do topo vem de medAlarmeMedir) */
+  .lock-screen.com-alarme{align-items:flex-start;overflow-y:auto;padding:8px 14px}
+  .lock-screen.com-alarme .lock-box{display:flex;flex-direction:column;padding:10px 14px}
+  .lock-screen.com-alarme .lock-tit,.lock-screen.com-alarme .lock-sub{display:none}
+  .lock-screen.com-alarme .lock-nome{order:-2;font-size:18px;margin:0 0 4px}
+  .lock-screen.com-alarme .lock-err{order:-1;margin:0 0 8px;font-size:16px;line-height:1.25;min-height:0}
+  .lock-screen.com-alarme #lockPwd{padding:7px;font-size:22px}
+  .lock-screen.com-alarme .lock-btn{margin-top:8px;padding:10px;min-height:44px}
+  /* com o teclado aberto (medAlarmeMedir: menos de 480 px à vista), tudo mais junto */
+  .lock-screen.com-alarme.baixa{padding:4px 14px}
+  .lock-screen.com-alarme.baixa .lock-nome{display:none}
+  .lock-screen.com-alarme.baixa .lock-box{padding:6px 12px}
+  .lock-screen.com-alarme.baixa .lock-err{margin:0 0 4px;line-height:1.2}
+  .lock-screen.com-alarme.baixa #lockPwd{padding:3px 7px}
+  .lock-screen.com-alarme.baixa .lock-btn{margin-top:6px;padding:8px}
   @keyframes despPiscaMed{0%,100%{background:var(--crm-critico)}50%{background:#d9584a}}
   /* legenda da ordem de servir — a lista não é alfabética, é por ordem de servir */
   .alm-legenda{background:var(--z-cream-warm);border:1.5px solid var(--line);border-radius:11px;padding:10px 14px;font-size:12.5px;color:var(--z-blue);margin-bottom:10px;line-height:1.7}
@@ -24958,9 +24986,12 @@ return { criar };
   // Registro "de fora" da ficha — usado pelo despertador (confirmarDoseDespertador), que pode
   // disparar mesmo com outro FILHOt (ou nenhum) aberto na tela. diaAlarme: o dia em que o alarme
   // abriu (6.47); sem ele, vale o dia da tela.
-  function registrarDoseAgendadaGlobal(it,doseId,diaAlarme){
-    if(!DB||!it) return;
-    if(typeof hospMedMovido==='function' && hospMedMovido(it, function(){ registrarDoseAgendadaGlobal(it, doseId, diaAlarme); })) return;   // 6.53 (K2): o remédio mudou de ficha numa troca de ficha
+  // op (6.132): só o toque no ALARME (medAlarmeRegistrar) manda. {pelo_alarme:true, gravando(reg), ok(reg), jaFeita(reg),
+  // falhou()}: a dose leva o campo `pelo_alarme`, por onde os outros aparelhos sabem a hora em que ela foi dada, e o alarme fica
+  // sabendo como terminou (o som volta quando não virou registro). diaAlarme não serve de sinal: a tela Medicação também o passa.
+  function registrarDoseAgendadaGlobal(it,doseId,diaAlarme,op){
+    if(!DB||!it){ if(op) op.falhou(); return; }
+    if(typeof hospMedMovido==='function' && hospMedMovido(it, function(){ registrarDoseAgendadaGlobal(it, doseId, diaAlarme, op); })) return;   // 6.53 (K2): o remédio mudou de ficha numa troca de ficha
     // A dose de Tyross de 29/08 entrou assinada como "Plantonista" — o papel, não a
     // pessoa. Dose de remédio sem responsável não é registro, é boato: bloqueia e pede o nome.
     const _quem=pessoaDoTurno();
@@ -24973,9 +25004,11 @@ return { criar };
           {botao:'Escrever meu nome'});
       }catch(e){ alert('Diga QUEM você é antes de registrar a dose — nome de pessoa, não o papel.'); }
       try{ renderMedAgendaHoje(); }catch(e){ /* redesenha para soltar o botão "Registrando…" */ }
+      if(op) op.falhou();
       return;
     }
     const reg={itemId:it.itemId,nome:it.nome,q:it.q,u:it.u,local:it.local||null,horario:it.horario,quem:_quem,ts:Date.now(),avulso:false};
+    if(op){ if(op.pelo_alarme) reg.pelo_alarme=true; op.gravando(reg); }
     // TRAVA DE DOSE DUPLA — achado 4 da varredura (04/set/2026). A zenrelia do Palito das
     // 08:04 foi registrada por Wandela E por Giulia: dois aparelhos, cada um sem saber do
     // outro, e o set() cego gravava por cima. Agora a dose é CLAMADA por transaction
@@ -24991,7 +25024,7 @@ return { criar };
     // dose de ontem dada durante o ADIAR não pode cair em hoje — a de hoje no mesmo horário ficaria "dada" e não tocaria.
     // Sem adiado nem alarme de outro dia, vale o dia da tela (C1).
     const _sk=it.key+'__'+doseId; var _diaOutro='';
-    try{ var _dT=dataKeyAtual(); if(!diaAlarme){ if(despMedSnoozeDia[_sk] && despMedSnoozeDia[_sk]<_dT) _diaOutro=despMedSnoozeDia[_sk]; else if(despMedNaTela===_sk && despMedAtualDia && despMedAtualDia<_dT) _diaOutro=despMedAtualDia; } }
+    try{ var _dT=dataKeyAtual(); if(!diaAlarme){ if(despMedSnoozeDia[_sk] && despMedSnoozeDia[_sk]<_dT) _diaOutro=despMedSnoozeDia[_sk]; else if(despMedNaTela===_sk && medAlarmeAtivo() && despMedAtualDia && despMedAtualDia<_dT) _diaOutro=despMedAtualDia; } }
     catch(e){ _diaOutro=''; } /* silencioso de propósito: sem o adiar carregado, vale o dia da tela */
     // Só fecha o alarme na tela que é DESTA dose, do mesmo dia (5ª rodada, R4-1): registrar outra dose pela ficha não
     // apaga o alarme de ontem que voltou com a tela em hoje (ele não volta sozinho depois de fechado).
@@ -25006,6 +25039,9 @@ return { criar };
       return _regGravado;
     }).then(function(res){
       const jaTinha=res&&res.snapshot?res.snapshot.val():null;
+      // 6.132: pelo alarme, sem registro de ninguém no nó (gravação recusada), ou só com o deste aparelho que o banco ainda não
+      // confirmou: nada foi registrado agora. O alarme diz, e o som volta; não é «já foi registrada».
+      if(op && !(res && res.committed) && (!jaTinha || medProvisoriaMinha(_diaLog, it.key, doseId, jaTinha))){ op.falhou(!!jaTinha); return; }
       // 6.58, 4ª rodada (R3-BAIXO-1 e R3-BAIXO-2 do QA): quem segura o registro é uma cópia cuja dose de origem foi anulada
       // (ela já vale como anulada na leitura: o alarme e o Plantão pedem a dose). A cópia recebe a marca da origem — a
       // anulação que a Gestão assinou — e o registro tenta de novo, uma vez: a cópia anulada vai para `anteriores`.
@@ -25014,7 +25050,7 @@ return { criar };
         return medLerNo(_Pdia).then(function(logD){
           logD=logD||{};
           var raiz=medDoseRaizAnulada(logD, doseId);
-          if(!raiz){ registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, jaTinha, _fecharSeDaDose); return; }
+          if(!raiz){ registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, jaTinha, _fecharSeDaDose, op); return; }
           // 5ª rodada (R4-BAIXO-1 do QA): a marca entra por transação no nó da dose, só se ele ainda é a MESMA cópia sem
           // marca (o mesmo espelho_de e o mesmo instante). Outro aparelho registrou primeiro: a recusa de sempre, com o
           // registro de agora. Outro aparelho já marcou a cópia: segue para o registro (a cópia anulada vai para anteriores).
@@ -25028,12 +25064,12 @@ return { criar };
             var agora=(rt && rt.snapshot && typeof rt.snapshot.val==='function')?rt.snapshot.val():null;
             var marcou=!!(rt && rt.committed && agora && agora.anulada && String(agora.espelho_de||'')===String(jaTinha.espelho_de||'') && Number(agora.ts)===Number(jaTinha.ts));
             var jaMarcada=!!(!marcou && agora && agora.anulada && String(agora.espelho_de||'')===String(jaTinha.espelho_de||'') && Number(agora.ts)===Number(jaTinha.ts));
-            if(agora && !marcou && !jaMarcada){ registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, agora, _fecharSeDaDose); return; }   // sem registro nenhum agora: segue para o registro
+            if(agora && !marcou && !jaMarcada){ registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, agora, _fecharSeDaDose, op); return; }   // sem registro nenhum agora: segue para o registro
             if(marcou){
               try{ if(typeof audit==='function') audit('medicacao-dose-anulada', (jaTinha.nome||'remédio')+' das '+(jaTinha.horario||'--:--')+': a cópia de uma dose anulada recebeu a anulação antes do registro novo',
                 {alvo:it.key, dose:doseId, origem:raiz.doseId, dia:_diaLog, completou:true, copias:1, por:raiz.anulada.por||''}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio */
             }
-            registrarDoseAgendadaGlobal(Object.assign({}, it, {__copiaCompletada:true}), doseId, diaAlarme);
+            registrarDoseAgendadaGlobal(Object.assign({}, it, {__copiaCompletada:true}), doseId, diaAlarme, op);
           });
         }).catch(function(e){
           // a leitura ou a marca falhou: nada foi registrado (não é «já foi assinada») — o alarme continua pedindo
@@ -25041,9 +25077,10 @@ return { criar };
           try{ zAlertao('NÃO CONSEGUI REGISTRAR A DOSE', ['A dose de '+(it.nome||'medicamento')+' das '+(it.horario||'--:--')+' NÃO foi registrada: '+zErroFrase(zErroMotivo(e, 'banco', '', {agora:true})),
             'Toque de novo em «Dei agora» (ou em «Dei o remédio» no alarme).'], {botao:'Entendi'}); }catch(x){} /* silencioso de propósito: a falha já foi para gravacao-FALHOU */
           try{ renderMedAgendaHoje(); }catch(x){} /* silencioso de propósito: redesenho de tela — solta o botão «Registrando…» */
+          if(op) op.falhou();
         });
       }
-      if(!res || !res.committed){ registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, jaTinha, _fecharSeDaDose); return; }
+      if(!res || !res.committed){ registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, jaTinha, _fecharSeDaDose, op); return; }
       // Item 8 — marca a dose em TODAS as fichas iguais deste FILHOt (mesmo remédio, mesma
       // dose, mesmo local, mesmo horário). Só roda quando ESTA assinatura venceu a trava —
       // senão o espelho da segunda pessoa gravava por cima do da primeira.
@@ -25069,29 +25106,33 @@ return { criar };
       // A dose dada pelo ALARME depois do horário seguro (a de ontem, e desde a 4ª rodada a de hoje também): a próxima
       // dose do mesmo remédio avisa (6.47, 2ª rodada). O «Dei agora» da ficha não marca (4ª rodada, QA3-B): ele
       // costuma registrar depois a dose dada na hora (o pedido do vigia da manhã).
-      try{ if(diaAlarme) medTardiaMarcar(it, doseId, _diaLog, reg.ts); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
+      // 6.132: o sinal é o `op`, e não o dia do alarme (a tela Medicação também o passa).
+      try{ if(op && op.pelo_alarme) medTardiaMarcar(it, doseId, _diaLog, reg.ts); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
       // A ficha aberta só recebe a dose quando é do mesmo dia do registro (a dose de ontem não
       // aparece dada na ficha de hoje).
       if(currentHosp && medAgendaKey(currentHosp)===it.key && dataKeyAtual()===_diaLog){ MED_AGENDA_LOG[doseId]=_regGravado; renderMedAgendaHoje(); }
       if(typeof audit==='function') audit('medicacao-dose',it.key,{pet:it.hospNome||'',med:it.nome,horario:it.horario,quem:reg.quem,assinou:reg.quem});
       try{ medTgAvisarDose(reg, it.hospNome||''); }catch(e){ _logFalhaGrav('telegram da dose '+doseId, e); }
       if(typeof descontarEstoquePorDose==='function') descontarEstoquePorDose(it.key,it.itemId,doseId,it.q,_diaLog); // Onda 2: desconta do estoque contável e projeta o fim (6.47: marcado no dia do registro)
-      _fecharSeDaDose();
+      if(!(op && op.ok(reg))) _fecharSeDaDose();
       // Pela ficha, no dia do adiado (5ª rodada, R4-2): solta o botão «Registrando…» (a linha da ficha é a dose do dia da
       // tela, que continua por dar) e diz onde a dose foi registrada, sem cobrir um alarme na tela.
       if(_diaOutro){
         try{ renderMedAgendaHoje(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
-        try{ if(!despMedNaTela){ var _hjD=zHojeISO(), _dtD=dataKeyAtual();
+        try{ if(!medAlarmeAtivo()){ var _hjD=zHojeISO(), _dtD=dataKeyAtual();
           zAlertao('DOSE REGISTRADA NO DIA DELA', ['A dose de '+(it.nome||'medicamento')+' das '+(it.horario||'--:--')+' '+medRotuloDia(_diaOutro, _hjD)+' foi registrada no dia dela.',
             'A das '+(it.horario||'--:--')+' '+((_dtD===_hjD) ? 'de hoje' : medRotuloDia(_dtD, _hjD))+' continua por dar.'], {ok:true}); } }
         catch(e){} /* silencioso de propósito: o registro já foi feito; o aviso é reforço */
       }
       if(typeof carregarMedAtrasadaGestora==='function') carregarMedAtrasadaGestora(); // dose registrada: some do alerta da Gestora sozinho
-    }).catch(function(e){ alert('Erro ao registrar a dose: '+e.message); });
+    }).catch(function(e){
+      if(op){ _logFalhaGrav('dose pelo alarme '+doseId, e); op.falhou(); return; }   // 6.132: o alarme diz que não registrou, e o som volta
+      alert('Erro ao registrar a dose: '+e.message);
+    });
   }
   // A dose já tinha registro quando a assinatura chegou (o caminho de sempre do registrarDoseAgendadaGlobal, separado na 4ª
   // rodada da 6.58 para o registro sobre a cópia de dose anulada voltar a ele quando a origem vale).
-  function registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, jaTinha, _fecharSeDaDose){
+  function registrarDoseJaFeita(it, doseId, diaAlarme, _diaLog, jaTinha, _fecharSeDaDose, op){
         // Alguém assinou primeiro: dizer QUEM e QUANDO — sem isso a segunda pessoa acha
         // que o botão falhou e tenta de novo (foi assim que virou dose dupla).
         var _hQ='';
@@ -25106,10 +25147,12 @@ return { criar };
         try{ delete despMedOntemPend[it.key+'__'+doseId]; }catch(e){} /* silencioso de propósito: sem a lista da dose de ontem carregada, não há o que tirar */
         // Assinada depois do teto em outro aparelho, quando este tentou pelo ALARME da mesma dose: a próxima dose do
         // mesmo remédio avisa (6.47, 2ª rodada). Pela ficha, não (4ª rodada, QA3-B: só o alarme marca).
-        try{ if(diaAlarme && jaTinha && jaTinha.ts) medTardiaMarcar(it, doseId, _diaLog, jaTinha.ts); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
+        // 6.132: só se foi o ALARME de lá que registrou (`pelo_alarme`); a registrada pela ficha tem o aviso dela (T14).
+        try{ if(jaTinha && jaTinha.pelo_alarme && jaTinha.ts) medTardiaMarcar(it, doseId, _diaLog, jaTinha.ts); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
         if(currentHosp && medAgendaKey(currentHosp)===it.key && jaTinha && dataKeyAtual()===_diaLog){ MED_AGENDA_LOG[doseId]=jaTinha; }
         try{ renderMedAgendaHoje(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
         _fecharSeDaDose();
+        if(op) op.jaFeita(jaTinha);
   }
   // PURA (4ª rodada): a dose de origem anulada de uma cópia, seguindo a cadeia `espelho_de` no registro do dia — {doseId,
   // anulada} da primeira anulada, ou null quando a origem vale (ou não está no registro).
@@ -25211,7 +25254,8 @@ return { criar };
     return {devolve:true, q:q, de:base, para:para, txt:'o estoque: volta '+(fmtQtd(r.q, r.u||it.u)||mcrQtdTexto(q))+': de '+mcrQtdTexto(base)+' para '+mcrQtdTexto(para)};
   }
   // PURA (AC1.2, AC1.5): o que o alarme faz com a dose anulada — a régua da 6.47, chamada e não copiada. Hoje, o
-  // alarme pede a dose (sem limite de atraso, como sempre); ontem, só dentro da janela (medOntemNaJanela).
+  // alarme pede a dose (sem limite de atraso, como sempre), menos quando a seguinte do mesmo remédio já chegou ou já foi dada
+  // (6.132, medUmaPorVez; o.log: o registro do dia, {ficha:{doseId:registro}}); ontem, só dentro da janela (medOntemNaJanela).
   function medDoseCascataAlarme(o){
     o=o||{}; var r=o.reg||{}, it=o.item||null, dia=String(o.dia||''), hoje=String(o.hoje||''), hr=String(r.horario||'');
     if(r.avulso) return 'o alarme: a dose avulsa não tem alarme a voltar';
@@ -25223,6 +25267,9 @@ return { criar };
     if(dia===hoje){
       if(!vale(hoje)) return 'o alarme não volta a pedir esta dose: o remédio não é mais dado hoje neste horário';
       var m=minutosAte(hr);
+      // 6.132 (resposta 106): a dose seguinte do mesmo remédio já chegou ou já foi dada — o alarme não manda dar esta (medUmaPorVez)
+      var itA={key:o.key, itemId:itemIdQ, horario:hr}, uA=medUmaPorVez(itA, dia, ((it&&it.horarios)||[]).map(function(h){ return {key:o.key, itemId:itemIdQ, horario:h}; }), o.log||null, Number(o.agora)||Date.now());
+      if(uA.anterior) return 'O alarme não manda dar esta dose: já chegou a hora da dose das '+uA.seguinte.horario+' deste remédio. Fale com '+MED_GESTAO_MARCIA+' sobre ela.';
       return (m!==null && m>0) ? ('o alarme pede esta dose no horário dela ('+hr+')'+pela)
         : ('O alarme volta a pedir esta dose agora'+pela+' (o horário dela, '+hr+', já passou; o alarme só para quando alguém registrar)');
     }
@@ -25329,7 +25376,7 @@ return { criar };
       var item=r.itemId?(itens[r.itemId]||null):null, grupo=medDoseGrupo(log, principal);
       var copias=grupo.filter(function(d){ return d!==principal && medDoseValendo(log[d]); }).map(function(d){ return {doseId:d, reg:log[d]}; });
       var copiasItens=copias.map(function(c){ return {itemId:c.reg.itemId, item:c.reg.itemId?(itens[c.reg.itemId]||null):null}; });
-      var o={reg:r, doseId:principal, item:item, copias:copias, copiasItens:copiasItens, dia:dia, hoje:hoje, agora:Date.now(), fila:MED_AGENDA_TODOS||[], key:key, hospNome:nomeH};
+      var o={reg:r, doseId:principal, item:item, copias:copias, copiasItens:copiasItens, dia:dia, hoje:hoje, agora:Date.now(), fila:MED_AGENDA_TODOS||[], key:key, hospNome:nomeH, log:(function(){ var l={}; l[key]=log; return l; })()};
       return corrAbrir({acao:'anular', nivel:'gestao', genero:'f', titulo:'Desfazer esta dose', oque:medDoseOque(r, nomeH), tela:MED_TELA_PLANTAO,
         original:{caminho:P+'/'+principal, id:principal}, estado:'dada', cascata:medDoseCascata(o), aviso:MED_ANULAR_AVISO,
         gravar:function(reg){ return medDoseAnularGravar({key:key, dia:dia, principal:principal, vista:r, nomeH:nomeH, reg:reg}); }});
@@ -25385,7 +25432,7 @@ return { criar };
       c.faltam.forEach(function(d){ log2[d]=Object.assign({}, c.log[d], {anulada:marca}); });
       medDoseLembrar(c.key, c.dia, log2, c.faltam);
       var copiasItens=c.faltam.map(function(d){ var x=c.log[d]||{}; return {itemId:x.itemId, item:x.itemId?((c.itens||{})[x.itemId]||null):null}; });
-      var alarme=medDoseCascataAlarme({reg:r, item:r.itemId?((c.itens||{})[r.itemId]||null):null, copiasItens:copiasItens, dia:c.dia, hoje:c.hoje, agora:Date.now(), fila:MED_AGENDA_TODOS||[], key:c.key});
+      var alarme=medDoseCascataAlarme({reg:r, item:r.itemId?((c.itens||{})[r.itemId]||null):null, copiasItens:copiasItens, dia:c.dia, hoje:c.hoje, agora:Date.now(), fila:MED_AGENDA_TODOS||[], key:c.key, log:(function(){ var l={}; l[c.key]=c.log; return l; })()});
       try{ if(typeof audit==='function') audit('medicacao-dose-anulada', (r.nome||'remédio')+' das '+(r.horario||'--:--')+' de '+c.nomeH+': as cópias que faltavam ('+c.faltam.length+') receberam a anulação feita por '+(marca.por||'-'),
         {alvo:c.key, pet:c.nomeH, med:r.nome||'', horario:r.horario||'', dia:c.dia, dose:c.principal, copias:c.faltam.length, completou:true, por:marca.por||''}); }
       catch(e){} /* silencioso de propósito: o audit() tem bolso próprio */
@@ -34223,7 +34270,7 @@ return { criar };
       // ALARME NA TELA NÃO É APARELHO PARADO (QA57, 01/out/2026): a dose das 23h55 que ninguém
       // respondeu toca com a tela trancada; recarregar a página a apagaria, e ela não voltaria.
       // Vale para a recarga da versão nova também (o mesmo furo existia desde 08/set).
-      if(despMedNaTela || despNaTela) return '';
+      if(medAlarmeAtivo() || despNaTela) return '';   // 6.132: o «Já dado» e o «Este alarme fechou» não são alarme
       // O adiado que ainda não voltou também não (2ª rodada do QA da 6.32): a recarga apagaria o adiar.
       if(typeof zDiaAdiadoAtivo==='function' && zDiaAdiadoAtivo(Date.now())) return '';
       if(!inatLogado()) return 'na porta de entrada';
@@ -34269,8 +34316,8 @@ return { criar };
         var _adNd=false; try{ _adNd=medAdiadoVoltaNaoDar(Date.now()); }catch(e){ _adNd=false; } /* silencioso de propósito: na dúvida, o texto de sempre */
         zEscolha('HÁ UM REMÉDIO ADIADO',
           ['Um alarme de remédio foi adiado e ainda não voltou. Atualizar agora apaga o adiar, e a dose não toca de novo.',
-           _adNd ? 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com a veterinária); depois, atualize.'
-             : 'Espere o alarme voltar e registre a dose; depois, atualize.'],
+           _adNd ? 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com '+MED_GESTAO_MARCIA+'); depois, atualize.'
+             : 'Espere o alarme voltar e responda a ele; depois, atualize.'],
           [{t:'Esperar o alarme', cor:'#234D67', fn:function(){}},
            {t:'Atualizar mesmo assim', cor:'#6b5f4b', fn:function(){ __diaForcarAgora=true; aplicarVersaoNova(); }}]);
         return;
@@ -34280,7 +34327,7 @@ return { criar };
       // fala do som também (3ª rodada, achado baixo do caçador). Antes, a da madrugada dizia «O alarme de
       // remédio já está no dia de hoje», e «Atualizar mesmo assim» apagava o alarme de ontem sem a pergunta dele.
       var _ontemNaTela0=false;
-      try{ _ontemNaTela0=!!(despMedNaTela && despMedAtualDia && despMedAtualDia<zHojeISO()); }catch(e){ _ontemNaTela0=false; } /* silencioso de propósito: sem o alarme carregado, vale a pergunta da madrugada */
+      try{ _ontemNaTela0=!!(medAlarmeAtivo() && despMedAtualDia && despMedAtualDia<zHojeISO()); }catch(e){ _ontemNaTela0=false; } /* silencioso de propósito: sem o alarme carregado, vale a pergunta da madrugada */
       // DE MADRUGADA, no celular de quem recebe o alarme (QA da 6.32): atualizar agora apaga o
       // toque que libera o som. Pergunta antes; quem quiser, atualiza.
       if(typeof appDiaVelho==='function' && appDiaVelho() && !__diaRecarregando && !__diaForcarAgora && !_ontemNaTela0
@@ -34308,9 +34355,9 @@ return { criar };
         // tela em ontem, qualquer alarme na tela é de uma dose de ontem. O texto só afirma o que o
         // aparelho sabe (crítica C3): conferindo, não diz que falta registro. Com a tela já em hoje
         // («Ir para hoje mesmo assim», 2ª rodada), o alarme de ontem que continua na tela também.
-        var _ontemNaTela=!!(despMedNaTela && despMedAtualDia && despMedAtualDia<zHojeISO());
+        var _ontemNaTela=!!(medAlarmeAtivo() && despMedAtualDia && despMedAtualDia<zHojeISO());
         var _on=(!__diaRecarregando && !__diaForcarAgora && typeof zDiaOntemEstado==='function' && (medDiaVelhoAuto() || _ontemNaTela) && typeof zEscolha==='function')
-          ? (despMedNaTela ? 'tocando' : zDiaOntemEstado(Date.now())) : '';
+          ? (medAlarmeAtivo() ? 'tocando' : zDiaOntemEstado(Date.now())) : '';
         if(_on){
           var _forcar={t:'Atualizar mesmo assim', cor:'#6b5f4b', fn:function(){ __diaForcarAgora=true; aplicarVersaoNova(); }};
           var _abrir=function(){ try{ checarDespertadorMed(); }catch(e2){} /* silencioso de propósito: o vigia de 15 s abre o alarme de novo */ };
@@ -34330,7 +34377,7 @@ return { criar };
                 ? 'O alarme de uma dose de remédio de ontem está na tela.'
                 : 'Uma dose de remédio de ontem ainda não tem registro neste aparelho, e o alarme dela vai abrir agora.')
                 +' Atualizar agora apaga o alarme, e a dose não toca de novo.',
-               _nd ? (_nd+' No alarme, toque em «Entendi — não vou dar» (ou em «Dei o remédio», se a veterinária mandar dar); depois, atualize.')
+               _nd ? (_nd+' No alarme, toque em «Entendi — não vou dar» (ou em «Dei o remédio», se '+MED_GESTAO_MARCIA+' mandar dar); depois, atualize.')
                  : 'Dê o remédio e toque em «Dei o remédio»; depois, atualize.'];
             // De madrugada, com a tela em hoje, esta pergunta vem no lugar da do som: fala dele também.
             try{ if(_ontemNaTela0 && ehHojeAua() && typeof zDiaSegurarNoite==='function' && zDiaSegurarNoite()) _lf.push('Atualizar agora também pode deixar o alarme de remédio sem som: o celular só libera o som depois de um toque na página.'); }
@@ -34399,7 +34446,7 @@ return { criar };
     return false;
   }
   function zDiaTrabalhoAberto(){
-    try{ if(despMedNaTela || despNaTela) return 'alarme na tela'; }catch(e){} /* silencioso de propósito: sem o despertador carregado, não há alarme na tela */
+    try{ if(medAlarmeAtivo() || despNaTela) return 'alarme na tela'; }catch(e){} /* silencioso de propósito: sem o despertador carregado, não há alarme na tela */
     if(zDiaCheckinAberto()) return 'check-in aberto';
     try{ if(typeof almocoEmUso==='function' && almocoEmUso()) return 'almoço'; }catch(e){} /* silencioso de propósito: sem a tela do almoço, não há almoço aberto */
     try{ if(navigator && navigator.onLine===false) return 'sem internet'; }catch(e){} /* silencioso de propósito: sem a informação, vale a regra do parado */
@@ -34415,7 +34462,7 @@ return { criar };
     if(zDiaAdiadoAtivo(Date.now())) return 'faixa';
     // A dose de ontem que ninguém viu (6.47): recarregar agora apagaria o alarme dela. Vale para o
     // celular parado na mesa, trancado, de volta do bolso e com a ficha aberta.
-    if(zDiaOntemPendente(Date.now())){ try{ if(!despMedNaTela) checarDespertadorMed(); }catch(e){} /* silencioso de propósito: o vigia de 30 s confere de novo */ return 'faixa'; }
+    if(zDiaOntemPendente(Date.now())){ try{ if(!medAlarmeAtivo()) checarDespertadorMed(); }catch(e){} /* silencioso de propósito: o vigia de 30 s confere de novo */ return 'faixa'; }
     // O celular da plantonista não recarrega de madrugada (6.32) — SÓ quando a tela já passou para
     // hoje (QA da 6.32): com a ficha aberta ou outra data escolhida, a tela não passou, e segurar
     // a recarga deixaria o aparelho parado sem alarme nenhum até as 6h.
@@ -34487,6 +34534,12 @@ return { criar };
   // sem resposta do registro de ontem, a espera acaba em 2 min (lição 32-1 da 6.32: segurar
   // quando o alarme não pode tocar cala as doses do dia novo).
   var MED_ONTEM_TETO_MS=3*60*60*1000, MED_ONTEM_CONF_MS=2*60*1000;
+  // COM QUEM A PLANTONISTA FALA (6.132; Adriana, 29/12/2026, resposta 99: «não se confirma com veterinário nem acesso
+  // temos», «pode falar com a gestão a Márcia!»). Um lugar só, com o artigo: trocar aqui muda todos os textos.
+  // MED_GESTAO_MARCIA é a do alarme do plantão e das perguntas da faixa do dia.
+  var MED_GESTAO='a Gestão', MED_GESTAO_MARCIA=MED_GESTAO+' (Márcia)';
+  // A dose de hoje passa a ser «atrasada» aos 30 minutos (6.132): só muda o texto e a ordem da fila; não proíbe nada.
+  var MED_ATRASADA_MIN=30;
   // A PÁGINA QUE VOLTA (crítica C4): descongelada, de volta do bolso ou com o relógio que pulou, ela
   // traz o registro em memória de ANTES de dormir — a outra plantonista pode ter dado a dose nesse
   // meio-tempo. O alarme de ontem só abre depois de o banco voltar a conversar (.info/connected) e
@@ -34579,7 +34632,7 @@ return { criar };
     try{
       if(!(medDiaVelhoAuto() && papelRecebeAlarmeMed())) return false;
       var ag=Date.now();
-      var naTela=!!(despMedNaTela && !(despMedAtual && medDespTextos(despMedAtual, despMedAtualDia, ag).passou));
+      var naTela=!!(medAlarmeAtivo() && !(despMedAtual && medDespTextos(despMedAtual, despMedAtualDia, ag).passou));
       return !!(naTela || zDiaOntemPendente(ag));
     }catch(e){ return false; } /* silencioso de propósito: na dúvida, a entrada abre no dia de hoje, como sempre */
   }
@@ -34611,7 +34664,7 @@ return { criar };
   // espera por ela), a conferência do alarme.
   function medOntemReconferir(){
     try{ zDiaTelaAvancar(); }catch(e){} /* silencioso de propósito: o vigia de 15 s tenta de novo */
-    try{ if(!despMedNaTela) checarDespertadorMed(); }catch(e){} /* silencioso de propósito: o vigia de 30 s confere de novo */
+    try{ if(!medAlarmeAtivo()) checarDespertadorMed(); }catch(e){} /* silencioso de propósito: o vigia de 30 s confere de novo */
   }
   // O registro em memória já vale para abrir o alarme de ontem?
   function medOntemSincronizado(agora){
@@ -34671,7 +34724,7 @@ return { criar };
       var d=new Date(destino), p=function(x){ return String(x).padStart(2,'0'); };
       if(d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate())!==zHojeISO()) return false;
       if(typeof zEscolha!=='function' || !zDiaOntemSegura()) return false;
-      est=despMedNaTela ? 'responder' : zDiaOntemEstado(Date.now());
+      est=medAlarmeAtivo() ? 'responder' : zDiaOntemEstado(Date.now());
     }catch(e){ return false; } /* silencioso de propósito: na dúvida, a data muda como sempre mudou */
     var _ir={t:'Ir para hoje mesmo assim', cor:'#6b5f4b', fn:function(){ ir(); }};
     // O que «Ir para hoje mesmo assim» faz com a dose de ontem que ainda nem abriu o alarme (o caso
@@ -34706,7 +34759,7 @@ return { criar };
   // para responder); a dose de ontem na janela abre pela conferência.
   function medOntemResponder(){
     try{
-      if(despMedNaTela) return;
+      if(medAlarmeAtivo()) return;
       var ag=Date.now();
       Object.keys(despMedSnoozePend||{}).forEach(function(k){ if(despMedSnooze[k]>ag){ despMedSnooze[k]=ag; despMedSnoozePend[k]=ag; } });
       checarDespertadorMed();
@@ -34739,7 +34792,7 @@ return { criar };
     if(__medOutroDiaLendo && ag-__medOutroDiaLendo<60000) return false;      // conferência em curso (rede lenta)
     __medOutroDiaLendo=ag;
     var dia=despMedSnoozeDia[sk], it=despMedSnoozeIt[sk], doseId=magDoseId(it.itemId, it.horario);
-    var abrir=function(){ if(!despMedNaTela && dataKeyAtual()===hoje && ehHojeAua()) mostrarDespertadorMed(it, doseId, dia); };
+    var abrir=function(){ if(medTelaLivre() && dataKeyAtual()===hoje && ehHojeAua()) mostrarDespertadorMed(it, doseId, dia); };
     DB.ref('auaulandia/medicacao-log/'+dia+'/'+it.key+'/'+doseId).once('value').then(function(sn){
       __medOutroDiaLendo=0;
       var v=null;
@@ -34747,7 +34800,7 @@ return { criar };
       var soltar=function(){
         // Dada, aqui ou em outro aparelho: o adiado acabou (não é descarte, a dose tem registro). A hora desse
         // registro não marca a próxima dose (4ª rodada, QA3-B): só o «Dei o remédio» do alarme marca.
-        medAdiadoSoltar(sk); delete despMedSnoozePend[sk]; if(!despMedNaTela) checarDespertadorMed();
+        medAdiadoSoltar(sk); delete despMedSnoozePend[sk]; if(!medAlarmeAtivo()) checarDespertadorMed();
       };
       if(medDoseValendo(v)){   // 6.58: a dose anulada não fecha o adiado
         if(!v.espelho_de){ soltar(); return; }
@@ -34829,9 +34882,9 @@ return { criar };
   // do descarte e, com um alarme aberto, na primeira batida sem alarme. O rastro na auditoria sai na hora do descarte.
   var __medDescarteAviso=[];
   function medAdiadoMostrarDescarte(){
-    if(!__medDescarteAviso.length || despMedNaTela) return false;
+    if(!__medDescarteAviso.length || medAlarmeAtivo()) return false;
     var ls=__medDescarteAviso.splice(0, __medDescarteAviso.length);
-    try{ zAlertao('ALARME ADIADO QUE NÃO VOLTA', ls.concat(['Nada foi registrado. Se a dose ainda for necessária, fale com a veterinária.']), {botao:'Entendi'}); }
+    try{ zAlertao('ALARME ADIADO QUE NÃO VOLTA', ls.concat(['Nada foi registrado. Se a dose ainda for necessária, fale com '+MED_GESTAO_MARCIA+'.']), {botao:'Entendi'}); }
     catch(e){ try{ alert(ls.join(' ')); }catch(e2){} /* silencioso de propósito: sem tela de aviso, o rastro na auditoria fica */ }
     return true;
   }
@@ -34874,24 +34927,139 @@ return { criar };
   // naoDar: o alarme diz «não dê» (passou do teto, ou a dose anterior do mesmo remédio foi tarde); aí
   // o segundo botão é «Entendi — não vou dar», e não o ADIAR.
   var MED_ONTEM_BEIRA_MS=30*1000;
-  var MED_TX_PASSOU='Passou do horário seguro desta dose: não dê sem falar com a veterinária.',
-      MED_TX_BEIRA='Está no limite do horário seguro desta dose: não dê sem falar com a veterinária.';
-  function medDespTextos(it, dia, agora){
-    var out={quando:String((it && it.horario)||''), atraso:'', instr:'Dê o remédio agora — este alarme não desaparece sozinho.', passou:false, naoDar:false};
-    var hoje=zHojeISO();
+  var MED_TX_PASSOU='Passou do horário seguro desta dose: não dê sem falar com '+MED_GESTAO_MARCIA+'.',
+      MED_TX_BEIRA='Está no limite do horário seguro desta dose: não dê sem falar com '+MED_GESTAO_MARCIA+'.';
+  // 6.132 (Adriana, 29/12/2026). A dose de HOJE que passou da hora AINDA É DADA (resposta 99: «ela ainda da o remédio»): a
+  // partir de MED_ATRASADA_MIN o texto diz há quanto tempo e manda ver antes se alguém já deu; o atraso, sozinho, nunca diz
+  // «não dê». A exceção é a segunda dose do MESMO remédio (resposta 106: «somente a da hora», «não as duas - senão é
+  // superdosagem»): quem decide é medUmaPorVez, e aqui só se escreve o caso.
+  //   caso: T7 (de ontem, passada do limite) · T4 (a seguinte já foi dada) · T5 (a anterior foi dada tarde, perto desta) ·
+  //   T14 (a anterior foi registrada fora do alarme, perto desta) · T3 (duas esperando) · T2 (atrasada) · T1 (na hora) · T6 (de
+  //   ontem, no limite). Vale o primeiro desta ordem. citadas: as doses sem registro que o texto mostrou ([{horario, doseId}]).
+  //   log: o registro do dia ({ficha:{doseId:registro}}); sem ele, o que a última batida leu; sem leitura, não se afirma nada
+  //   sobre as outras doses.
+  function medDespTextos(it, dia, agora, log){
+    var out={quando:String((it && it.horario)||''), atraso:'', instr:'Dê o remédio agora — este alarme não desaparece sozinho.', passou:false, naoDar:false, caso:'T1', citadas:[]};
+    var hoje=zHojeISO(), ts=medDoseTsNoDia(dia, it && it.horario);
     if(dia && hoje && dia<hoje){
-      var rot=medRotuloDia(dia, hoje), ts=medDoseTsNoDia(dia, it && it.horario), beira=false;
-      out.quando+=' '+rot;
+      var rot=medRotuloDia(dia, hoje), beira=false;
+      out.quando+=' '+rot; out.caso='T6';
       if(ts!==null){
         var atr=agora-ts, teto=medOntemTeto(it, MED_AGENDA_TODOS);
         out.atraso=' — '+medAtrasoTexto(atr); out.passou=atr>teto-MED_ONTEM_BEIRA_MS; beira=out.passou && atr<=teto;
       }
-      out.instr=out.passou ? (beira ? MED_TX_BEIRA : MED_TX_PASSOU)
-        : ('Dose '+rot+': confira se ninguém deu antes de dar. Se ninguém deu, dê o remédio agora — este alarme não desaparece sozinho.');
+      if(out.passou){ out.instr=beira ? MED_TX_BEIRA : MED_TX_PASSOU; out.naoDar=true; out.caso='T7'; return out; }
+      out.instr='Dose '+rot+': confira se ninguém deu antes de dar. Se ninguém deu, dê o remédio agora — este alarme não desaparece sozinho.';
+      var _tO=medTardiaAviso(it, dia, agora); if(_tO){ out.instr=_tO; out.naoDar=true; out.caso='T5'; }
+      return out;
     }
-    if(!out.passou){ var _t=medTardiaAviso(it, dia, agora); if(_t) out.instr=_t; out.naoDar=!!_t; }
-    else out.naoDar=true;
+    if(!it) return out;
+    if(log===undefined) log=medLogDaBatida(dia);
+    var u=medUmaPorVez(it, dia, MED_AGENDA_TODOS, log, agora), tarde=(ts!==null && agora-ts>=MED_ATRASADA_MIN*60000);
+    if(tarde) out.atraso=' — '+medAtrasoTexto(agora-ts);
+    if(u.anterior && !u.esperando){ out.instr=medTxJaDada(it.horario, u.seguinte); out.naoDar=true; out.caso='T4'; return out; }
+    var tardia=medTardiaAviso(it, dia, agora), perto=tardia ? null : medRegistradaPerto(it, dia, log);
+    if(tardia){ out.instr=tardia; out.naoDar=true; out.caso='T5'; }
+    else if(perto){
+      out.instr='A das '+perto.horario+' foi registrada às '+medHoraTs(perto.reg.ts)+'. Se foi dada há pouco, fale com '+MED_GESTAO_MARCIA+' antes de dar esta. Se foi dada na hora certa, dê esta agora.';
+      out.caso='T14';
+    }
+    if((tardia || perto) && u.antes.length){ out.instr+=medTxSemRegistro(u.antes); out.citadas=u.antes; }
+    if(tardia || perto) return out;
+    if(u.antes.length){ out.instr=medTxDuasDoses(it.horario, u.antes, tarde); out.citadas=u.antes; out.caso='T3'; return out; }
+    if(tarde){ out.instr='Remédio atrasado. Veja se alguém já deu. Se ninguém deu, dê agora. Na dúvida, fale com '+MED_GESTAO_MARCIA+'.'; out.caso='T2'; }
     return out;
+  }
+  // ===== UMA DOSE POR VEZ DO MESMO REMÉDIO (6.132, resposta 106 da Adriana, 29/12/2026) ==============================
+  // «somente a da hora / não as duas - senão é superdosagem». A regra mora SÓ aqui, com os textos dela logo abaixo: a fila
+  // (medGrupoDaDose), o alarme na tela, o texto (medDespTextos), o adiado e o «Desfazer esta dose» perguntam. PURA.
+  //   it: {key, itemId, horario}; dia: 'AAAA-MM-DD' (só o de hoje tem a regra); agenda: a fila do dia ([{key, itemId, horario}]);
+  //   log: o registro do dia ({ficha:{doseId:registro}}); sem ele (null), a resposta é neutra; agora: em ms.
+  // Devolve {anterior, esperando, seguinte, antes}:
+  //   anterior: esta dose não manda dar, porque a de um horário posterior do mesmo item já foi registrada, ou já chegou
+  //     (faltam DESP_ANTES_MIN minutos ou menos); esperando: é a posterior que chegou e ainda espera resposta (o alarme é o
+  //     dela, e esta não abre); senão, a posterior já foi dada (o alarme desta só avisa: medTxJaDada);
+  //   seguinte: essa dose posterior ({horario, doseId, reg}); antes: as doses sem registro que esta cita, só as que ficaram
+  //     DEPOIS da última registrada antes dela (a mais velha já foi tratada no alarme daquela).
+  function medUmaPorVez(it, dia, agenda, log, agora){
+    var out={anterior:false, esperando:false, seguinte:null, antes:[]}, m0=medMinutosDe(it && it.horario);
+    if(m0===null || !log || dia!==zHojeISO()) return out;
+    var doses={}, daFicha=log[it.key]||{}, pre=String(it.itemId)+'_';
+    (agenda||[]).forEach(function(x){
+      if(!x || x.key!==it.key || x.itemId!==it.itemId) return;
+      var m=medMinutosDe(x.horario); if(m!==null && m!==m0) doses[m]={min:m, horario:String(x.horario), doseId:magDoseId(x.itemId, x.horario), reg:null};
+    });
+    // pelo registro do dia, também o horário que já saiu da agenda
+    Object.keys(daFicha).forEach(function(d){
+      if(d.indexOf(pre)!==0 || !/^\d{1,2}-\d{2}$/.test(d.slice(pre.length)) || !medDoseValendo(daFicha[d])) return;
+      var h=medHoraHHMM(d.slice(pre.length).replace('-',':')), m=medMinutosDe(h); if(m===null || m===m0) return;
+      doses[m]={min:m, horario:h, doseId:d, reg:daFicha[d]};
+    });
+    var l=Object.keys(doses).map(function(k){ return doses[k]; }).sort(function(a,b){ return a.min-b.min; });
+    var chegou=function(x){ var t=medDoseTsNoDia(dia, x.horario); return t!==null && t-agora<=DESP_ANTES_MIN*60000; };
+    var dadaDepois=null, espera=null, dadaAntes=-1;
+    l.forEach(function(x){
+      if(x.min>m0){ if(x.reg){ dadaDepois=x; espera=null; } else if(chegou(x)) espera=x; }   // a posterior sem registro só espera se nenhuma depois dela foi dada
+      else if(x.reg) dadaAntes=x.min;
+    });
+    if(espera || dadaDepois){ out.anterior=true; out.esperando=!!espera; out.seguinte=espera||dadaDepois; }
+    out.antes=l.filter(function(x){ return x.min<m0 && x.min>dadaAntes && !x.reg; }).map(function(x){ return {horario:x.horario, doseId:x.doseId}; });
+    return out;
+  }
+  function medHoraTs(ts){ var d=new Date(ts), p=function(x){ return String(x).padStart(2,'0'); }; return (ts && !isNaN(d.getTime())) ? (p(d.getHours())+':'+p(d.getMinutes())) : ''; }
+  function medTxHoras(l){ var h=l.map(function(x){ return x.horario; }); return h.length<2 ? (h[0]||'') : (h.slice(0,-1).join(', ')+' e '+h[h.length-1]); }
+  function medTxDuasDoses(h, antes, tarde){
+    var hs=medTxHoras(antes), uma=antes.length===1;
+    return (tarde ? ('Remédio atrasado. Veja se alguém já deu a das '+h+'. Se ninguém deu, dê só uma dose: a das '+h+'. ') : ('Dê só uma dose: a das '+h+'. '))
+      +(uma ? ('A das '+hs+' ficou sem registro. Não dê as duas. Fale com '+MED_GESTAO_MARCIA+' sobre a das '+hs+'.')
+        : ('As das '+hs+' ficaram sem registro. Não dê mais de uma. Fale com '+MED_GESTAO_MARCIA+' sobre elas.'));
+  }
+  function medTxJaDada(h, seguinte){
+    var hd=medHoraTs(seguinte && seguinte.reg && seguinte.reg.ts);
+    return 'Não dê a das '+h+': este remédio já foi dado'+(hd ? (' às '+hd) : '')+'. Fale com '+MED_GESTAO_MARCIA+' sobre a das '+h+'.';
+  }
+  function medTxSemRegistro(antes){
+    return (antes.length===1) ? (' A das '+medTxHoras(antes)+' ficou sem registro: fale sobre ela também.') : (' As das '+medTxHoras(antes)+' ficaram sem registro: fale sobre elas também.');
+  }
+  // A vez da dose de hoje na fila: 1, a da hora; 2, a atrasada (MED_ATRASADA_MIN); 3, a que só avisa «já foi dado»; 0, não abre
+  // (falta mais que DESP_ANTES_MIN, ou a dose seguinte do mesmo remédio já chegou e o alarme é o dela).
+  function medGrupoDaDose(it, dia, log, agora){
+    var m=minutosAte(it && it.horario); if(m===null || m>DESP_ANTES_MIN) return 0;
+    var u=medUmaPorVez(it, dia, MED_AGENDA_TODOS, log, agora);
+    if(u.anterior) return u.esperando ? 0 : 3;
+    return (m<=-MED_ATRASADA_MIN) ? 2 : 1;
+  }
+  // A dose de hoje que toca agora: a do grupo mais urgente e, no grupo, a do horário mais cedo. A já dada não segura mais nada
+  // (sai do adiado pendente); a respondida com «Entendi — não vou dar» e a que ainda espera o ADIAR ficam de fora.
+  function medFilaEscolher(fila, log, dia, agora){
+    var melhor=null;
+    (fila||[]).slice().sort(function(a,b){ return (a.horario||'').localeCompare(b.horario||''); }).forEach(function(it){
+      var doseId=magDoseId(it.itemId,it.horario), sk=it.key+'__'+doseId;
+      if(log && log[it.key] && log[it.key][doseId]){ delete despMedSnoozePend[sk]; return; }
+      if(medNaoDarFeito(dia, sk)) return;
+      if(despMedSnooze[sk] && agora<despMedSnooze[sk]) return;   // adiado — aguarda os 5 min
+      var g=medGrupoDaDose(it, dia, log, agora);
+      if(g && (!melhor || g<melhor.g)) melhor={it:it, doseId:doseId, sk:sk, g:g};
+    });
+    return melhor;
+  }
+  // O registro do dia que a última batida leu (só na memória): o texto que muda entre as batidas consulta este, sem ler o banco.
+  var MED_LOG_BATIDA=null;
+  function medLogDaBatida(dia){ return (MED_LOG_BATIDA && MED_LOG_BATIDA.dia===dia) ? MED_LOG_BATIDA.log : null; }
+  // A anterior do mesmo remédio registrada tarde FORA do alarme (o «Dei agora» da ficha ou da tela Medicação) e perto desta, no
+  // mesmo dia (6.132, T14): o app não sabe se foi dada naquela hora ou só anotada depois. A mesma conta de medTardiaMarcar e de
+  // medTardiaAviso; aqui não se diz para não dar (o «não dê» falso faria pular uma dose devida: 6.47, QA3-B).
+  function medRegistradaPerto(it, dia, log){
+    var ts=medDoseTsNoDia(dia, it && it.horario), pre=String(it && it.itemId)+'_', achou=null; if(ts===null || !log || dia!==zHojeISO()) return null;
+    var daFicha=log[it.key]||{};
+    Object.keys(daFicha).forEach(function(d){
+      var r=daFicha[d]; if(d.indexOf(pre)!==0 || !/^\d{1,2}-\d{2}$/.test(d.slice(pre.length)) || !medDoseValendo(r) || r.pelo_alarme || !r.ts) return;
+      var h=medHoraHHMM(d.slice(pre.length).replace('-',':')), t0=medDoseTsNoDia(dia, h); if(t0===null || t0>=ts) return;
+      var teto=medOntemTeto({key:it.key, itemId:it.itemId, horario:h}, MED_AGENDA_TODOS);
+      if(r.ts-t0<=teto || ts-r.ts>teto) return;
+      if(!achou || r.ts>achou.reg.ts) achou={horario:h, doseId:d, reg:r};
+    });
+    return achou;
   }
   // A cada batida (checarDespertadorMed), o alarme na tela acompanha o relógio. Só troca o texto que
   // mudou: os botões não saem do lugar (lição da 6.32: o botão que pula faz o toque cair atrás).
@@ -34899,6 +35067,8 @@ return { criar };
   // no mesmo lugar. O que o botão faz segue o texto que ele mostra (despMedNaoDar muda junto com o texto).
   function medDespRedesenhar(agora){
     if(!despMedNaTela || !despMedAtual) return '';
+    medAlarmeLinhas();
+    if(medAvisoNaTela()) return '';   // 6.132: «Já dado» e «Este alarme fechou» não têm instrução a acertar
     var t=medDespTextos(despMedAtual, despMedAtualDia, agora||Date.now());
     [['despMedQuando', t.quando], ['despMedAtraso', t.atraso], ['despMedInstr', t.instr]].forEach(function(x){
       var e=document.getElementById(x[0]); if(e && e.textContent!==x[1]) e.textContent=x[1];
@@ -34917,22 +35087,40 @@ return { criar };
   // duas saídas ruins: «Dei o remédio» gravava uma dose que ninguém deu, e o ADIAR voltava em laço e, com a
   // tela em ontem, calava as doses de hoje. Quem obedece agora fecha o alarme NESTE aparelho: ele não
   // volta, e nada é gravado em medicacao-log (nunca um "não dada", AC12) — só o rastro da auditoria,
-  // como o do ADIAR. «Dei o remédio» continua possível (a veterinária pode mandar dar).
+  // como o do ADIAR. «Dei o remédio» continua possível (a Gestão pode mandar dar: 6.132, resposta 99 da Adriana).
+  // 6.132: a resposta vale também para as anteriores do mesmo remédio que o alarme mostrou (medCitadasRespondidas).
   var MED_NAO_VOU_DAR_TX='Entendi — não vou dar', __medNaoDar={};
   function medNaoDarFeito(dia, sk){ try{ return !!(__medNaoDar && __medNaoDar[dia+'|'+sk]); }catch(e){ return false; } /* silencioso de propósito: sem a lista, a dose segue a regra de sempre */ }
   function medNaoVouDar(){
     bipMedLoopStop();
     if(despMedAtual && despMedAtualDoseId){
-      var it=despMedAtual, sk=it.key+'__'+despMedAtualDoseId, dia=despMedAtualDia||dataKeyAtual();
+      var it=despMedAtual, sk=it.key+'__'+despMedAtualDoseId, dia=despMedAtualDia||dataKeyAtual(), cit=[];
+      try{ cit=medDespTextos(it, dia, Date.now()).citadas||[]; }catch(e){ cit=[]; } /* silencioso de propósito: sem os textos, a resposta vale só para esta dose */
       __medNaoDar[dia+'|'+sk]=Date.now();
       try{ delete despMedOntemPend[sk]; }catch(e){} /* silencioso de propósito: sem a lista da dose de ontem, não há o que tirar */
       medAdiadoDescartar(sk);
-      try{ if(typeof audit==='function') audit('med-alarme-nao-vou-dar','fechou sem dar o alarme de '+(it.nome||'medicação')+' de '+(it.hospNome||'')+' ('+(it.horario||'')+(dia<zHojeISO() ? ' '+medRotuloDia(dia, zHojeISO()) : '')+'): o alarme dizia para não dar sem falar com a veterinária',{pet:it.hospNome||'',med:it.nome||'',horario:it.horario||'',dia:dia}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio */
+      try{ if(typeof audit==='function') audit('med-alarme-nao-vou-dar','fechou sem dar o alarme de '+(it.nome||'medicação')+' de '+(it.hospNome||'')+' ('+(it.horario||'')+(dia<zHojeISO() ? ' '+medRotuloDia(dia, zHojeISO()) : '')+'): o alarme dizia para não dar sem falar com '+MED_GESTAO_MARCIA,{pet:it.hospNome||'',med:it.nome||'',horario:it.horario||'',dia:dia}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio */
+      medCitadasRespondidas(it, dia, cit);
     }
     fecharDespertadorMed();
   }
+  // As doses sem registro que o alarme mostrou («A das 08:00 ficou sem registro»), depois de respondido (6.132, 2b): não tocam mais
+  // NESTE aparelho e seguem atrasadas na ficha e no painel da Gestão, com o rastro na auditoria. Nada é gravado em
+  // medicacao-log. No «Dei o remédio», só depois de o banco confirmar a dose da hora: a gravação que falha não cala a anterior.
+  function medCitadasRespondidas(it, dia, citadas){
+    (citadas||[]).forEach(function(c){
+      var sk=it.key+'__'+c.doseId;
+      __medNaoDar[dia+'|'+sk]=Date.now(); medAdiadoDescartar(sk);
+      try{ if(typeof audit==='function') audit('med-alarme-nao-vou-dar','a dose das '+c.horario+' de '+(it.nome||'medicação')+' de '+(it.hospNome||'')+' ficou sem registro: o alarme da das '+(it.horario||'')+' mandou dar só uma dose e falar com '+MED_GESTAO_MARCIA+' sobre ela',{pet:it.hospNome||'',med:it.nome||'',horario:c.horario,dia:dia,citada:true}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio */
+    });
+  }
   // O segundo botão do alarme: ADIAR ou «Entendi — não vou dar», conforme o texto que ele mostra.
-  function despMedSegundoBotao(){ if(despMedNaoDar) medNaoVouDar(); else adiarDoseDespertador(); }
+  // 6.132: no aviso mudo, «Entendi»; e, na troca de alarme, só vale o toque que começou no alarme mostrado (medToqueVale).
+  function despMedSegundoBotao(){
+    if(medAvisoNaTela()){ fecharDespertadorMed(); return; }   // não entra no __medNaoDar: a dose desfeita depois volta a tocar
+    if(!medToqueVale()) return;
+    if(despMedNaoDar) medNaoVouDar(); else adiarDoseDespertador();
+  }
   // A dose de ontem da lista da conferência que abre AGORA (a primeira da fila, a mais antiga — a mesma
   // ordem da conferência) já diria «não dê» (a beira do teto)? A pergunta da faixa não manda dar: devolve a
   // instrução que o alarme vai mostrar (4ª rodada: o mesmo texto, também o da beira), ou ''.
@@ -34946,47 +35134,74 @@ return { criar };
   // mesmo item) diz que a anterior foi tarde e não manda dar (2ª rodada). Fica na memória deste aparelho.
   // 4ª rodada (3º caçador, sondas 3R-E e 3R-E2, e 3º QA, QA3-B):
   //  · só o «Dei o remédio» do ALARME marca: a hora do toque é a hora em que o remédio foi dado (o alarme manda
-  //    dar e tocar). Também a transação que mostra que outro aparelho assinou a MESMA dose desse alarme. O
-  //    registro pela ficha (o pedido do vigia da manhã), o de outro aparelho que só está em memória, o que a
-  //    conferência e o adiado de outro dia leem: não marcam — a dose dada na hora e registrada depois não é
-  //    dose tardia, e o «não dê» falso pulava uma dose devida;
+  //    dar e tocar). O registro pela ficha (o pedido do vigia da manhã) não marca — a dose dada na hora e registrada
+  //    depois não é dose tardia, e o «não dê» falso pulava uma dose devida;
   //  · vale para a dose de qualquer dia, a de hoje também: a das 00:30 que só tocou às 02:30 (o alarme de
-  //    ontem ficou na tela sem resposta) não pode ser seguida pela das 04:30 mandando dar;
-  //  · avisa só a PRÓXIMA dose do mesmo remédio na agenda (a frase cita a dose certa), e só quando ela vem até
-  //    o teto da dose tardia (medOntemTeto: o menor entre 3 h e a metade do intervalo) depois do registro.
-  //    Pela dose, não pela hora em que o alarme é desenhado (3ª rodada, sonda S11).
-  var __medTardia={};
+  //    ontem ficou na tela sem resposta) não pode ser seguida pela das 04:30 mandando dar.
+  // 6.132 (Adriana, 29/12/2026: a dose atrasada continua sendo dada):
+  //  · o aviso vale a QUALQUER hora do dia (saiu a trava das 6h: o texto só diz a hora em que a anterior foi dada, sem a chamar
+  //    de «depois do horário seguro») e em TODO aparelho: o registro feito pelo alarme leva `pelo_alarme`, e a batida marca por
+  //    ele (medTardiaDoLog); o de ontem é lido uma vez por dia (medTardiaOntemGarantir). A dose desfeita tira a marca;
+  //  · avisa toda dose de horário posterior que venha até o teto (medOntemTeto: o menor entre 3 h e a metade do intervalo)
+  //    depois do registro, mesmo com outra sem registro no meio. Pela dose, não pela hora em que o alarme é desenhado (S11).
+  var __medTardia={}, __medOntemLido='';
   function medTardiaMarcar(it, doseId, dia, regTs){
     var hoje=zHojeISO(); if(!it || !dia || !hoje || dia>hoje || !regTs) return false;
-    // A dose de HOJE só marca de madrugada (0h às 6h, DIA_NOITE_ATE), quando a fila da dose de ontem a atrasa (4ª rodada).
-    // De dia, o alarme de hoje manda dar a qualquer atraso (AC9): a próxima não pode chamar de «depois do horário seguro»
-    // a dose que o próprio alarme mandou dar (5ª rodada, QA4-A e R4-8).
-    if(dia===hoje && new Date(regTs).getHours()>=DIA_NOITE_ATE) return false;
     var ts=medDoseTsNoDia(dia, it.horario); if(ts===null || regTs-ts<=medOntemTeto(it, MED_AGENDA_TODOS)) return false;
     var k=it.key+'__'+it.itemId, antes=__medTardia[k];
     if(!(antes && antes.ts>regTs)) __medTardia[k]={key:it.key, itemId:it.itemId, doseId:doseId, dia:dia, horario:it.horario, ts:regTs};   // vale o registro mais recente
     return true;
   }
-  // PURA: a dose seguinte do mesmo remédio (mesma ficha, mesmo item) na agenda — o horário seguinte, no mesmo
-  // dia ou no dia seguinte; sem outro horário, o mesmo horário no dia seguinte. {dia, min} ou null.
-  function medProximaDose(m, agenda){
-    var m0=medMinutosDe(m && m.horario), prox=null, h=null; if(m0===null || !m.dia) return null;
-    (agenda||[]).forEach(function(x){
-      if(!x || x.key!==m.key || x.itemId!==m.itemId) return;
-      var mm=medMinutosDe(x.horario); if(mm===null || mm===m0) return;
-      var d=(mm-m0+1440)%1440; if(prox===null || d<prox){ prox=d; h=mm; }
+  // As marcas pelo REGISTRO (6.132): as doses do dia que o alarme registrou (`pelo_alarme`), deste ou de outro aparelho. A marca
+  // que já foi vista no registro e não está mais lá (a dose desfeita, ou registrada de novo pela ficha) sai. Sem ler o banco:
+  // `log` é o que quem chamou já leu; `soKey`, quando ele traz uma ficha só.
+  function medTardiaDoLog(log, dia, soKey){
+    log=log||{};
+    Object.keys(__medTardia).forEach(function(k){
+      var m=__medTardia[k]; if(!m || m.dia!==dia || !m.visto || (soKey && m.key!==soKey)) return;
+      var r=(log[m.key]||{})[m.doseId]; if(!medDoseValendo(r) || !r.pelo_alarme || Number(r.ts)!==Number(m.ts)) delete __medTardia[k];
     });
-    if(h===null) h=m0;
-    return {dia:(h>m0) ? m.dia : medDiaSeguinte(m.dia), min:h};
+    Object.keys(log).forEach(function(key){
+      var doses=log[key]; if(!doses || typeof doses!=='object' || (soKey && key!==soKey)) return;
+      Object.keys(doses).forEach(function(d){
+        var r=doses[d], c=/^(.*)_(\d{1,2}-\d{2})$/.exec(d); if(!c || !r || !r.pelo_alarme || !medDoseValendo(r) || !r.ts) return;
+        medTardiaMarcar({key:key, itemId:c[1], horario:medHoraHHMM(c[2].replace('-',':'))}, d, dia, r.ts);
+        var m=__medTardia[key+'__'+c[1]]; if(m && m.doseId===d && m.dia===dia && Number(m.ts)===Number(r.ts)) m.visto=true;
+      });
+    });
+  }
+  // O registro de ONTEM, uma vez por dia neste aparelho (na abertura do app e na virada), fora da batida do alarme: a das 16:30
+  // dada pelo alarme às 23:50 avisa a das 00:30 também aqui, e no aparelho recarregado. Leitura única (once); se falhar, tenta de
+  // novo depois de 1 minuto.
+  var __medOntemTentouEm=0;
+  function medTardiaOntemGarantir(){
+    var hoje=zHojeISO(), agora=Date.now();
+    if(!DB || !hoje || __medOntemLido===hoje || !MED_AGENDA_TODOS.length || !papelRecebeAlarmeMed()) return false;
+    if(__medOntemTentouEm && agora-__medOntemTentouEm>=0 && agora-__medOntemTentouEm<60000) return false;
+    __medOntemTentouEm=agora; var ontem=medDiaAnterior(hoje);
+    DB.ref('auaulandia/medicacao-log/'+ontem).once('value').then(function(s){
+      __medOntemLido=hoje; __medOntemTentouEm=0; medTardiaDoLog(medLogSemAnuladas(s.val()||{}), ontem);
+      try{ medDespRedesenhar(Date.now()); }catch(e){} /* silencioso de propósito: o texto se acerta na próxima batida */
+    }).catch(function(e){ _logLeituraFalhou('auaulandia/medicacao-log/ (medTardiaOntemGarantir)', e); });
+    return true;
+  }
+  // De madrugada, ao abrir o alarme de uma dose de hoje: a ficha dela no registro de ontem (um nó pequeno, uma leitura por alarme
+  // aberto). A dose de ontem dada pelo alarme de OUTRO aparelho depois da meia-noite não estava na leitura da virada.
+  function medTardiaOntemDaFicha(it, dia){
+    var hoje=zHojeISO(); if(!DB || !it || dia!==hoje || new Date().getHours()>=DIA_NOITE_ATE || String(it.key||'').indexOf('dc__')===0) return;
+    var ontem=medDiaAnterior(hoje), key=it.key;
+    DB.ref('auaulandia/medicacao-log/'+ontem+'/'+key).once('value').then(function(s){
+      var l={}; l[key]=medDosesSemAnuladas(s.val()||{}); medTardiaDoLog(l, ontem, key); medDespRedesenhar(Date.now());
+    }).catch(function(e){ _logLeituraFalhou('auaulandia/medicacao-log/ (medTardiaOntemDaFicha)', e); });
   }
   function medTardiaAviso(it, dia, agora){
     if(!it) return '';
     var m=__medTardia[it.key+'__'+it.itemId]; if(!m) return '';
-    var px=medProximaDose(m, MED_AGENDA_TODOS), ts=medDoseTsNoDia(dia, it.horario);
-    if(!px || ts===null || px.dia!==dia || px.min!==medMinutosDe(it.horario)) return '';   // só a PRÓXIMA dose
+    var ts=medDoseTsNoDia(dia, it.horario), t0=medDoseTsNoDia(m.dia, m.horario);
+    if(ts===null || t0===null || ts<=t0) return '';            // só a dose de horário posterior ao da que foi dada
     if(ts-m.ts>medOntemTeto(m, MED_AGENDA_TODOS)) return '';   // longe o bastante da dose tardia: o alarme de sempre
-    var hoje=zHojeISO(), d=new Date(m.ts), p=function(x){ return String(x).padStart(2,'0'); };
-    return 'A dose anterior deste remédio ('+m.horario+' '+((m.dia===hoje) ? 'de hoje' : medRotuloDia(m.dia, hoje))+') foi registrada às '+p(d.getHours())+':'+p(d.getMinutes())+', depois do horário seguro: não dê sem falar com a veterinária.';
+    var hoje=zHojeISO();
+    return 'A dose das '+m.horario+((m.dia===hoje) ? '' : (' '+medRotuloDia(m.dia, hoje)))+' deste remédio foi dada às '+medHoraTs(m.ts)+', muito perto desta. Fale com '+MED_GESTAO_MARCIA+' antes de dar.';
   }
   // Devolve o que fez ('' = nada; 'avancou'; 'espera: <motivo>') — é a prova que morde isto.
   function zDiaTelaAvancar(agora){
@@ -35002,7 +35217,7 @@ return { criar };
     // (medAdiadoDeOutroDia), registrado no dia da dose. A tela só fica em ontem pelo alarme de ontem
     // aberto na tela (acima) e pela conferência curta da dose de ontem que ainda não tocou (abaixo).
     // A dose de ontem que ninguém viu (6.47): a tela espera em ontem, e a conferência abre o alarme.
-    if(zDiaOntemPendente(agora)){ try{ if(!despMedNaTela) checarDespertadorMed(); }catch(e){} /* silencioso de propósito: o vigia de 30 s confere de novo */ return 'espera: dose de ontem'; }
+    if(zDiaOntemPendente(agora)){ try{ if(!medAlarmeAtivo()) checarDespertadorMed(); }catch(e){} /* silencioso de propósito: o vigia de 30 s confere de novo */ return 'espera: dose de ontem'; }
     selectedDate=new Date(agora); DIA_TELA_AUTO=hoje;
     try{ updateDateLabel(); }catch(e){} /* silencioso de propósito: o rótulo se acerta no próximo desenho */
     try{ carregarHospedes(); }catch(e){ _logLeituraFalhou('hóspedes do dia novo (zDiaTelaAvancar)', e); }
@@ -35022,6 +35237,7 @@ return { criar };
     // O alarme na tela acompanha o relógio também nesta batida (6.47, 3ª rodada): o texto vale até a próxima.
     try{ medDespRedesenhar(Date.now()); }catch(e){} /* silencioso de propósito: o texto se acerta na batida de 30 s */
     try{ zDiaTelaAvancar(); }catch(e){} /* silencioso de propósito: tenta de novo em 15 s */
+    try{ medTardiaOntemGarantir(); }catch(e){} /* silencioso de propósito: sem o registro de ontem, vale a marca deste aparelho (6.132) */
     try{ zViradaDoDiaTick(); }catch(e){} /* silencioso de propósito: o vigia tenta de novo em 15 s */
   }, 15000); }
   catch(e){} /* silencioso de propósito: sem temporizador, a faixa da versão e o fechar e abrir continuam valendo */
@@ -36151,6 +36367,7 @@ return { criar };
     var _ia=document.getElementById('inatAviso'); if(_ia) _ia.style.display='none';
     var _ls=document.getElementById('lockScreen'); if(_ls) _ls.style.display='none';
     _appTrancado=false;
+    try{ medToqueLimpar(); medAlarmeMedir(); }catch(e){} /* silencioso de propósito: quem saiu não registra a dose do toque guardado (6.132) */
     if(typeof mostrarStatusDevice==='function') mostrarStatusDevice();
   }
 
@@ -36184,6 +36401,7 @@ return { criar };
     var e=document.getElementById('lockErr'); if(e) e.textContent='';
     var i=document.getElementById('lockPwd'); if(i) i.value='';
     var el=document.getElementById('lockScreen'); if(el) el.style.display='flex';
+    try{ medAlarmeMedir(); }catch(e2){} /* silencioso de propósito: o tamanho do alarme se acerta na próxima batida (6.132) */
     try{ if(typeof audit==='function') audit('tela-trancada',(u.nome||'-'),{minutos:INAT_LIMITE_MS/60000}); }catch(e2){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho — falhar aqui não pode travar a ação */
     try{ if(i) i.focus(); }catch(e2){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */
   }
@@ -36191,11 +36409,11 @@ return { criar };
     var inp=document.getElementById('lockPwd'), err=document.getElementById('lockErr');
     var v=inp?(inp.value||'').trim():'';
     // 6.76 (AC6.5): neste celular a autorização foi retirada — nenhuma senha destranca (o alarme continua por cima)
-    if(APARELHO_REVOGADO){ if(err) err.textContent='A autorização deste celular foi retirada: nenhuma senha destranca aqui. Chame a Gestão.'; if(inp) inp.value=''; return; }
+    if(APARELHO_REVOGADO){ if(err) err.textContent='A autorização deste celular foi retirada: nenhuma senha destranca aqui. Chame a Gestão.'; if(inp) inp.value=''; medToqueDescartar(); return; }
     var u=(typeof senhasRuntime==='function')?senhaMarcarSemConferir(senhaPerfil(v), v):null;   // 6.76 (AC5.3): a régua única da senha; 2ª rodada (SEC-001): sem o banco, a sessão aberta pela senha do código fica marcada e tranca quando ele mostrar a troca
-    if(!u){ if(err) err.textContent=timeListaNaoChegou()?TIME_LISTA_NAO_CHEGOU:'Senha incorreta. Tente de novo.'; if(inp){ inp.value=''; try{ inp.focus(); }catch(e){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ } return; }
+    if(!u){ if(err) err.textContent=(timeListaNaoChegou()?TIME_LISTA_NAO_CHEGOU:'Senha incorreta. Tente de novo.')+(__medToque?(' '+medToqueTexto()):''); if(inp){ inp.value=''; try{ inp.focus(); }catch(e){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ } return; }
     var fixaProv=senhaFixaPelaGuardada(v);
-    if(fixaProv && fixaProv.provisoria){ if(inp) inp.value=''; senhaProvisoriaNaEntrada(fixaProv, v, function(){ destrancarAplicar(u); }); return; }
+    if(fixaProv && fixaProv.provisoria){ if(inp) inp.value=''; senhaProvisoriaNaEntrada(fixaProv, v, function(){ destrancarAplicar(u); }, medToqueDescartar); return; }
     if(inp) inp.value='';
     destrancarAplicar(u);
   }
@@ -36229,6 +36447,7 @@ return { criar };
       try{ if(typeof audit==='function') audit('troca-de-pessoa-no-aparelho',(u.nome||'-'),{saiu:(antes.nome||'-')}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho — falhar aqui não pode travar a ação */
     }
     inatMarcarAtividade();
+    try{ medAlarmeMedir(); medToqueResolver(u); }catch(e){ _logFalhaGrav('dose do toque guardado (destrancarAplicar)', e); }   // 6.132: o «Dei o remédio» tocado com o celular trancado
   }
   function inatMarcarAtividade(ev){
     // A rolagem que o próprio app faz para devolver o lugar (Lançamentos do dia, 6.31) não é
@@ -42002,6 +42221,9 @@ return { criar };
   function checarDespertadorMed(){
     // O alarme na tela acompanha o relógio (6.47, 2ª rodada): o "há X" e, passado o teto, a instrução.
     try{ medDespRedesenhar(Date.now()); }catch(e){} /* silencioso de propósito: o texto se acerta na próxima batida */
+    // E acompanha o registro e a agenda (6.132): já dado por outra pessoa, desfeito, parado, foi para casa. Antes do papel: o
+    // alarme que ficou na tela depois da troca de pessoa continua conferindo.
+    try{ medAlarmeConferir(); }catch(e){ _logLeituraFalhou('auaulandia/medicacao-log/ (medAlarmeConferir)', e); }
     try{
       if(!papelRecebeAlarmeMed()) return; // vet/consultora/supervisora/conferência não recebem alarme de dose
       var velho=false;
@@ -42010,57 +42232,278 @@ return { criar };
       // ontem; 6.47, com a tela em hoje também): é descartado — e, desde a 4ª rodada da 6.47, a tela diz.
       try{ medAdiadoForaDaAgenda(); medAdiadoMostrarDescarte(); }catch(e){} /* silencioso de propósito: sem a agenda, o adiado volta e o alarme manda conferir */
       if(velho){ try{ medOntemLigarConexao(); }catch(e){} /* silencioso de propósito: sem o sinal de conexão, vale a folga (6.47) */ }
-      if(despMedNaTela) return; // já tem um na tela
+      // Já tem um alarme na tela: o de ontem não cede; o de hoje cede a vez à dose de um grupo mais urgente (6.132, medCeder).
+      if(medAlarmeAtivo() && (velho || despMedAtualDia!==dataKeyAtual())) return;
       if(!DB) return;
       // Com a tela em hoje, o adiado de OUTRO dia volta pelo dia dele (6.47, 2ª rodada) — antes da
       // agenda de hoje, que pode nem ter mais o remédio.
-      if(!velho && medAdiadoDeOutroDia(dataKeyAtual())) return;
+      if(!velho && !medAlarmeAtivo() && medAdiadoDeOutroDia(dataKeyAtual())) return;
       if(!MED_AGENDA_TODOS.length) return;
       var diaConf=dataKeyAtual();
-      medLogHoje().then(function(log){
+      medLogHoje().then(function(lido){
         // A resposta vale para o dia em que a conferência começou (6.47, críticas C2 e C7): se a
         // tela mudou de dia, ou se outra conferência da mesma batida já abriu um alarme, nada abre
         // (a dose de ontem não pode abrir com a tela em hoje, e o alarme não abre duas vezes).
-        if(dataKeyAtual()!==diaConf || despMedNaTela) return;
+        if(dataKeyAtual()!==diaConf) return;
         if(velho ? !medDiaVelhoAuto() : !ehHojeAua()) return;
-        const fila=MED_AGENDA_TODOS.slice().sort((a,b)=>(a.horario||'').localeCompare(b.horario||''));
-        if(velho){
-          // A página que acabou de voltar só abre o alarme de ontem depois de o registro chegar (C4).
-          var _ag=Date.now();
-          if(!medOntemSincronizado(_ag)) return;
-          try{
-            var _vistas={}; fila.forEach(function(x){ _vistas[x.key+'__'+magDoseId(x.itemId,x.horario)]=1; });
-            despMedOntemPend=medOntemPendentes(fila, log, medAdiadosPendentes(diaConf), diaConf, _ag); __medOntemConf={dia:diaConf, ts:_ag, vistas:_vistas}; __medOntemPedido=null; __medAcordouEm=0;
-          }catch(e){} /* silencioso de propósito: sem a conferência, a espera para em 2 min (zDiaOntemEstado) */
+        const log=medLogDaBatidaGuardar(lido, diaConf);
+        if(medAlarmeAtivo()){ if(!velho) medCeder(log, diaConf); return; }
+        if(!medTelaLivre()) return;
+        if(!velho){
+          // Hoje (6.132): as da hora, depois as atrasadas, depois as que só avisam «já foi dado»; uma por vez do mesmo remédio.
+          // Sem limite de atraso — remédio não some sozinho (resposta 99 da Adriana: a dose que passou da hora ainda é dada).
+          const vez=medFilaEscolher(MED_AGENDA_TODOS, log, diaConf, Date.now());
+          // o «Já dado» cede na hora a uma dose que manda dar; a um alarme que só avisa (o T4 do mesmo remédio), depois de lido
+          if(vez && !(vez.g===3 && medAvisoNaTela() && Date.now()-__medAviso.em<MED_AVISO_MIN_MS)) mostrarDespertadorMed(vez.it, vez.doseId, diaConf);
+          return;
         }
+        const fila=MED_AGENDA_TODOS.slice().sort((a,b)=>(a.horario||'').localeCompare(b.horario||''));
+        // A página que acabou de voltar só abre o alarme de ontem depois de o registro chegar (C4).
+        var _ag=Date.now();
+        if(!medOntemSincronizado(_ag)) return;
+        try{
+          var _vistas={}; fila.forEach(function(x){ _vistas[x.key+'__'+magDoseId(x.itemId,x.horario)]=1; });
+          despMedOntemPend=medOntemPendentes(fila, log, medAdiadosPendentes(diaConf), diaConf, _ag); __medOntemConf={dia:diaConf, ts:_ag, vistas:_vistas}; __medOntemPedido=null; __medAcordouEm=0;
+        }catch(e){} /* silencioso de propósito: sem a conferência, a espera para em 2 min (zDiaOntemEstado) */
         for(const it of fila){
           const doseId=magDoseId(it.itemId,it.horario);
           const feito=log[it.key]&&log[it.key][doseId];
           const sk=it.key+'__'+doseId;
           if(feito){ delete despMedSnoozePend[sk]; continue; }   // dada (aqui ou em outro aparelho): não segura mais nada
           if(medNaoDarFeito(diaConf, sk)) continue;   // «Entendi — não vou dar» (6.47, 3ª rodada): não volta neste aparelho
-          if(velho){
-            // A adiada de ontem que já venceu o adiar (6.32; o relógio de hoje não serve para ontem)
-            // e a dose de ontem que ninguém viu (6.47): a mais antiga primeiro, uma de cada vez. A adiada
-            // volta sempre (4ª rodada); passado o horário seguro, o alarme diz «não dê». Só a adiada DESTE dia que
-            // ainda não voltou (medAdiadoPendente): o prazo velho de um ADIAR de outra noite não reabre a dose.
-            if(medAdiadoPendente(sk, diaConf) && Date.now()>=despMedSnooze[sk]){ mostrarDespertadorMed(it,doseId,diaConf); return; }
-            if(despMedOntemPend[sk]){ mostrarDespertadorMed(it,doseId,diaConf); return; }
-            continue;
-          }
-          if(despMedSnooze[sk] && Date.now()<despMedSnooze[sk]) continue; // adiado — aguarda os 5 min
-          const m=minutosAte(it.horario);
-          if(m===null) continue;
-          if(m<=DESP_ANTES_MIN){ mostrarDespertadorMed(it,doseId,diaConf); return; } // sem limite de atraso — remédio não some sozinho
+          // A adiada de ontem que já venceu o adiar (6.32; o relógio de hoje não serve para ontem)
+          // e a dose de ontem que ninguém viu (6.47): a mais antiga primeiro, uma de cada vez. A adiada
+          // volta sempre (4ª rodada); passado o horário seguro, o alarme diz «não dê». Só a adiada DESTE dia que
+          // ainda não voltou (medAdiadoPendente): o prazo velho de um ADIAR de outra noite não reabre a dose.
+          if(medAdiadoPendente(sk, diaConf) && Date.now()>=despMedSnooze[sk]){ mostrarDespertadorMed(it,doseId,diaConf); return; }
+          if(despMedOntemPend[sk]){ mostrarDespertadorMed(it,doseId,diaConf); return; }
         }
       }).catch(function(e){ _logLeituraFalhou('auaulandia/medicacao-log/ (checarDespertadorMed)', e); });
     }catch(e){ _logLeituraFalhou('auaulandia/medicacao-log/ (checarDespertadorMed)', e); }
   }
+  // ===== O ALARME ABERTO CONTINUA CONFERINDO (6.132, 29/12/2026) =====================================================
+  // Revisão da hospedagem, achados C4, C5, A1 e A2 (Adriana, resposta 98: «sim arrume»): o alarme aberto não olhava de novo o
+  // registro nem a agenda e continuava mandando dar a dose já dada, com som.
+  //   __medAviso: o aviso MUDO na tela do alarme («Já dado…», «Este alarme fechou…»), sem som e com um botão só. {sk, dia, tipo:
+  //     'dado'|'fechou', txt, quem, ts, em}. Amarrado à dose que está na tela: outro alarme aberto, o aviso não vale mais.
+  //   __medTroca: a linha «Mudou o alarme» (de quem era o alarme que deu lugar a este).
+  //   __medExtra: o que se soma ao texto do caso (a dose NÃO foi registrada; não consegui ler o registro).
+  //   __medToque: o «Dei o remédio» tocado com o celular trancado, guardado até a senha (MED_TOQUE_MS).
+  //   __medGravando: o «Dei o remédio» que ainda não terminou (falta o nome, ou a resposta do banco).
+  //   __medProvisorias: as gravações deste aparelho que o banco ainda não confirmou (o registro em memória já as mostra).
+  var __medAviso=null, __medTroca=null, __medTrocaEm=0, __medDedoEm=0, __medExtra=null, __medToque=null, __medGravando=null, __medProvisorias={}, __medSumiu=null, __medLendoDesde=0;
+  var MED_TOQUE_MS=60*1000, MED_GRAVAR_MS=20*1000, MED_AVISO_MIN_MS=20*1000;
+  var MED_TX_NAO_GRAVOU='A dose NÃO foi registrada. Se você deu o remédio, toque de novo em «Dei o remédio».',
+      MED_TX_OUTRA_SENHA='A dose NÃO foi registrada. Quem deu o remédio toca em «Dei o remédio» e digita a própria senha.',
+      MED_TX_SEM_LER='Não consegui ler o registro. Confira se ninguém deu.';
+  function medAvisoNaTela(){ return !!(despMedNaTela && __medAviso && __medAviso.sk===despMedNaTela && (__medAviso.dia||'')===(despMedAtualDia||'')); }
+  // AVISO MUDO = TELA LIVRE, numa função só: o «Já dado» esquecido na tela não segura a passagem para o dia novo, a atualização
+  // do app nem a pergunta do «Hoje», e cede a qualquer dose que espera (senão calaria as doses da madrugada).
+  function medAlarmeAtivo(){ return !!(despMedNaTela && !medAvisoNaTela()); }
+  // Cabe outro alarme na tela agora? O «Este alarme fechou» fica pelo menos MED_AVISO_MIN_MS, para dar tempo de ler por quê.
+  function medTelaLivre(){ return !medAlarmeAtivo() && !(medAvisoNaTela() && __medAviso.tipo==='fechou' && Date.now()-__medAviso.em<MED_AVISO_MIN_MS); }
+  // A dose gravada por este aparelho que o banco ainda não confirmou não é «já dada»: sem internet, o alarme se calaria por ela.
+  function medProvisoriaMinha(dia, key, doseId, reg){ var p=__medProvisorias[dia+'|'+key+'|'+doseId]; return !!(p && reg && Number(reg.ts)===p.ts); }
+  function medLogSemProvisorias(log, dia){
+    log=log||{}; var out=log;
+    Object.keys(__medProvisorias).forEach(function(k){
+      var p=__medProvisorias[k], r=(log[p.key]||{})[p.doseId]; if(p.dia!==dia || !r || Number(r.ts)!==p.ts) return;
+      if(out===log) out=Object.assign({}, log);
+      out[p.key]=Object.assign({}, out[p.key]); delete out[p.key][p.doseId];
+    });
+    return out;
+  }
+  function medLogDaBatidaGuardar(lido, dia){
+    var log=medLogSemProvisorias(lido, dia); MED_LOG_BATIDA={dia:dia, log:log};
+    try{ medTardiaDoLog(log, dia); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
+    return log;
+  }
+  function medDoseNome(it, dia){ var h=zHojeISO(); return (it.nome||'remédio')+' de '+(it.hospNome||'FILHOt')+', das '+(it.horario||'--:--')+((dia && h && dia<h) ? (' '+medRotuloDia(dia, h)) : ''); }
+  function medJaDadoTexto(quem, ts){ var h=medHoraTs(ts); return 'Já dado'+(quem ? (' por '+quem) : '')+(h ? (' às '+h) : '')+'. Não dê de novo.'; }
+  // O aviso mudo: o som para, o toque guardado cai, a instrução dá lugar ao aviso e o segundo botão vira «Entendi». O lugar do
+  // «Dei o remédio» continua ocupado (6.32: o botão que some faz o toque cair na tela de trás), e o toque nele não faz nada.
+  function medAvisoMudo(tipo, txt, reg){
+    if(!despMedNaTela) return;
+    var igual=medAvisoNaTela() && __medAviso.txt===txt;
+    __medAviso={sk:despMedNaTela, dia:despMedAtualDia||'', tipo:tipo, txt:txt, quem:(reg&&reg.quem)||'', ts:(reg&&reg.ts)||0, em:igual ? __medAviso.em : Date.now()};
+    if(igual) return;
+    bipMedLoopStop(); medToqueLimpar(); __medExtra=null;
+    try{
+      var i=document.getElementById('despMedInstr'), b1=document.getElementById('despMedB1'), b2=document.getElementById('despMedB2'), ss=document.getElementById('despMedSemSom');
+      if(i) i.textContent=txt; if(b1) b1.style.visibility='hidden'; if(b2) b2.textContent='Entendi'; if(ss) ss.remove();
+      medAlarmeLinhas(); medAlarmeNoAlto();
+    }catch(e){} /* silencioso de propósito: o som já parou e o toque já não registra; o texto se acerta na próxima batida */
+  }
+  // A linha da troca e o que se soma ao caso, no lugar delas.
+  function medAlarmeLinhas(){
+    try{
+      var por=function(id, t){ var e=document.getElementById(id); if(e && e.textContent!==t) e.textContent=t; };
+      por('despMedTroca', medTrocaTexto());
+      var x=(__medExtra && __medExtra.sk===despMedNaTela && !medAvisoNaTela()) ? __medExtra : null;
+      por('despMedExtra', x ? [x.tx, x.semLer ? MED_TX_SEM_LER : ''].filter(Boolean).join(' ') : '');
+      medAlarmeMedir();
+    }catch(e){} /* silencioso de propósito: a instrução e os botões continuam na tela */
+  }
+  function medTrocaTexto(){
+    var t=__medTroca; if(!t || t.para!==despMedNaTela) return '';
+    var log=medLogDaBatida(t.dia), reg=log ? ((log[t.it.key]||{})[t.doseId]||null) : t.reg, h=zHojeISO();
+    var de='Mudou o alarme. O de '+(t.it.hospNome||'outro FILHOt')+' ('+(t.it.nome||'remédio')+', das '+(t.it.horario||'--:--')+((t.dia && h && t.dia<h) ? (' '+medRotuloDia(t.dia, h)) : '')+')', hr=reg ? medHoraTs(reg.ts) : '';
+    return reg ? (de+' já foi dado'+(reg.quem ? (' por '+reg.quem) : '')+(hr ? (' às '+hr) : '')+'. Não dê de novo.') : (de+' volta depois deste.');
+  }
+  // A cada batida, com alarme na tela: o registro DAQUELA dose, no dia em que o alarme abriu, e a agenda.
+  function medAlarmeConferir(){
+    if(!despMedNaTela || !despMedAtual || !despMedAtualDoseId) return;
+    medToqueConferir();
+    var it=despMedAtual, doseId=despMedAtualDoseId, sk=despMedNaTela, dia=despMedAtualDia||dataKeyAtual(), daTela=(dia===dataKeyAtual()), aviso=medAvisoNaTela() ? __medAviso : null;
+    if(aviso && aviso.tipo==='fechou') return;
+    if(!aviso && typeof HOSP_MED_MOVIDOS!=='undefined' && HOSP_MED_MOVIDOS && HOSP_MED_MOVIDOS[String(it.key||'')+'|'+String(it.itemId||'')]){ medAlarmeFechou('O remédio passou para outra ficha'); return; }
+    if(!DB) return;
+    if(aviso && !daTela && Date.now()-aviso.em>10*60*1000) return;   // o aviso de outro dia não fica relendo o banco a noite toda
+    var ainda=function(){ return despMedNaTela===sk && (despMedAtualDia||dia)===dia && despMedAtual===it; };
+    var leu=function(doses, falhou){
+      if(!ainda()) return;
+      if(!falhou) __medLendoDesde=0;
+      var reg=(doses && medDoseValendo(doses[doseId])) ? doses[doseId] : null;
+      if(reg){ medAvisoMudo('dado', medJaDadoTexto(reg.quem, reg.ts), reg); return; }
+      if(medAvisoNaTela()){ if(!falhou) mostrarDespertadorMed(it, doseId, dia); return; }   // desfeita: a instrução, os botões e o som voltam
+      if(__medGravando && __medGravando.sk===sk) return;
+      var porque=medAlarmePorqueFechou(it, doseId, dia);
+      if(porque && porque!=='?'){ medAlarmeFechou(porque); return; }
+      var off=false; try{ off=(__medConectado===false) || !!(navigator && navigator.onLine===false); }catch(e){ off=false; } /* silencioso de propósito: sem a informação, vale o que foi lido */
+      medExtraPor('semLer', !!(falhou || off || porque==='?'));
+    };
+    // hoje, o ouvinte que já existe (memória); outro dia, uma leitura da ficha (nunca um ouvinte novo num nó de dia)
+    if(__medLendoDesde && Date.now()-__medLendoDesde>=25000) leu(null, true);   // a leitura de antes não respondeu
+    if(!__medLendoDesde) __medLendoDesde=Date.now();
+    if(daTela) medLogHoje().then(function(l){ var log=medLogDaBatidaGuardar(l, dia); leu(log[it.key]||{}, false); try{ medDespRedesenhar(Date.now()); }catch(e){} /* silencioso de propósito: o texto se acerta na próxima batida */ }).catch(function(e){ _logLeituraFalhou('auaulandia/medicacao-log/ (medAlarmeConferir)', e); leu(null, true); });
+    else DB.ref('auaulandia/medicacao-log/'+dia+'/'+it.key).once('value').then(function(s){
+      var l={}; l[it.key]=medDosesSemAnuladas(((s && typeof s.val==='function') ? s.val() : null)||{}); l=medLogSemProvisorias(l, dia);
+      try{ medTardiaDoLog(l, dia, it.key); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
+      leu(l[it.key], false);
+    }).catch(function(e){ _logLeituraFalhou('auaulandia/medicacao-log/ (medAlarmeConferir)', e); leu(null, true); });
+  }
+  function medExtraPor(campo, v){
+    if(!despMedNaTela || (!v && !(__medExtra && __medExtra.sk===despMedNaTela))) return;
+    if(!__medExtra || __medExtra.sk!==despMedNaTela) __medExtra={sk:despMedNaTela, tx:'', semLer:false};
+    __medExtra[campo]=v; medAlarmeLinhas();
+  }
+  function medAlarmeFechou(porque){ medAvisoMudo('fechou', 'Este alarme fechou: '+medDoseNome(despMedAtual, despMedAtualDia)+'. '+porque+'. Nada foi registrado.'); }
+  // Por que a dose que está tocando não existe mais: o motivo; '' (existe, ou não se sabe por este dia) ou '?' (a dúvida: continua
+  // tocando e manda conferir). Só com a agenda INTEIRA, do mesmo dia, e as estadias lidas.
+  function medAlarmePorqueFechou(it, doseId, dia){
+    var hoje=zHojeISO(), dc=String(it.key||'').indexOf('dc__')===0, fila=MED_AGENDA_TODOS||[];
+    if(!MED_AGENDA_DIA || (dc && dcDataKey()!==dia)) return '';
+    if(MED_AGENDA_DIA!==dia) return (dia===hoje) ? '?' : '';
+    if(fila.some(function(x){ return x.key===it.key && magDoseId(x.itemId, x.horario)===doseId; })){ __medSumiu=null; return ''; }
+    if(!MED_AGENDA_INTEIRA || __medAgendaEstSemLer) return '?';
+    var outra=fila.some(function(x){ return x.key===it.key && (x.itemId===it.itemId || medMesmoRemedio(x.nome, it.nome)); });
+    if(dc) return outra ? 'O horário mudou' : 'O remédio foi parado';
+    var h=(hospedes||[]).filter(function(x){ return medAgendaKey(x)===it.key; })[0]||null, itens=((MED_AGENDA_GERAL||{})[it.key]||{}).itens||{}, item=itens[it.itemId]||null;
+    var est=medEstadiaDoFilhot(h||{nome:it.hospNome||'', refKey:it.key}, it.key, (typeof EST_TODAS!=='undefined' ? EST_TODAS : {})||{}, true, dia);
+    if(h && est.modo==='saiu') return 'Já foi para casa';
+    if(!h){
+      // sumiu da lista de hóspedes: a lista pode estar sendo refeita. Só depois de duas leituras seguidas, com a lista inteira e
+      // sem estadia que cubra o dia.
+      if(est.modo!=='saiu' && est.modo!=='aguardando') return '?';
+      if((typeof __hospTentativas!=='undefined' && __hospTentativas>0) || !(hospedes||[]).length) return '?';
+      if(!__medSumiu || __medSumiu.sk!==it.key+'__'+doseId){ __medSumiu={sk:it.key+'__'+doseId, em:Date.now()}; return ''; }
+      return (Date.now()-__medSumiu.em>=MED_AVISO_MIN_MS) ? 'Já foi para casa' : '';
+    }
+    if(MED_AGENDA_SUSPENSOS[it.key+'__'+it.itemId]) return (item && medItemAnulado(item)) ? 'O remédio foi parado' : 'O remédio está suspenso';
+    if(outra) return 'O horário mudou';
+    // a agenda ao vivo ainda tem a dose em vigor: quem a tirou da fila foi a regra da estadia, e isso não é prova de que parou
+    if(item && !item.suspenso && !medItemAnulado(item) && medVigenteEm(item, dia) && (item.horarios||[]).indexOf(it.horario)>=0) return '?';
+    return 'O remédio foi parado';
+  }
+  // CEDER A VEZ (6.132): um FILHOt não segura o alarme do outro. O alarme de HOJE na tela dá lugar à dose de um grupo mais urgente
+  // (medGrupoDaDose), e a anterior dá lugar à seguinte do MESMO remédio, sempre (resposta 106). Ceder não é responder nem adiar:
+  // nada fica marcado, e a fila a abre de novo depois. Com um toque guardado ou sendo gravado, não há troca: a dose dada ficaria
+  // sem registro e seria pedida outra vez. Atrasada não cede para atrasada: os alarmes não ficam se revezando.
+  function medCeder(log, dia){
+    var it=despMedAtual, agora=Date.now(); if(!it || despMedAtualDia!==dia || __medToque || __medGravando) return false;
+    var u=medUmaPorVez(it, dia, MED_AGENDA_TODOS, log, agora);
+    if(u.anterior && u.esperando){
+      var sg=(MED_AGENDA_TODOS||[]).filter(function(x){ return x.key===it.key && x.itemId===it.itemId && magDoseId(x.itemId, x.horario)===u.seguinte.doseId; })[0], skS=it.key+'__'+u.seguinte.doseId;
+      if(!sg) return false;
+      if(medNaoDarFeito(dia, skS) || (despMedSnooze[skS] && agora<despMedSnooze[skS])) fecharDespertadorMed();   // a seguinte já foi respondida ou adiada aqui: esta não manda dar sozinha
+      else mostrarDespertadorMed(sg, u.seguinte.doseId, dia);
+      return true;
+    }
+    var vez=medFilaEscolher(MED_AGENDA_TODOS, log, dia, agora), g=medGrupoDaDose(it, dia, log, agora);
+    if(!vez || !g || vez.g>=g || vez.sk===despMedNaTela) return false;
+    mostrarDespertadorMed(vez.it, vez.doseId, dia); return true;
+  }
+  // Na troca de alarme, um toque só vale se COMEÇOU no alarme mostrado, já na tela há 1 segundo (o dedo que ia no «Dei o remédio» do
+  // FILHOt de antes não registra a dose do outro).
+  function medToqueVale(){
+    if(!__medTrocaEm) return true;
+    if(Date.now()-__medTrocaEm<1000) return false;
+    var ev=(typeof window!=='undefined' && window.event)||null;
+    return !(ev && ev.type==='click' && ev.detail) || __medDedoEm>=__medTrocaEm+1000;
+  }
+  // DE QUEM É (6.132, A2): há xarás na casa. A ficha da dose (a chave da agenda) diz qual FILHOt é; sem ficha que o separe do xará,
+  // vai a inicial, nunca a foto do outro. No Day Care, a chave é a de lá (dcKey).
+  function medDeQuem(it){
+    var out={raca:'', tutor:'', foto:'', ini:(String(it.hospNome||'').trim().charAt(0)||'?').toUpperCase()}, key=String(it.key||''), dc=key.indexOf('dc__')===0;
+    var n=function(x){ return jsNorm(String(x||'')).replace(/[^a-z0-9]+/g,' ').trim(); }, alvo=n(dc ? key.slice(4) : key), lista=(typeof PELUDINHOS!=='undefined' && PELUDINHOS)||[];
+    var p=null, ps=lista.filter(function(x){ return dc ? n(dcKey(pelNome(x), pelGet(x,'tutor')))===alvo || n(dcKey(x.n, x.tutor))===alvo : pelKey(x)===key; });
+    if(ps.length===1) p=ps[0];
+    else if(!ps.length && !nomeTemXara(it.hospNome)){ ps=lista.filter(function(x){ return n(pelNome(x))===n(it.hospNome); }); if(ps.length===1) p=ps[0]; }
+    if(p){
+      var hp={nome:p.n, tutor:p.tutor||'', raca:p.raca||'', refKey:pelKey(p)};
+      out.raca=racaDe(hp)||''; out.tutor=tutorDe(hp)||''; out.foto=fotoCad(pelKey(p))||(nomeTemXara(pelNome(p)) ? '' : (fotoDoPel(p)||''));
+    }else{
+      var h=dc ? null : (hospedes||[]).filter(function(x){ return medAgendaKey(x)===key; })[0];
+      if(h){ out.raca=String(h.raca||''); out.tutor=String(h.tutor||''); }
+    }
+    return out;
+  }
+  // A foto entra depois, quando carregar: o alarme não espera por ela para tocar. Falhou, fica a inicial.
+  function medFotoPor(foto, sk){
+    if(!foto || typeof Image==='undefined') return;
+    var im=new Image(); im.alt='';
+    im.onload=function(){ var e=document.getElementById('despMedFoto'); if(e && despMedNaTela===sk){ e.textContent=''; e.appendChild(im); } };
+    im.src=foto;
+  }
+  // O TAMANHO (6.132, AC17): o texto rola por dentro e os botões ficam sempre à vista, no mesmo lugar quando o texto troca (a altura
+  // é medida ao abrir, com uma folga). Com o celular trancado, o alarme fica com menos da metade da tela, e o campo da senha e o
+  // «Entrar» vêm logo abaixo dele, também com o teclado aberto.
+  var __medMedida='';
+  function medAlarmeMedir(){
+    var el=document.getElementById('despMed'), ls=document.getElementById('lockScreen'); if(!el) return;
+    var aberto=!!despMedNaTela && el.style.display!=='none', tranc=!!(aberto && ls && ls.style.display==='flex');
+    if(ls && ls.classList){ if(ls.classList.contains('com-alarme')!==tranc){ if(tranc) ls.classList.add('com-alarme'); else ls.classList.remove('com-alarme'); } if(!tranc && ls.style.paddingTop) ls.style.paddingTop=''; }
+    if(!aberto){ __medMedida=''; return; }
+    var tx=el.querySelector('.desp-tx'); if(!tx || !tx.getBoundingClientRect) return;
+    var vh=Math.round((window.visualViewport && window.visualViewport.height)||window.innerHeight||640), topo=Math.max(0, Math.round(el.getBoundingClientRect().top)), medida=[despMedNaTela, tranc, vh, topo, window.innerWidth].join('|');
+    if(medida===__medMedida) return;
+    __medMedida=medida; tx.style.height='auto';
+    var resto=el.offsetHeight-tx.offsetHeight, max=Math.max(60, Math.floor(vh*(tranc ? 0.45 : 0.92))-topo-resto);
+    tx.style.height=Math.min(tx.scrollHeight+(tranc ? 0 : 44), max)+'px';
+    if(tranc){ if(vh<480) ls.classList.add('baixa'); else ls.classList.remove('baixa'); ls.style.paddingTop=(topo+el.offsetHeight+(vh<480 ? 4 : 8))+'px'; }
+  }
+  function medAlarmeNoAlto(){ try{ var tx=document.querySelector('#despMed .desp-tx'); if(tx) tx.scrollTop=0; }catch(e){} /* silencioso de propósito: enfeite de tela (rolagem) */ }
+  try{
+    window.addEventListener('resize', function(){ try{ medAlarmeMedir(); }catch(e){} /* silencioso de propósito: o tamanho se acerta na próxima batida */ });
+    if(window.visualViewport) window.visualViewport.addEventListener('resize', function(){ try{ medAlarmeMedir(); }catch(e){} /* silencioso de propósito: o tamanho se acerta na próxima batida */ });
+  }catch(e){} /* silencioso de propósito: sem o evento, o tamanho se acerta na próxima batida */
   function mostrarDespertadorMed(it,doseId,dia){
     const el=document.getElementById('despMed'); if(!el) return;
-    despMedNaTela=it.key+'__'+doseId; despMedAtual=it; despMedAtualDoseId=doseId;
+    // 6.132: o alarme que entra no lugar de outro diz de quem era (__medTroca), menos quando é a dose seguinte do mesmo remédio
+    // (o texto dela já cita a anterior), e o toque só vale se começou nele (medToqueVale).
+    var _novo=it.key+'__'+doseId, _novoDia=dia||dataKeyAtual();
+    if(despMedNaTela && despMedAtual){
+      if(despMedNaTela!==_novo || (despMedAtualDia||'')!==_novoDia){
+        var _av=medAvisoNaTela() ? __medAviso : null;
+        __medTroca=((_av && _av.tipo==='fechou') || (despMedAtual.key===it.key && despMedAtual.itemId===it.itemId)) ? null
+          : {para:_novo, it:despMedAtual, doseId:despMedAtualDoseId, dia:despMedAtualDia||'', reg:_av ? {quem:_av.quem, ts:_av.ts} : null};
+      }
+      __medTrocaEm=Date.now();
+    }else{ __medTroca=null; __medTrocaEm=0; }
+    __medAviso=null; __medExtra=null; __medSumiu=null; __medLendoDesde=0; __medMedida=''; medToqueLimpar();
+    despMedNaTela=_novo; despMedAtual=it; despMedAtualDoseId=doseId;
     // O dia da dose é o dia em que o alarme ABRIU (6.47, crítica C1): é nele que «Dei o remédio» grava.
-    despMedAtualDia=dia||dataKeyAtual();
+    despMedAtualDia=_novoDia;
     delete despMedSnoozePend[despMedNaTela];   // o adiado voltou: agora quem segura é o alarme na tela
     medAdiadoSoltar(despMedNaTela);            // e o dia guardado no ADIAR já cumpriu o papel (6.47)
     const qtd=fmtQtd(it.q,it.u);
@@ -42076,24 +42519,32 @@ return { criar };
     // manhã não tem como adivinhar que o Crema 64 da Dolly é no machucado do lado esquerdo do
     // pescoço. O local vai no alarme, em destaque.
     const _loc=(it.local||'').trim();
-    el.innerHTML='<div class="desp-in"><div class="desp-tx"><strong>'+escAttr(it.hospNome||'')+'</strong> toma <strong>'+escAttr(it.nome||'')+'</strong>'+(qtd?' — '+escAttr(qtd):'')+' às <strong id="despMedQuando">'+escAttr(_tx.quando)+'</strong><span id="despMedAtraso">'+escAttr(_tx.atraso)+'</span>'
+    var _dq={raca:'', tutor:'', foto:'', ini:(String(it.hospNome||'').trim().charAt(0)||'?').toUpperCase()};
+    try{ _dq=medDeQuem(it); }catch(e){} /* silencioso de propósito: sem a ficha, o alarme toca com o nome e a inicial */
+    var _quemE=[_dq.raca, _dq.tutor ? ('Tutor: '+_dq.tutor) : ''].filter(Boolean).join(' · ');
+    el.innerHTML='<div class="desp-in"><div class="desp-tx"><span id="despMedTroca"></span><span id="despMedFoto">'+escAttr(_dq.ini)+'</span><strong>'+escAttr(it.hospNome||'')+'</strong> toma <strong>'+escAttr(it.nome||'')+'</strong>'+(qtd?' — '+escAttr(qtd):'')+' às <strong id="despMedQuando">'+escAttr(_tx.quando)+'</strong><span id="despMedAtraso">'+escAttr(_tx.atraso)+'</span>'
+      +'<span id="despMedQuem">'+escAttr(_quemE)+'</span>'
+      +'<span id="despMedInstr">'+escAttr(_tx.instr)+'</span><span id="despMedExtra"></span>'
       +(_loc?'<span style="display:block;background:rgba(255,255,255,.22);border-radius:8px;padding:6px 9px;margin-top:5px;font-weight:800;font-size:15px">📍 Onde aplicar: '+escAttr(_loc)+'</span>':'')
       +((it.obs||'').trim()?'<span style="display:block;margin-top:4px;font-weight:700">▸ '+escAttr(it.obs)+'</span>':'')
-      +'<span id="despMedInstr">'+escAttr(_tx.instr)+'</span></div>'
-      +'<div style="display:flex;gap:8px;flex-wrap:wrap">'
-      +'<button class="btn" style="background:#fff;color:var(--crm-critico);font-weight:800" onclick="confirmarDoseDespertador()">Dei o remédio</button>'
+      +'</div>'
+      +'<div class="desp-bt">'
+      +'<button class="btn" id="despMedB1" style="background:#fff;color:var(--crm-critico);font-weight:800" onclick="confirmarDoseDespertador()">Dei o remédio</button>'
       +'<button class="btn" id="despMedB2" style="background:var(--z-blue);color:var(--z-cream);font-weight:800" onclick="despMedSegundoBotao()">'+(despMedNaoDar ? MED_NAO_VOU_DAR_TX : 'ADIAR 5 min')+'</button>'
       +'</div></div>';
     el.style.display='block';
+    try{ medAlarmeLinhas(); }catch(e){} /* silencioso de propósito: a linha da troca e o tamanho se acertam na próxima batida */
     bipMedLoopStart();
     // SEM SOM (6.32): o celular só libera o som depois de um toque na página. Se o alarme
     // abriu mudo (aparelho recém-aberto ou recarregado, iPhone), a faixa diz o que fazer.
     setTimeout(medSomConferir, 1500);
+    try{ medFotoPor(_dq.foto, despMedNaTela); }catch(e){} /* silencioso de propósito: sem a foto, fica a inicial */
+    try{ medTardiaOntemDaFicha(it, despMedAtualDia); }catch(e){} /* silencioso de propósito: sem o registro de ontem, vale a marca que já existe */
   }
-  function medSomMudo(){ return !!(despMedNaTela && despMedAC && despMedAC.state!=='running'); }
+  function medSomMudo(){ return !!(medAlarmeAtivo() && despMedAC && despMedAC.state!=='running'); }
   function medSomConferir(){
     try{
-      var el=document.getElementById('despMed'); if(!el || !despMedNaTela) return;
+      var el=document.getElementById('despMed'); if(!el || !medAlarmeAtivo()) return;
       var av=document.getElementById('despMedSemSom');
       if(medSomMudo()){
         if(!av){
@@ -42111,25 +42562,95 @@ return { criar };
   try{ document.addEventListener('pointerdown', function(){
     try{ if(despMedAC && despMedAC.state!=='running' && despMedAC.state!=='closed') despMedAC.resume().then(medSomConferir, function(){}); }catch(e){} /* silencioso de propósito: o laço do bip tenta de novo em 1,3 s */
   }, true); }catch(e){} /* silencioso de propósito: sem o evento, o laço do bip continua tentando */
+  // Quando o dedo encostou (6.132, medToqueVale).
+  try{ document.addEventListener('pointerdown', function(){ __medDedoEm=Date.now(); }, true); }catch(e){} /* silencioso de propósito: sem o evento, vale 1 segundo de alarme na tela */
   function confirmarDoseDespertador(){
     if(!despMedAtual||!despMedAtualDoseId) return;
+    if(medAvisoNaTela() || !medToqueVale()) return;   // 6.132: «Já dado» ou «fechou», ou o toque que começou no alarme de antes
     // Tela trancada: o alarme APARECE e TOCA (não pode esconder remédio), mas quem deu a dose
     // precisa se identificar antes — senão a dose fica registrada no nome de quem saiu do plantão.
+    // 6.132 (A1): o toque fica GUARDADO (ficha, dose e dia); a senha certa registra em seguida, sem segundo toque.
     if(typeof _appTrancado!=='undefined' && _appTrancado){
+      if(typeof APARELHO_REVOGADO!=='undefined' && APARELHO_REVOGADO){ medNaoGravou(MED_TX_NAO_GRAVOU); return; }   // nenhuma senha destranca aqui
       bipMedLoopStop();
+      __medToque={sk:despMedNaTela, dia:despMedAtualDia||'', ts:Date.now()};
+      medExtraPor('tx','');
       var e=document.getElementById('lockErr');
-      if(e) e.textContent='Digite sua senha para registrar o remédio.';
+      if(e) e.textContent=medToqueTexto();
       var i=document.getElementById('lockPwd'); if(i){ try{ i.focus(); }catch(x){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ }
+      setTimeout(function(){ try{ medToqueConferir(); }catch(x){} /* silencioso de propósito: a batida de 30 s confere de novo */ }, MED_TOQUE_MS+100);
       return;
     }
-    bipMedLoopStop();
-    // O dia em que o alarme abriu (6.47, crítica C1), não o da tela agora.
-    registrarDoseAgendadaGlobal(despMedAtual, despMedAtualDoseId, despMedAtualDia);
+    if(__medGravando && __medGravando.sk===despMedNaTela) return;   // o toque de antes ainda está sendo gravado
+    medAlarmeRegistrar();
+  }
+  // O que a tela da senha diz com um «Dei o remédio» guardado: qual dose vai ser registrada, e de quem.
+  function medToqueTexto(){ return (__medToque && despMedAtual && __medToque.sk===despMedNaTela) ? ('Digite sua senha para registrar: '+medDoseNome(despMedAtual, despMedAtualDia)+'.') : ''; }
+  function medToqueLimpar(){
+    if(!__medToque) return; __medToque=null;
+    try{ var e=document.getElementById('lockErr'); if(e && /Digite sua senha para registrar: /.test(e.textContent||'')) e.textContent=''; }catch(x){} /* silencioso de propósito: enfeite de tela — o toque guardado já caiu */
+  }
+  // Passado MED_TOQUE_MS sem a senha certa, o toque cai: nada foi registrado, o som volta e o alarme diz.
+  function medToqueConferir(){ if(__medToque && Date.now()-__medToque.ts>=MED_TOQUE_MS){ medToqueLimpar(); medNaoGravou(MED_TX_NAO_GRAVOU); } }
+  function medToqueDescartar(){ if(__medToque){ medToqueLimpar(); medNaoGravou(MED_TX_NAO_GRAVOU); } }
+  // Todo «Dei o remédio» que não terminou em registro: o som volta, e o alarme diz por quê (a dose continua sendo pedida).
+  function medNaoGravou(tx){
+    if(!medAlarmeAtivo()) return;
+    medExtraPor('tx', tx); medAlarmeNoAlto(); bipMedLoopStart();
+  }
+  // Destrancou com um toque guardado: a dose do alarme que ainda está na tela é registrada no nome de quem digitou. Quem não recebe
+  // alarme (Gestão, Veterinária, Recepção) não registra pelo toque de outra pessoa: o alarme continua e diz o que fazer.
+  function medToqueResolver(u){
+    var t=__medToque; if(!t) return; medToqueLimpar();
+    if(!medAlarmeAtivo() || despMedNaTela!==t.sk || (despMedAtualDia||'')!==t.dia) return;   // o alarme já é outro: o toque não vale para ele
+    if(Date.now()-t.ts>=MED_TOQUE_MS){ medNaoGravou(MED_TX_NAO_GRAVOU); return; }
+    if(!papelRecebeAlarmeMed()){ medNaoGravou(MED_TX_OUTRA_SENHA); return; }
+    medAlarmeRegistrar({trancado:true, ate:t.ts+MED_TOQUE_MS, posto:!!(u && LOGIN_GENERICO.test(String(u.nome||'').trim()))});
+  }
+  // O login de posto já disse o nome? Pergunta a pessoaDoTurno sem deixar que ela abra a pergunta sozinha.
+  function medNomeDoTurno(){
+    var antes=__pedindoNomeTurno, q=''; __pedindoNomeTurno=true;
+    try{ q=String(pessoaDoTurno()||'').trim(); }finally{ __pedindoNomeTurno=antes; }
+    return (q && !LOGIN_GENERICO.test(q) && nomeAssinaturaValido(q)) ? q : '';
+  }
+  // O registro pelo alarme. op.trancado: veio da tela trancada (o alarme confirma quem ficou no registro); op.posto: login de posto,
+  // o nome é pedido antes; op.ate: até quando o toque vale.
+  function medAlarmeRegistrar(op){
+    op=op||{};
+    var it=despMedAtual, doseId=despMedAtualDoseId, dia=despMedAtualDia, sk=despMedNaTela, cit=[], ate=op.ate||(Date.now()+MED_TOQUE_MS);
+    try{ cit=medDespTextos(it, dia||dataKeyAtual(), Date.now()).citadas||[]; }catch(e){ cit=[]; } /* silencioso de propósito: sem os textos, a resposta vale só para esta dose */
+    bipMedLoopStop(); medExtraPor('tx','');
+    var g=__medGravando={sk:sk, dia:dia, ts:Date.now()}, chave=dia+'|'+it.key+'|'+doseId, naTela=function(){ return despMedNaTela===sk && despMedAtualDia===dia; };
+    var falhou=function(){ if(__medGravando!==g) return; __medGravando=null; if(naTela()) medNaoGravou(MED_TX_NAO_GRAVOU); };
+    var prazo=function(ms){ setTimeout(function(){ try{ falhou(); }catch(e){} /* silencioso de propósito: a batida de 30 s mantém o alarme na tela */ }, ms); };
+    var gravar=function(){
+      prazo(MED_GRAVAR_MS);   // sem resposta do banco: o som volta. A gravação continua na fila e, confirmada, vira «Já dado»
+      // O dia em que o alarme abriu (6.47, crítica C1), não o da tela agora.
+      registrarDoseAgendadaGlobal(it, doseId, dia, {pelo_alarme:true,
+        gravando:function(reg){ __medProvisorias[chave]={dia:dia, key:it.key, doseId:doseId, ts:Number(reg.ts)}; },
+        ok:function(reg){
+          delete __medProvisorias[chave];
+          var tarde=(__medGravando!==g); if(!tarde) __medGravando=null;
+          medCitadasRespondidas(it, dia||dataKeyAtual(), cit);
+          if(!naTela() || !(op.trancado || tarde)) return false;   // o alarme fecha, como sempre
+          medAvisoMudo('dado', medJaDadoTexto(reg.quem, reg.ts), reg); return true;
+        },
+        jaFeita:function(){ delete __medProvisorias[chave]; if(__medGravando===g) __medGravando=null; },
+        falhou:function(minha){ if(!minha) delete __medProvisorias[chave]; falhou(); }});
+    };
+    if(!op.posto && medNomeDoTurno()){ gravar(); return; }
+    // Falta o nome de uma pessoa (login de posto): pergunta e registra em seguida. Cancelou, ou demorou mais que o toque vale: nada.
+    prazo(Math.max(0, ate-Date.now()));
+    pedirNomeDoTurno({forcar:true}).then(function(n){
+      if(__medGravando!==g) return;
+      if(!n || !naTela() || medAvisoNaTela()){ falhou(); return; }
+      gravar();
+    }, falhou);
   }
   // ADIAR 5 min: cala o som e fecha o banner agora, mas NÃO marca a dose. A mesma dose volta a
   // alarmar (com som de novo) daqui a 5 minutos — o checarDespertadorMed respeita o snooze abaixo.
   function adiarDoseDespertador(){
-    bipMedLoopStop();
+    bipMedLoopStop(); medToqueLimpar();
     if(despMedAtual&&despMedAtualDoseId){
       const sk=despMedAtual.key+'__'+despMedAtualDoseId;
       despMedSnooze[sk]=Date.now()+5*60*1000;
@@ -42143,7 +42664,9 @@ return { criar };
   function fecharDespertadorMed(){
     bipMedLoopStop();
     const el=document.getElementById('despMed'); if(el) el.style.display='none';
+    medToqueLimpar(); __medAviso=null; __medTroca=null; __medTrocaEm=0; __medExtra=null;
     despMedNaTela=null; despMedAtual=null; despMedAtualDoseId=null; despMedAtualDia=null; despMedNaoDar=false;
+    try{ medAlarmeMedir(); }catch(e){} /* silencioso de propósito: a tela da senha volta ao tamanho dela na próxima batida */
   }
   // A batida de 30 s também mede o relógio (6.47, crítica C4): se ele pulou (página congelada,
   // celular dormindo), o registro em memória é de antes — a marca vem antes da conferência.
@@ -99569,10 +100092,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     });
   }
   // A entrada com a senha provisória (AC5.6): «Trocar a minha senha» antes de qualquer tela; sem trocar, não segue.
-  function senhaProvisoriaNaEntrada(fixa, senha, seguir){
+  // aoDesistir (6.132): quem não trocou a provisória não registrou a dose do toque guardado.
+  function senhaProvisoriaNaEntrada(fixa, senha, seguir, aoDesistir){
     var err=document.getElementById('loginErr'), lerr=document.getElementById('lockErr');
     return sfAbrir('propria', fixa.id, {forcado:true, atual:senha, aviso:'Esta senha é provisória: troque agora para continuar.', aoTrocar:seguir,
-      aoCancelar:function(){ var t='Sem trocar a senha provisória, este acesso não entra.'; if(err) err.textContent=t; if(lerr) lerr.textContent=t; }});
+      aoCancelar:function(){ var t='Sem trocar a senha provisória, este acesso não entra.'; if(err) err.textContent=t; if(lerr) lerr.textContent=t; if(aoDesistir) aoDesistir(); }});
   }
 
   // ===================================================================== A TELA QUE TRANCA (AC3.5, AC5.4, AC6.5)
@@ -99593,6 +100117,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       catch(e2){} /* silencioso de propósito: enfeite de tela — o estado da trava (_appTrancado) continua certo */
     }
     try{ var av=document.getElementById('lockAviso'); if(av) av.textContent=String(frase||''); }catch(e3){} /* silencioso de propósito: enfeite de tela — o estado da trava continua certo */
+    try{ medToqueDescartar(); medAlarmeMedir(); }catch(e5){} /* silencioso de propósito: o tamanho do alarme se acerta na próxima batida (6.132) */
     if(!mesma){ try{ if(typeof audit==='function') audit('acesso-trancado', String(frase||''), {tipo:String((trava||{}).tipo||'acesso')}); }catch(e4){} /* silencioso de propósito: o audit() tem bolso próprio e reenvia sozinho */ }
     return true;
   }
