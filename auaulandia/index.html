@@ -84650,6 +84650,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       });
     return melhor;
   }
+  // PURA (F16): a cópia (aba Hóspedes, pernoite da Recepção) cuja comida ninguém mudou, e que só repete a de uma hospedagem excluída dele, também
+  // não diz o que ele come. Se a excluída era a lançada em dobro, a hospedagem que continua valendo diz a comida por si.
+  function ciCopiaDaExcluida(x, dele){
+    var pl=mcrComidaDe(x), ch=ciPlanoChave(pl);
+    if(!(x.origem==='aba-hospedes' || x.origem==='pernoite-recepcao') || ciComidaData(x) || !ciPlanoTemComida(pl)) return false;
+    return Object.keys(dele||{}).some(function(k){ var e=dele[k]; return ciEstadiaFora(e) && ciPlanoChave(mcrComidaDe(e))===ch; });
+  }
   // PURA: a hospedagem já tinha acabado quando a ficha foi confirmada pela última vez? Então a ficha é mais nova que ela.
   function ciEstadiaAcabouAntes(e, tsFicha){
     var s=String((e&&e.saida)||''); if(!tsFicha || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -85871,7 +85878,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       const todas=Object.assign({}, v), mem=(typeof EST_TODAS!=='undefined'&&EST_TODAS)||{};
       Object.keys(mem).forEach(function(k){ if(!todas[k] && String((mem[k]||{}).refKey||'').toLowerCase()===key) todas[k]=mem[k]; });
       // A estadia no nome de outro, e a excluída ou cancelada (F16), não pré-preenchem nada: vale a última que sobrar. Sem nenhuma, só a ficha.
-      Object.keys(todas).forEach(function(k){ if(!ciEstadiaConfere(todas[k], dele) || ciEstadiaFora(todas[k])) delete todas[k]; });
+      Object.keys(todas).forEach(function(k){ if(!ciEstadiaConfere(todas[k], dele)) delete todas[k]; });
+      const lidas=Object.assign({}, todas);
+      Object.keys(todas).forEach(function(k){ if(ciEstadiaFora(todas[k]) || ciCopiaDaExcluida(todas[k], lidas)) delete todas[k]; });
       const ult=todas[ids[ids.length-1]] || todas[Object.keys(todas).sort().pop()];
       if(!ult){ aplicarPlano(); return; }
       return Promise.resolve(ciAplicarEstadiaNaFicha(banhoSaidaSemHoraDaVezPassada(ciPertAntigoParaComida(ult)), 'Ficha pré-preenchida da última estadia — confira e ajuste.'))
