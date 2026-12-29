@@ -84670,7 +84670,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // comida vão juntos, e o que for gravado depois nunca lê a tela aberta depois (AC16: a comida de um na ficha de outro).
   function ciPlanoDestino(){
     var p=(typeof ciPelAtual!=='undefined')?ciPelAtual:null, daFicha=ciPlanoDaFicha(p), plano=ciPlanoDaTela(), A=CI_ALIM_ABERTA;
-    var r={p:p, nome:(ciHosp&&ciHosp.nome)||'', plano:plano, frase:ciAlimResumoFrase(), estado:daFicha?'mudou':'confirmado', gravar:false, motivo:''};
+    var r={p:p, nome:(ciHosp&&ciHosp.nome)||'', plano:plano, frase:ciAlimResumoFrase(), daFicha:daFicha, estado:daFicha?'mudou':'confirmado', gravar:false, motivo:''};
     var mudou=r.tocou=(CI_ALIM_CONF==='mudou'), sai=function(m){ r.motivo=m; return r; };
     var mesma=!!p && !!ciHosp && String(ciHosp.refKey||'')===pelKey(p);
     if(!mesma) return sai('sem-ficha');
@@ -84678,6 +84678,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(A && !ciEstadiaConfere(A.e, p)){ r.outro=String(A.e.nome||''); return sai('outro-nome'); }   // nem com «Mudou»: é a comida de outro FILHOt
     if(!ciPlanoTemComida(plano)) return sai('vazio');
     if(mudou){ r.gravar=true; return r; }
+    if(ciSemCadastro()) return sai('sem-cadastro');   // sem saber o que a ficha diz, ninguém grava sozinho por cima
     var chave=ciPlanoChave(plano);
     if(daFicha && chave===ciPlanoChave(daFicha)) return sai('igual');
     if(CI_ALIM_SEM_RACAO) return sai('sem-racao');   // o que está na tela é o que a casa deu hoje
@@ -84689,6 +84690,18 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(cf.estadia!==(ciCorrigindoId||ciEditandoId||A.id) && ciEstadiaAcabouAntes(A.e, cf.ts)) return sai('ficha-nova');
     } else if(daFicha && CI_ALIM_PARTIDA && !CI_ALIM_PARTIDA.daEstadia && chave===ciPlanoChave(CI_ALIM_PARTIDA.plano)) return sai('igual');
     r.gravar=true; return r;
+  }
+  function ciSemCadastro(){ return typeof CARTEIRA_CARREGADA!=='undefined' && CARTEIRA_CARREGADA===false; }
+  // 6.130 (F19): antes de gravar, a ficha é relida no banco. O cadastro pode não ter chegado a este aparelho, ou ter mudado em outro com esta tela
+  // aberta: a ficha em dia não é trocada sozinha por quem não a viu (só com «Mudou»), e o plano de antes guardado é o do banco. Sem leitura, rejeita.
+  function ciPlanoReler(D){
+    return DB.ref('daycare/cadastro/'+pelKey(D.p)+'/alim_plano').once('value').then(function(s){
+      var a=(s&&s.val)?s.val():null; if(!a || typeof a!=='object' || !a.refs) a=null;
+      D.releu=true; D.noBanco=a; D.estado=a?'mudou':'confirmado';
+      if(D.tocou || (a?(hospMesmoPlano(a, D.daFicha) || (a.conf||{}).estadia===String(D.estadia)):!D.daFicha)) return;   // o que veio desta mesma hospedagem continua acompanhando ela
+      D.gravar=false; D.motivo=(a && ciPlanoChave(a)===ciPlanoChave(D.plano))?'igual':'nao-vista';
+      try{ pelAplicarNoCache(pelKey(D.p), {alim_plano:a}); }catch(e){} /* silencioso de propósito: o ouvinte do cadastro acerta o cache logo depois */
+    });
   }
   // Um erro nesta conta não pode impedir o check-in de salvar: fica no rastro, e a ficha não muda.
   function ciPlanoFixar(){ try{ var D=ciPlanoDestino(); D.tela={aberta:CI_ALIM_ABERTA, partida:CI_ALIM_PARTIDA}; return D; }catch(e){ _logFalhaGrav('fixar o plano da ficha no check-in', e); return null; } }
@@ -84705,7 +84718,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Por que a ficha não muda, em português. O «sem ração» já é dito na própria faixa.
   function ciPlanoPorque(D){
     return ({'so-desta-vez':'a comida é só desta vez', 'antiga':'esta não é a hospedagem mais nova dele', 'ficha-nova':'ela foi confirmada depois desta hospedagem',
-      'sem-racao':'hoje ele não trouxe ração', 'outra-ficha':'esta hospedagem está ligada a outra ficha', 'outro-nome':'esta hospedagem está no nome de '+(D.outro||'outro FILHOt')})[D.motivo]||'';
+      'sem-racao':'hoje ele não trouxe ração', 'sem-cadastro':'o cadastro ainda não chegou a este aparelho', 'nao-vista':'ela diz outra coisa, que ainda não tinha chegado a esta tela. Confira nela o que ele come', 'outra-ficha':'esta hospedagem está ligada a outra ficha', 'outro-nome':'esta hospedagem está no nome de '+(D.outro||'outro FILHOt')})[D.motivo]||'';
   }
   // O aviso da faixa, antes de salvar.
   function ciPlanoAviso(D){
@@ -84713,6 +84726,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       ?'O seu acesso não muda a ficha: ao salvar, só esta hospedagem fica com esta comida.'
       :'Ao salvar, a ficha dele passa a dizer isto. Na próxima vez já vem assim.';
     if(D.motivo==='so-desta-vez') return 'Esta comida é só desta vez: a ficha continua como está. Se é para valer sempre, toque em «Mudou».';
+    if(D.motivo==='sem-cadastro') return 'O cadastro ainda não chegou a este aparelho: a ficha dele continua como está. Se é para valer sempre, toque em «Mudou».';
     if(D.motivo==='antiga') return 'Esta não é a hospedagem mais nova dele: a ficha continua como está. Se é para valer sempre, toque em «Mudou».';
     if(D.motivo==='ficha-nova') return 'A ficha dele foi confirmada depois desta hospedagem: ela continua como está. Se é para valer sempre, toque em «Mudou».';
     if(D.motivo==='outro-nome' || D.motivo==='outra-ficha') return 'A ficha de '+(D.nome||'ele')+' continua como está: '+ciPlanoPorque(D)+'. Se foi lançada no FILHOt errado, use «Trocar a ficha».';
@@ -84725,9 +84739,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(!D || !D.gravar){ var pq=D?ciPlanoPorque(D):''; return Promise.resolve(pq?('A ficha de '+ele+' continua como está: '+pq+'.'):''); }
     if(typeof canEditPel==='function' && !canEditPel()) return ciPlanoGravarNaFicha(D.estado, D).then(function(){ return nao+'o seu acesso não muda a ficha. O check-in está salvo.'; });
     var espera=new Promise(function(ok){ setTimeout(function(){ ok({ok:false, demora:true}); }, 8000); });
-    var gravou=Promise.resolve().then(function(){ return ciPlanoGravarNaFicha(D.estado, D); }).then(function(r){ if(r&&r.ok){ D.gravou=true; if(D.depois) D.depois(); } return r; });
+    var gravou=Promise.resolve().then(function(){ return ciPlanoReler(D); }).then(function(){ return D.gravar?ciPlanoGravarNaFicha(D.estado, D):{ok:false, naoVista:true}; }).then(function(r){ if(r&&r.ok){ D.gravou=true; if(D.depois) D.depois(); } return r; });
     return Promise.race([gravou, espera]).then(function(r){
       if(r&&r.ok) return 'A ficha de '+ele+' agora diz: '+D.frase+'.';
+      if(r&&r.naoVista) return ciPlanoPorque(D)?('A ficha de '+ele+' continua como está: '+ciPlanoPorque(D)+'.'):'';
       return nao+((r&&r.demora)?'o banco ainda não respondeu. Confira o plano alimentar na ficha dele.':'o banco não aceitou a gravação. Avise a recepção para corrigir na ficha.')+' O check-in está salvo.';
     }).catch(function(e){ _logFalhaGrav('guardar na ficha o que '+ele+' come', e); return nao+'deu erro ao gravar. O check-in está salvo.'; });
   }
@@ -84833,6 +84848,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       +'<div class="hint" style="margin-top:3px">'
       +(CI_ALIM_ABERTA ? 'Isto é o que está no <strong>check-in desta hospedagem</strong>.'
         : (CI_ALIM_PARTIDA&&CI_ALIM_PARTIDA.daEstadia) ? 'Isto veio da <strong>última hospedagem</strong> dele, que é mais nova que a ficha.'
+        : ciSemCadastro() ? 'O cadastro ainda não chegou a este aparelho: confira na ficha dele o que ele come.'
         : CI_ALIM_PLANO_TINHA
         ? 'Isto veio da <strong>ficha dele</strong> — foi o que ficou combinado da última vez.'
         : 'A ficha dele ainda não tem o que ele come guardado. Preencha abaixo e toque em <strong>Mudou</strong>: da próxima vez já vem pronto.')
@@ -84894,7 +84910,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     }
     var plano=fixo?JSON.parse(JSON.stringify(fixo.plano)):ciPlanoDaTela();
     plano.conf={estado:String(estado||''), quem:(typeof quemSou==='function'?quemSou():'-'), ts:Date.now()};
-    if(fixo&&fixo.estadia) ciPlanoGuardarAnterior(plano, ciPlanoDaFicha(p), fixo.estadia, fixo.desde);
+    if(fixo&&fixo.estadia) ciPlanoGuardarAnterior(plano, fixo.releu?fixo.noBanco:ciPlanoDaFicha(p), fixo.estadia, fixo.desde);
     return setPelExtra(p,{alim_plano:plano}).then(function(r){
       if(r&&r.ok){
         try{ pelAplicarNoCache(pelKey(p), {alim_plano:plano}); }catch(e){} /* silencioso de propósito: o ouvinte do cadastro acerta o cache logo depois */
