@@ -67,7 +67,8 @@ function casa() {
     '-C0': velha(P.cacau, { ficha: F(RACAO()), pertences: [it('c0', 'outro', 'Escova de dente')] }),
     '-C1': E(P.cacau, { ficha: F(RACAO()), pertences: [it('c1', 'cama', 'Cama', 'rosa'), it('c2', 'outro', 'Pote'), it('c3', 'outro', 'Pasta dental')],
       conferencia: { concluida: true, concluida_por: 'Conferente Teste', pertences: { c1: { ok: true }, c2: { ok: true }, c3: { ok: true } } } }),
-    '-D0': velha(P.duda, { ficha: F(RACAO()), pertences: [it('d0', 'outro', 'Pote')] }),
+    // o identificador da antiga vem depois do da atual: é ela que o app acha como «a última»
+    '-D9': velha(P.duda, { ficha: F(RACAO()), pertences: [it('d0', 'outro', 'Pote')] }),
     '-D1': E(P.duda, { ficha: F(alim('Ração', ref('30'), NAO, ref('30'))) }),
     '-E1': E(P.eva, { ficha: F(alim('Ração', ref('30'), NAO, ref('30'))), pertences: { cama: { spec: 'rosa' }, guia: { spec: 'azul' } } }),
     '-F1': E(P.fofo, { ficha: F(alim('Ração', ref('30'), NAO, ref('30'))), pertences: [it('', 'outro', 'Brinquedo'), it('', 'outro', 'Brinquedo'), it('f3', 'cama', 'Cama')] }),

@@ -85891,7 +85891,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     cp('Refeições no dia da entrada', ciComidaRefNomes(antes.entrada).join(', '), ciComidaRefNomes(depois.entrada).join(', '));
     cp('Refeições no dia da saída', ciComidaRefNomes(antes.saida).join(', '), ciComidaRefNomes(depois.saida).join(', '));
     const ca=antes.confirmacao||{}, cb=depois.confirmacao||{};
-    if(cb.estado && cb.ts!==ca.ts) D.push(cb.estado==='mudou'?'o tutor disse que mudou':'confirmada com o tutor');
+    if(cb.estado && cb.estado!==ca.estado) D.push(cb.estado==='mudou'?'o tutor disse que mudou':'confirmada com o tutor');
     return D;
   }
   // O que mudou, em português — é isto que a Wandela e o Plantão leem depois.
