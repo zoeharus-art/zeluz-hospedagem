@@ -1,0 +1,464 @@
+'use strict';
+
+// Story 6.130 — um hóspede, uma ficha (fim do cartão em dobro) e o plano alimentar da ficha que acompanha o check-in.
+// Adriana, 29/12/2026: mudou o check-in da hospedagem, «mas o plano alimentar continua do mesmo jeito e errado», e o mesmo FILHOt
+// aparecia duas vezes. A causa das duas: a ficha achada pela referência era recusada porque o tutor da estadia (nome inteiro) é
+// diferente do tutor da lista (primeiro nome); e o plano só ia para a ficha com o toque em «Mudou».
+// Roda o index.html REAL no Chromium (375 × 667, toque, rede bloqueada), com o banco de mentira da 6.94 (criarBancoFalso, de
+// tests/zelozinha-tela94.test.js) e o relógio do Playwright. Só dados inventados («Teste»). O aparelho usa o fuso de TZ.
+//
+//   TZ=America/Sao_Paulo node tests/hospede-uma-ficha210.test.js     (e com TZ=UTC)
+//   PROVAS=AC1,AC2 …                                                 (só as provas cujo id começa assim)
+//   APP210=/outra/auaulandia/index.html …                            (a mesma prova em outra cópia — o master, por exemplo)
+//
+// No master f6de1c9 as provas da regra nova falham (19 de 21); as de controle (AC13, hóspede sem ficha e pernoite; AC14, a área
+// protegida) passam nos dois.
+
+const assert = require('assert');
+const crypto = require('crypto');
+const fs = require('fs');
+const path = require('path');
+
+const APP = process.env.APP210 || path.join(__dirname, '..', 'auaulandia', 'index.html');
+const html = fs.readFileSync(APP, 'utf8');
+const T94 = fs.readFileSync(path.join(__dirname, 'zelozinha-tela94.test.js'), 'utf8');
+const iBanco = T94.indexOf('function criarBancoFalso(');
+const BANCO_SRC = T94.slice(iBanco, T94.indexOf('\nconst BANCO_SRC', iBanco));
+const FILTRO = String(process.env.PROVAS || '').split(',').map((s) => s.trim()).filter(Boolean);
+const FUSO = process.env.TZ || 'America/Sao_Paulo';
+let chromium = null;
+try { ({ chromium } = require('playwright')); } catch (e) { chromium = null; }
+
+const fila = [];
+function prova(id, nome, fn, tela) { fila.push({ id, nome, fn, tela: tela !== false }); }
+const esperar = (t) => new Promise((r) => setTimeout(r, t));
+const sha = (s) => crypto.createHash('sha256').update(s).digest('hex').slice(0, 16);
+// Todo horário é o de São Paulo (a regra das 11h lê o relógio de São Paulo, em qualquer fuso do aparelho); o dia é o mesmo nos dois.
+const DESVIO = '-03:00';
+const ms = (iso) => new Date(iso + DESVIO).getTime();
+const HOJE = '2026-12-29';   // uma terça-feira
+const KEY = (n, t) => (n + '__' + t).toLowerCase().replace(/[.#$[\]/]/g, '-');
+const DC = (n, t) => KEY(n, t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ /g, '-');
+
+// ================================================================== o mundo de teste (roda dentro da página)
+function montarCasa(S) {
+  var op = { latencia: 0 }; window.__op = op;
+  var banco = criarBancoFalso({}, op);
+  // o push() sem valor devolve uma referência que grava (é assim que o check-in novo cria a estadia)
+  var ref0 = banco.ref; banco.ref = function (p) { var r = ref0(p), push0 = r.push; r.push = function (v) { return v === undefined ? ref0(p + '/' + push0().key) : push0(v); }; return r; };
+  window.__banco = banco; DB = banco;
+  window.firebase = { auth: function () { return { currentUser: { uid: 'uid-teste' }, onAuthStateChanged: function () { return function () {}; } }; }, database: { ServerValue: { TIMESTAMP: banco.SV } } };
+  var d = new Date(), cel = { v: 'Date(' + d.getFullYear() + ',' + d.getMonth() + ',' + d.getDate() + ')' };
+  fetchSheet = function () { return Promise.resolve({ rows: [{ c: [cel].concat((S.planilha || []).map(function (x) { return { v: x }; })) }] }); };
+  PELUDINHOS.length = 0;
+  S.peludinhos.forEach(function (p) { var k = pelKey(p); PELUDINHOS.push(p); pelCadCache[k] = JSON.parse(JSON.stringify((S.cadastro || {})[k] || {})); banco.poe('daycare/cadastro/' + k, pelCadCache[k]); });
+  CARTEIRA_CARREGADA = true;
+  Object.keys(S.banco || {}).forEach(function (p) { banco.poe(p, S.banco[p]); });
+  almCadCache = JSON.parse(JSON.stringify((S.banco || {})['daycare/almoco-cad'] || {}));
+  banco.poe('auaulandia/estadias', S.estadias || {});
+  _cfIndexarEstadias(JSON.parse(JSON.stringify(S.estadias || {})));
+  INAT_LIMITE_MS = 24 * 3600 * 1000; RECARGA_PARADO_MS = 24 * 3600 * 1000;
+  aplicarLogin({ monId: 'teste-' + S.papel, pessoa: 'Pessoa Teste', nome: 'Pessoa', role: S.papel });
+  window.__alertas = []; zAlertao = function (t, l, o) { window.__alertas.push({ t: t, l: (l || []).slice(), o: o || {} }); };
+  window.alert = function (t) { window.__alertas.push({ t: 'alert', l: [String(t)] }); };
+  return true;
+}
+const avaliar = (page, fn, arg) => page.evaluate(fn, arg);
+
+// ---- os FILHOts da casa -------------------------------------------------------------------------------------------------------
+const refs = (cafe, almoco, jantar, extra) => {
+  const r = (q) => (q == null ? { on: false, hora: '', racao: '', natural: '', extra: '' } : Object.assign({ on: true, hora: '', racao: '', natural: '', extra: '' }, typeof q === 'object' ? q : { racao: String(q) }));
+  return { fixas: { cafe: r(cafe), almoco: r(almoco), jantar: r(jantar) }, extras: extra || [] };
+};
+const plano = (cafe, almoco, jantar, o) => Object.assign({ tipo: 'Ração', unidade: 'gramas', marca: '', refs: refs(cafe, almoco, jantar) }, o || {});
+const est = (n, t, o) => Object.assign({ nome: n, tutor: t, refKey: KEY(n, t), status: 'ativa', origem: 'checkin', assinatura: 'data:image/png;base64,Teste', entrada: '2026-12-27', saida: '2026-12-31',
+  _ts: ms('2026-12-27T09:00:00'), ficha: { medEmUso: 'Não', alim: plano(50, 50, 50) } }, o || {});
+const almDe = (e, a) => { e.ficha = { medEmUso: 'Não', alim: a }; return e; };
+
+// O Day Care de terça. A lista diz só o primeiro nome do tutor; o cadastro foi completado depois; a estadia leva o nome inteiro.
+const FOTO = 'data:image/gif;base64,R0lGODlhAQABAAAAACw=';
+const SOUZA = 'Ana Teste de Souza';
+const K = {
+  mel: DC('Mel Teste', 'Ana'), melAntiga: DC('Mel Teste', SOUZA), pipa: DC('Pipa Teste', 'Lia Teste'), falta: DC('Falta Teste', 'Leo'),
+  sol: DC('Sol Teste', 'Eva'), solAntiga: DC('Sol Teste', 'Eva Teste Lima'), dia: DC('Dia Teste', 'Ivo'), diaAntiga: DC('Dia Teste', 'Ivo Teste Reis'),
+  thorH: DC('Thor Teste', 'Bia'), thorX: DC('Thor Teste', 'Bia Teste Lima'),
+};
+function casaDC() {
+  const T = (n, t, dias) => ({ n, raca: 'SRD', tutor: t, freq: '1x', nasc: '2020-01-01', dias: dias || ['ter'] });
+  const peludinhos = [T('Mel Teste', 'Ana'), T('Pipa Teste', 'Lia Teste'), T('Falta Teste', 'Leo'), T('Sol Teste', 'Eva'), T('Dia Teste', 'Ivo'), T('Quarta Teste', 'Gil Teste', ['qua']),
+    T('Thor Teste', 'Bia'), T('Thor Teste', 'Bia Teste Lima'),                 // xarás: a chave antiga do 1º é a chave da ficha do 2º
+    T('Nina Teste', 'Rui'), T('Bob Teste', 'Hugo'), T('Duo Teste', 'Noel'), T('Duo Teste', 'Noel')];
+  const cadastro = {};
+  const cad = (n, t, o) => { cadastro[KEY(n, t)] = Object.assign({ n, tutor: t }, o); };
+  cad('Mel Teste', 'Ana', { tutor: SOUZA, foto: FOTO }); cad('Falta Teste', 'Leo', { tutor: 'Leo Teste Alves' }); cad('Sol Teste', 'Eva', { tutor: 'Eva Teste Lima' }); cad('Dia Teste', 'Ivo', { tutor: 'Ivo Teste Reis' });
+  cad('Thor Teste', 'Bia', { tutor: 'Bia Teste Lima' }); cad('Thor Teste', 'Bia Teste Lima', {}); cad('Bob Teste', 'Hugo', { n: 'Bob Novo Teste' });
+  const H = (n, tLista, tutor, qtd, o) => est(n, tLista, Object.assign({ tutor, ficha: { medEmUso: 'Não', alim: plano(20, qtd, 50) } }, o || {}));
+  const estadias = {
+    e_mel: H('Mel Teste', 'Ana', SOUZA, 77), e_falta: H('Falta Teste', 'Leo', 'Leo Teste Alves', 61), e_sol: H('Sol Teste', 'Eva', 'Eva Teste Lima', 62), e_dia: H('Dia Teste', 'Ivo', 'Ivo Teste Reis', 63),
+    e_thor: H('Thor Teste', 'Bia', 'Bia Teste Lima', 64),
+    e_troca: H('Zuca Teste', '-', 'Rui', 65, { refKey: KEY('Nina Teste', 'Rui') }),                    // a referência aponta para ficha de OUTRO nome (troca pela metade)
+    e_bob: H('Bob Novo Teste', '-', 'Hugo Teste Dias', 66, { refKey: KEY('Bob Teste', 'Hugo') }),      // o nome de hoje do cadastro
+    e_duo: H('Duo Teste', '-', 'Noel Teste Sá', 67, { refKey: KEY('Duo Teste', 'Noel') }),             // duas fichas com a mesma referência
+    e_novo: H('Novo Teste', 'Gui Teste', 'Gui Teste', 68),                                             // hóspede sem ficha
+    e_semref: H('Pipoca Sem Ref Teste', '-', 'Zoe Teste', 69, { refKey: null }),
+  };
+  const banco = { 'daycare/almoco-cad': {} };
+  ['Mel Teste__Ana', 'Pipa Teste__Lia Teste', 'Thor Teste__Bia Teste Lima'].forEach((x) => { const [n, t] = x.split('__'); banco['daycare/almoco-cad'][KEY(n, t)] = { alim: 'Cadastro Day Care', quant: '999g do cadastro' }; });
+  // as marcas feitas HOJE no cartão antigo (a chave com o nome inteiro do tutor), antes de a versão nova abrir
+  banco['daycare/almoco/' + HOJE] = { [K.solAntiga]: 'nao', [K.sol]: 'na', [K.diaAntiga]: 'tudo', [K.dia]: 'nao', [K.thorX]: 'tudo' };
+  banco['daycare/atividade/' + HOJE + '/almoco2'] = { [K.solAntiga]: 'comeu' };
+  banco['daycare/chamada/' + HOJE] = { [K.solAntiga]: 'veio', [K.sol]: 'faltou', [K.falta]: 'faltou' };
+  banco['daycare/almoco-excecao/' + HOJE] = { [K.solAntiga]: { oque: 'Exceção Teste', quem: 'Recepção Teste' } };
+  return { peludinhos, cadastro, estadias, banco, papel: 'gestao', planilha: [] };
+}
+
+// ================================================================== abrir o app e mexer nele
+let NAVEGADOR = null;
+const PAGINAS = {};
+async function abrir(hora, S) {
+  const ctx = await NAVEGADOR.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, timezoneId: FUSO });
+  const page = await ctx.newPage(); const erros = [];
+  page.on('pageerror', (e) => { const t = String((e && e.message) || e).slice(0, 200); if (!/prevSecVirar is not defined/.test(t)) erros.push(t); });
+  await page.route(/^https?:/, (r) => r.abort());
+  await page.addInitScript(BANCO_SRC + '\nwindow.criarBancoFalso=criarBancoFalso;');
+  await page.clock.install({ time: new Date(HOJE + 'T' + hora + DESVIO) });
+  await page.goto('file://' + APP);
+  await page.waitForFunction(() => document.readyState === 'complete' && typeof aplicarLogin === 'function' && typeof PELUDINHOS !== 'undefined', null, { timeout: 30000 });
+  await page.evaluate('(' + montarCasa.toString() + ')(' + JSON.stringify(S) + ')');
+  await esperar(500);
+  return { ctx, page, erros };
+}
+async function pagina(nome, hora, S) { if (!PAGINAS[nome]) PAGINAS[nome] = await abrir(hora, S); return PAGINAS[nome]; }
+
+// ---- o Almoço do Day Care de verdade: a tela aberta na grade, com as marcas lidas do banco ------------------------------------
+async function almoco(page) {
+  await avaliar(page, async () => {
+    const ler = (p) => DB.ref(p).once('value').then((s) => s.val() || {});
+    const dia = dcDataKey();
+    abrirAtividade('almoco'); almStep = 'grade';
+    planDia = { dia, faltas: [{ p: PELUDINHOS.find((x) => x.n === 'Falta Teste') }], reposicao: [], avulso: [] };
+    almMarcas = await ler('daycare/almoco/' + dia); dcChamada = await ler('daycare/chamada/' + dia); ALM_EXCECOES = await ler('daycare/almoco-excecao/' + dia);
+    renderAlmStep(); renderAlmoco();
+  });
+  await esperar(150);
+}
+const cartoes = (page, busca) => avaliar(page, (b) => {
+  const el = document.getElementById('dcBusca'); el.value = b || ''; dcBuscaVal = b || ''; renderAlmoco();
+  const r = Array.from(document.querySelectorAll('#almGrid .alm-card')).map((c) => ({ nome: (c.querySelector('.nm') || {}).textContent || '', txt: c.innerText.replace(/\s+/g, ' '), foto: /url\(/.test((c.querySelector('.ph') || {}).getAttribute('style') || ''),
+    ficha: (((c.firstElementChild || {}).getAttribute && c.firstElementChild.getAttribute('onclick')) || '').replace(/^abrirPeludinhoDay\((\d+)\)$/, (_, i) => PELUDINHOS[+i].n + '|' + PELUDINHOS[+i].tutor),
+    on: Array.from(c.querySelectorAll('.on')).map((x) => x.textContent), fora: c.classList.contains('fora-dia') }));
+  el.value = ''; dcBuscaVal = '';
+  return r;
+}, busca);
+const doNome = (l, n) => l.filter((c) => c.nome === n || c.nome.indexOf(n + ' - ') === 0);
+const tocar = (page, nome, botao) => avaliar(page, (o) => {
+  const c = Array.from(document.querySelectorAll('#almGrid .alm-card')).filter((x) => x.querySelector('.nm').textContent.indexOf(o.nome) === 0);
+  if (c.length !== 1) return 'cartões: ' + c.length;
+  Array.from(c[0].querySelectorAll('button')).find((b) => b.textContent.trim() === o.botao).click(); return 'ok';
+}, { nome, botao });
+const casaD = () => pagina('daycare', '10:59:00', casaDC());
+const lerBanco = (page, p) => avaliar(page, (x) => window.__banco.ler(x), p);
+const versoes = async (page) => ({ antes: await cartoes(page), busca: await cartoes(page, 'teste') });
+
+// ================================================================== a identidade, no módulo
+prova('AC5', 'AC5 e AC13: a referência que aponta para ficha de outro nome, ou para duas fichas, não liga; o nome de hoje do cadastro liga; sem ficha e sem referência continuam como sempre (nunca só pelo nome)', async () => {
+  const { page } = await casaD();
+  const r = await avaliar(page, () => {
+    const L = {}; turmaDoDia().filter((o) => o.hospede).forEach((o) => { L[o.p.n + '|' + o.p.tutor] = (typeof o.i === 'number') ? (PELUDINHOS[o.i].n + '|' + PELUDINHOS[o.i].tutor) : 'sem ficha'; }); return L;
+  });
+  assert.strictEqual(r['Bob Teste|Hugo'], 'Bob Teste|Hugo', 'o nome de hoje do cadastro liga a estadia à ficha: ' + JSON.stringify(r));
+  assert.strictEqual(r['Zuca Teste|Rui'], 'sem ficha', 'outro nome: continua separada');
+  assert.strictEqual(r['Duo Teste|Noel Teste Sá'], 'sem ficha', 'duas fichas com a mesma referência: separada');
+  assert.strictEqual(r['Novo Teste|Gui Teste'], 'sem ficha'); assert.strictEqual(r['Pipoca Sem Ref Teste|Zoe Teste'], 'sem ficha');
+  const p = await avaliar(page, () => { const base = { pronto: true, dia: '2026-12-29', dcKey, pelKey, peludinhos: [{ n: 'Lua Teste', tutor: 'Ana' }] };
+    const um = (e) => ZeluzHospedesAtividades.listarHospedesAtivos(Object.assign({ estadias: { x: Object.assign({ status: 'ativa', entrada: '2026-12-28', saida: '2026-12-30' }, e) } }, base)).itens.map((i) => typeof i.i);
+    return [um({ nome: 'Lua Teste', tutor: 'Ana' }), um({ nome: 'Lua Teste', tutor: 'Bia' }), um({ nome: 'Lua Teste', tutor: 'Ana', refKey: 'lua teste__outra' }), um({ nome: 'Lua Teste', tutor: 'Bia', refKey: 'lua teste__outra' })]; });
+  assert.deepStrictEqual(p, [['number'], ['string'], ['number'], ['string']], 'sem referência útil: só nome + tutor iguais');
+});
+
+// ================================================================== o Almoço
+async function conferirMel(page, hora) {
+  const v = await versoes(page);
+  Object.keys(v).forEach((k) => {
+    const c = doNome(v[k], 'Mel Teste'); assert.strictEqual(c.length, 1, hora + ' (' + k + '): um cartão só, e não ' + c.length);
+    assert.ok(/77 gramas de ração/.test(c[0].txt) && !/999g/.test(c[0].txt), hora + ' (' + k + '): a comida do check-in — ' + c[0].txt);
+    assert.ok(c[0].foto && c[0].ficha === 'Mel Teste|Ana', hora + ' (' + k + '): a foto e o clique da ficha');
+    assert.ok(!/NAO E DE/.test(c[0].txt), hora + ' (' + k + '): sem «NAO E DE»');
+  });
+}
+prova('AC1', 'AC1: o Auluno de terça hospedado, com o tutor completado no cadastro, tem um cartão só no Almoço — com a foto, o clique para a ficha e a comida do check-in', async () => {
+  const { page } = await casaD(); await almoco(page); await conferirMel(page, '10h59');
+});
+prova('AC15', 'AC15: o hóspede com falta avisada na planilha e «faltou» na chamada continua no Almoço; o Auluno não hospedado com falta avisada sai, como sempre', async () => {
+  const { page } = await casaD(); await almoco(page);
+  const faltou = (nomes) => avaliar(page, (l) => { planDia.faltas = l.map((n) => ({ p: PELUDINHOS.find((x) => x.n === n) })); }, nomes);
+  await faltou(['Falta Teste', 'Pipa Teste']);   // a planilha relê sozinha: a falta entra logo antes do desenho
+  const l = await cartoes(page), c = doNome(l, 'Falta Teste');
+  assert.strictEqual(c.length, 1, 'um cartão'); assert.ok(/61 gramas de ração/.test(c[0].txt) && c[0].ficha === 'Falta Teste|Leo', JSON.stringify(c[0]));
+  assert.strictEqual(doNome(l, 'Pipa Teste').length, 0, 'não hospedado: sai do almoço');
+  await faltou([]);
+});
+prova('AC4-ab', 'AC4a e b: a marca feita hoje na chave antiga aparece no cartão único; entre duas marcas vale a de quem comeu mais; «veio» vence «faltou»; quem comeu no 2º horário não entra na lista de avisos aos tutores', async () => {
+  const { page } = await casaD(); await almoco(page);
+  const l = await cartoes(page);
+  assert.deepStrictEqual(doNome(l, 'Dia Teste').map((c) => c.on), [['Comeu']], '«tudo» na antiga vence «não comeu» na nova');
+  assert.deepStrictEqual(doNome(l, 'Sol Teste').map((c) => c.on), [['Não comeu']], '«não comeu» vence «não se aplica»');
+  assert.deepStrictEqual(await avaliar(page, () => ['tudo:nao', 'nao:tudo', 'metade:tudo', 'na:nao', 'faltou:veio', ':metade', 'nao:'].map((x) => { const [a, b] = x.split(':'); return ZeluzHospedesAtividades.marcaQueVale(a || undefined, b || undefined); })),
+    ['tudo', 'tudo', 'tudo', 'nao', 'veio', 'metade', 'nao']);
+  const ch = await avaliar(page, () => { abrirAtividade('chamada'); renderDaycare(); const c = Array.from(document.querySelectorAll('#dcGrid .pet')).filter((x) => /Sol Teste/.test(x.textContent));
+    const seg = Array.from(document.querySelectorAll('#dcResumo .dc-stat')).map((x) => x.textContent); return [c.length, c.map((x) => x.outerHTML.indexOf('veio') >= 0 && / veio|veio"/.test(x.className + x.innerHTML)), seg]; });
+  assert.strictEqual(ch[0], 1, 'um cartão na chamada'); assert.ok(/^1presentes/.test(ch[2][0]), 'o «veio» da chave antiga conta: ' + ch[2].join(' '));
+  const s2 = await avaliar(page, async () => { abrirAtividade('almoco2'); genMarcas = (await DB.ref('daycare/atividade/' + dcDataKey() + '/almoco2').once('value')).val() || {}; renderGenerico();
+    window.__empAlm1 = (await DB.ref('daycare/almoco/' + dcDataKey()).once('value')).val(); window.__empAlm2 = genMarcas;
+    return [Array.from(document.querySelectorAll('#genGrid .pet')).filter((x) => /Sol Teste/.test(x.textContent)).map((x) => Array.from(x.querySelectorAll('.on')).map((b) => b.textContent.trim())), empLista().map((x) => x.nome)]; });
+  assert.deepStrictEqual(s2[0].length, 1, 'um cartão no 2º horário'); assert.ok(/omeu/.test(s2[0][0].join('')), 'já servido no 2º horário: ' + JSON.stringify(s2[0]));
+  assert.ok(s2[1].indexOf('Sol Teste') < 0, 'comeu no 2º horário: ninguém avisa o tutor — ' + s2[1]);
+});
+prova('AC4-d', 'AC4d: a exceção de comida respondida hoje na chave antiga aparece no cartão único; o aviso já mandado ao grupo não é oferecido nem mandado de novo', async () => {
+  const { page } = await casaD(); await almoco(page);
+  assert.ok(/Exceção Teste/.test(doNome(await cartoes(page), 'Sol Teste')[0].txt), 'a exceção do dia');
+  const r = await avaliar(page, async (K) => {
+    window.__empAlm1 = {}; window.__empAlm1[K.mel] = 'nao'; window.__empAlm2 = {}; window.__empAlm2[K.mel] = 'nao';
+    EMP_AVISOS = {}; EMP_AVISOS[K.melAntiga] = { quem: 'Recepção Teste', ts: 1 };
+    const linha = empLista().filter((x) => x.nome === 'Mel Teste');
+    window.__tg = []; const guarda = tgAvisar, prazo = almTgPodeSair, cfg = TG_CFG; TG_CFG = { url: 'ponte-de-teste' }; almTgPodeSair = function () { return { pode: true }; }; tgAvisar = function (o) { window.__tg.push(o.texto || ''); return Promise.resolve({ ok: true }); };
+    const dia = dcDataKey(); window.__banco.poe('daycare/avisos-telegram-comida/' + dia + '/' + K.melAntiga, { ok: true, ts: 1 });
+    avisarGrupoComida(K.mel); await new Promise((ok) => setTimeout(ok, 300)); const mel = window.__tg.length;
+    avisarGrupoComida(K.pipa); await new Promise((ok) => setTimeout(ok, 300));   // controle: quem ainda não foi avisado vai ao grupo
+    tgAvisar = guarda; almTgPodeSair = prazo; TG_CFG = cfg; return { linhas: linha.length, avisado: !!(linha[0] && linha[0].aviso), mel, pipa: window.__tg.length > mel };
+  }, K);
+  assert.deepStrictEqual(r, { linhas: 1, avisado: true, mel: 0, pipa: true });
+});
+prova('AC6', 'AC6: dois xarás, um hospedado — a chave antiga de um é a chave da ficha do outro: ela não é lida, e nenhum recebe a comida, a marca ou a ficha do outro', async () => {
+  const { page } = await casaD(); await almoco(page);
+  const c = doNome(await cartoes(page), 'Thor Teste'); assert.strictEqual(c.length, 2, 'dois FILHOts, dois cartões: ' + JSON.stringify(c));
+  const h = c.find((x) => x.ficha === 'Thor Teste|Bia'), x = c.find((y) => y.ficha === 'Thor Teste|Bia Teste Lima');
+  assert.ok(h && /64 gramas de ração/.test(h.txt) && !h.on.length, 'o hospedado: a comida dele e sem a marca do outro — ' + JSON.stringify(h));
+  assert.ok(x && /999g do cadastro/.test(x.txt) && !/64 gramas/.test(x.txt) && x.on.join() === 'Comeu', 'o outro: a comida do cadastro dele e a marca dele — ' + JSON.stringify(x));
+  await avaliar(page, () => { const b = Array.from(document.querySelectorAll('#almGrid .alm-card')).find((y) => /64 gramas/.test(y.innerText)); Array.from(b.querySelectorAll('button')).find((z) => z.textContent === 'Metade').click(); });
+  await esperar(100);
+  assert.deepStrictEqual([await lerBanco(page, 'daycare/almoco/' + HOJE + '/' + K.thorH), await lerBanco(page, 'daycare/almoco/' + HOJE + '/' + K.thorX)], ['metade', 'tudo'], 'marcar um não mexe no outro');
+});
+prova('AC3', 'AC3: «Comeu» no cartão do hóspede anda o contador uma vez, grava uma chave só e ninguém fica faltando dele; «Não comeu» leva uma linha só ao 2º horário e aos avisos', async () => {
+  const { page } = await casaD(); await almoco(page);
+  const conta = async () => Number((/Faltam (\d+) de/.exec(await avaliar(page, () => document.getElementById('almCount').textContent)) || [])[1]);
+  const antes = await conta(), nos = Object.keys(await lerBanco(page, 'daycare/almoco/' + HOJE)).length;
+  assert.strictEqual(await tocar(page, 'Mel Teste', 'Comeu'), 'ok'); await esperar(120);
+  assert.strictEqual(await conta(), antes - 1, 'o contador anda uma vez');
+  const depois = await lerBanco(page, 'daycare/almoco/' + HOJE);
+  assert.strictEqual(Object.keys(depois).length, nos + 1); assert.strictEqual(depois[K.mel], 'tudo'); assert.ok(!depois[K.melAntiga]);
+  assert.strictEqual(await tocar(page, 'Mel Teste', 'Não comeu'), 'ok'); await esperar(120);
+  const r = await avaliar(page, () => { window.__empAlm1 = Object.assign({}, almMarcas); window.__empAlm2 = {}; EMP_AVISOS = {}; return [listaSegundoHorario().filter((o) => /Mel Teste/.test(o.p.n)).length, empLista().filter((x) => x.nome === 'Mel Teste').length]; });
+  assert.deepStrictEqual(r, [1, 1], 'uma linha no 2º horário e uma nos avisos');
+  await tocar(page, 'Mel Teste', 'Não comeu'); await esperar(100);
+});
+prova('AC4-c', 'AC4c: desmarcar ou trocar a marca vale de verdade — a chave antiga sai na mesma gravação e a marca não volta quando a tela redesenha (Almoço, 2º horário e chamada)', async () => {
+  const { page } = await casaD(); await almoco(page);
+  assert.strictEqual(await tocar(page, 'Dia Teste', 'Comeu'), 'ok'); await esperar(120);   // já estava «Comeu» (na antiga): o toque desmarca
+  await almoco(page);
+  assert.deepStrictEqual(doNome(await cartoes(page), 'Dia Teste').map((c) => c.on), [[]], 'desmarcado');
+  const b = await lerBanco(page, 'daycare/almoco/' + HOJE); assert.ok(!b[K.dia] && !b[K.diaAntiga], 'as duas chaves saíram: ' + JSON.stringify(b));
+  assert.strictEqual(await tocar(page, 'Sol Teste', 'Metade'), 'ok'); await esperar(120); await almoco(page);
+  assert.deepStrictEqual(doNome(await cartoes(page), 'Sol Teste').map((c) => c.on), [['Metade']]);
+  const r = await avaliar(page, async (K) => { const dia = dcDataKey(), ler = (p) => DB.ref(p).once('value').then((s) => s.val() || {});
+    dcAtiv = 'almoco2'; genMarcas = await ler('daycare/atividade/' + dia + '/almoco2'); marcarAlmoco2(K.sol, 'comeu'); await new Promise((ok) => setTimeout(ok, 60)); const g = await ler('daycare/atividade/' + dia + '/almoco2');
+    dcAtiv = 'chamada'; dcChamada = await ler('daycare/chamada/' + dia); marcarPresenca(K.sol, 'veio'); await new Promise((ok) => setTimeout(ok, 60)); const c = await ler('daycare/chamada/' + dia);
+    return [g[K.sol] || '', g[K.solAntiga] || '', c[K.sol] || '', c[K.solAntiga] || '']; }, K);
+  assert.deepStrictEqual(r, ['', '', '', ''], 'o toque na marca que já está posta desmarca nas duas chaves');
+  await almoco(page);
+});
+prova('AC2', 'AC2: às 11h01 o hóspede continua com um cartão só, com e sem busca; o Auluno do dia sem check-in, achado pela busca, aparece «Ainda não chegou»; o de outro dia, com o selo de sempre', async () => {
+  const { page } = await casaD();
+  for (let i = 0; i < 4; i++) { await page.clock.fastForward(60000); await esperar(60); }
+  await almoco(page); await conferirMel(page, '11h01');
+  const b = await cartoes(page, 'teste'), s = await cartoes(page);
+  assert.strictEqual(doNome(s, 'Pipa Teste').length, 0, 'sem check-in às 11h01, sai da lista (a regra das 11h)');
+  const p = doNome(b, 'Pipa Teste'); assert.strictEqual(p.length, 1); assert.ok(/Ainda não chegou/.test(p[0].txt) && !/NAO E DE/.test(p[0].txt), p[0].txt);
+  const q = doNome(b, 'Quarta Teste'); assert.strictEqual(q.length, 1); assert.ok(/NAO E DE TER/.test(q[0].txt), q[0].txt);
+  assert.strictEqual(doNome(b, 'Falta Teste').length, 1, 'o hóspede com falta avisada, na busca: um só');
+});
+
+// ================================================================== o plano da ficha
+const NOMES = ['Muda', 'Igual', 'Branco', 'Semracao', 'Corrige', 'Naomexe', 'Sodesta', 'Antiga', 'Semacesso', 'Recusa', 'Um', 'Dois', 'Velha', 'Nova', 'Copiada', 'Cancelada', 'Ultimaso', 'Vazia', 'Mudou', 'Ativa', 'Dupla', 'Semcomida', 'Encerrada', 'Pernoite', 'Corrigida'];
+const N = (x) => x + ' Teste', T0 = (x) => 'Tutora ' + x + ' Teste', KC = (x) => KEY(N(x), T0(x));
+const CONF = (iso) => ({ estado: 'mudou', quem: 'Recepção Teste', ts: ms(iso) });
+function casaCI() {
+  const cadastro = {}, estadias = {};
+  NOMES.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; });
+  delete cadastro[KC('Vazia')].alim_plano;
+  const E = (x, a, o) => almDe(est(N(x), T0(x), o || {}), a);
+  const fim = { status: 'finalizada', entrada: '2026-12-15', saida: '2026-12-18', _ts: ms('2026-12-15T09:00:00') };
+  estadias.e01 = E('Corrige', plano(50, 50, 50)); estadias.e02 = E('Naomexe', plano(70, 70, 70));
+  estadias.e03 = E('Sodesta', plano(70, 70, 70), { alteracoes: { a1: { quando: ms('2026-12-28T10:00:00'), comida: { ficha: true } }, a2: { quando: ms('2026-12-28T12:00:00'), comida: { ficha: false } } } });
+  estadias.e04 = E('Antiga', plano(50, 50, 50), { entrada: '2026-11-01', saida: '2026-11-05', status: 'finalizada' }); estadias.e05 = E('Antiga', plano(50, 50, 50), { entrada: '2026-12-10', saida: '2026-12-12', status: 'finalizada' });
+  estadias.e06 = E('Velha', plano(33, 33, 33), fim); estadias.e07 = E('Nova', plano(33, 33, 33), Object.assign({}, fim, { entrada: '2026-12-01', saida: '2026-12-03', _ts: ms('2026-12-01T09:00:00') }));
+  estadias.e08 = E('Copiada', plano(33, 33, 33), Object.assign({}, fim, { origem: 'aba-hospedes', assinatura: null })); estadias.e09 = E('Cancelada', plano(33, 33, 33), Object.assign({}, fim, { status: 'cancelada' }));
+  estadias.e10 = E('Ultimaso', plano(33, 33, 33), Object.assign({}, fim, { checkinFeito: { ts: ms('2026-12-15T09:00:00') }, alteracoes: { a1: { quando: ms('2026-12-16T12:00:00'), comida: { ficha: false } } } }));
+  // a última é só a cópia da aba Hóspedes; a comida mais nova é a da hospedagem de antes dela
+  estadias.e11 = E('Corrigida', plano(33, 33, 33), fim); estadias.e12 = E('Corrigida', plano(11, 11, 11), Object.assign({}, fim, { origem: 'pernoite-recepcao', assinatura: null, entrada: '2026-12-20', saida: '2026-12-21', _ts: ms('2026-12-20T09:00:00') }));
+  estadias.e13 = E('Ativa', plano(77, 77, 77, { marca: 'Ração' })); estadias.e14 = E('Dupla', plano(77, 77, 77)); estadias.e15 = E('Dupla', plano(78, 78, 78));
+  estadias.e16 = E('Semcomida', plano(null, null, null)); estadias.e17 = E('Encerrada', plano(77, 77, 77), { status: 'finalizada', entrada: '2026-12-20', saida: '2026-12-28' });
+  return { peludinhos: NOMES.map((x) => ({ n: N(x), tutor: T0(x), raca: 'SRD', dias: [] })), cadastro, estadias, banco: {}, papel: 'consultora', planilha: [] };
+}
+const casaC = () => pagina('checkin', '14:00:00', casaCI());
+// Fora da prova (de propósito): os campos obrigatórios do check-in, a pergunta do remédio da estadia anterior, o «quem recebeu» e o PDF.
+async function abrirCI(page, x) {
+  await avaliar(page, (nome) => {
+    if (!window.__pronta) { window.__pronta = true; window.__falta0 = ciFaltandoBloqueios;
+      ciFaltandoBloqueios = function () { return []; }; zTexto = function () { return Promise.resolve('Recepção Teste'); }; ciFichaObrigatoria = function () { return Promise.resolve({ ok: true }); }; ciFichaLinhaOk = function () { return 'PDF ok'; }; }
+    ciEscolher(PELUDINHOS.findIndex((p) => p.n === nome)); MED_GATE_ULTIMO['auaulandia|' + ciKey()] = true; window.__alertas = [];
+  }, N(x));
+  await esperar(120);
+  await avaliar(page, () => { document.getElementById('ciEntrada').value = '2026-12-29'; document.getElementById('ciSaida').value = '2026-12-31'; });
+}
+const comer = (page, r) => avaliar(page, (o) => { Object.keys(o).forEach((k) => { if (!ciRefs[k].on) ciRefToggle(k); ciRefSet(k, 'racao', String(o[k])); }); }, r);
+const faixa = (page) => avaliar(page, () => (document.getElementById('ciAlimConfirma') || {}).innerText || '');
+const planoNaTela = (page) => avaliar(page, () => ['cafe', 'almoco', 'jantar'].map((k) => (ciRefs[k].on ? ciRefs[k].racao : '-')).join('/'));
+async function salvar(page) {
+  await avaliar(page, () => { const m = document.getElementById('ciCorrigirMotivo'), q = document.getElementById('ciCorrigirQuem'); if (m) m.value = 'a tutora ligou e mudou a comida'; if (q) q.value = 'Recepção Teste'; ciSalvar(); });
+  for (let i = 0; i < 30; i++) { await esperar(60); if (await avaliar(page, () => !__ciSalvando && window.__banco.pendentes() === 0 && window.__alertas.length > 0)) break; if (i > 6) await page.clock.fastForward(1000); }
+  await avaliar(page, () => { _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias') || {}))); });
+}
+const ficha = (page, x) => lerBanco(page, 'daycare/cadastro/' + KC(x) + '/alim_plano');
+const cartaz = (page) => avaliar(page, () => window.__alertas.map((a) => a.t + ' :: ' + a.l.join(' | ')).join('\n'));
+const ultima = async (page, x) => { const l = await lerBanco(page, 'auaulandia/estadias') || {}; return Object.keys(l).filter((k) => l[k].refKey === KC(x)).map((k) => l[k]).sort((a, b) => (a._ts || 0) - (b._ts || 0)).pop(); };
+const g = (p) => p && ['cafe', 'almoco', 'jantar'].map((k) => (p.refs.fixas[k].on ? p.refs.fixas[k].racao : '-')).join('/');
+const ANTES = /Ao salvar, a ficha dele passa a dizer isto/, MUDOU = /A ficha de \S+ Teste agora diz: /, NAO = /A ficha de \S+ Teste NÃO mudou: /;
+
+prova('AC8', 'AC8: check-in novo com a comida diferente da ficha, sem tocar em nada — a tela avisa antes, a ficha passa a dizer o mesmo que a estadia (com quem e quando) e o cartaz confirma; com a comida igual, nada é gravado nem avisado', async () => {
+  const { page } = await casaC();
+  await abrirCI(page, 'Muda'); assert.ok(!ANTES.test(await faixa(page)), 'sem mexer, sem aviso');
+  await comer(page, { cafe: 20 }); assert.ok(ANTES.test(await faixa(page)), 'o aviso antes de salvar: ' + await faixa(page));
+  await salvar(page);
+  const f = await ficha(page, 'Muda'), e = await ultima(page, 'Muda');
+  assert.strictEqual(g(f), '20/50/50', 'a ficha: ' + await cartaz(page)); assert.strictEqual(g(e.ficha.alim), g(f), 'a estadia e a ficha dizem o mesmo');
+  assert.ok(f.conf.estado === 'mudou' && f.conf.quem && f.conf.ts >= ms(HOJE + 'T14:00:00'), JSON.stringify(f.conf)); assert.match(await cartaz(page), MUDOU);
+  await abrirCI(page, 'Igual');
+  await avaliar(page, () => { setSeg('ciAlimUnid', ''); ciRefSet('cafe', 'racao', ' 50 '); ciRefSet('jantar', 'racao', '50,0'); document.getElementById('ciAlimMarca').value = '  '; });
+  assert.ok(!ANTES.test(await faixa(page)), 'espaço e unidade vazia não são diferença');
+  await salvar(page); assert.ok(await ultima(page, 'Igual'), 'o check-in salvou');
+  assert.strictEqual((await ficha(page, 'Igual')).conf.ts, ms('2026-12-10T10:00:00'), 'a ficha não foi regravada'); assert.ok(!/A ficha de/.test(await cartaz(page)), await cartaz(page));
+  await abrirCI(page, 'Vazia'); await comer(page, { almoco: 40 }); await salvar(page);
+  assert.deepStrictEqual([g(await ficha(page, 'Vazia')), (await ficha(page, 'Vazia')).conf.estado], ['-/40/-', 'confirmado'], 'a ficha vazia aprende na primeira vez');
+});
+prova('AC9', 'AC9: comida em branco, refeição marcada sem quantidade ou só «Não trouxe ração» — o plano da ficha fica como estava', async () => {
+  const { page } = await casaC();
+  await abrirCI(page, 'Branco'); await avaliar(page, () => { ciRefsZerar(); ciRefToggle('cafe'); }); assert.ok(!ANTES.test(await faixa(page)));
+  await avaliar(page, () => ciAlimConfirmar('mudou')); await salvar(page);
+  assert.ok(await ultima(page, 'Branco')); assert.strictEqual(g(await ficha(page, 'Branco')), '50/50/50');
+  await abrirCI(page, 'Semracao'); await avaliar(page, () => ciAlimSemRacaoAlternar()); await salvar(page);
+  assert.strictEqual((await ultima(page, 'Semracao')).alimentacao.sem_racao, true, 'fica na estadia'); assert.strictEqual((await ficha(page, 'Semracao')).conf.ts, ms('2026-12-10T10:00:00'));
+});
+async function corrigir(page, x, id) { await abrirCI(page, x); await avaliar(page, (i) => ciCorrigirExistente(i), id); await esperar(150); }
+prova('AC7', 'AC7: o check-in corrigido que acrescenta um complemento, sem tocar em «Mudou» — a estadia e a ficha dizem a mesma coisa; a tela avisou antes e confirmou depois', async () => {
+  const { page } = await casaC(); await corrigir(page, 'Corrige', 'e01');
+  assert.ok(!ANTES.test(await faixa(page)));
+  await avaliar(page, () => ciRefSet('cafe', 'extra', '1/2 ovo cozido')); assert.match(await faixa(page), ANTES);
+  await salvar(page);
+  const f = await ficha(page, 'Corrige'), e = await lerBanco(page, 'auaulandia/estadias/e01');
+  assert.strictEqual(e.ficha.alim.refs.fixas.cafe.extra, '1/2 ovo cozido', await cartaz(page)); assert.strictEqual(f.refs.fixas.cafe.extra, '1/2 ovo cozido', 'a ficha acompanhou');
+  assert.match(await cartaz(page), MUDOU); assert.match(await cartaz(page), /1\/2 ovo cozido/);
+});
+prova('AC17', 'AC17: corrigir sem mexer na comida, corrigir comida «só desta vez» e corrigir estadia antiga não mudam a ficha (e a tela diz «continua como está»); com o toque em «Mudou», muda', async () => {
+  const { page } = await casaC();
+  await corrigir(page, 'Naomexe', 'e02'); await avaliar(page, () => { document.getElementById('ciSaida').value = '2027-01-02'; }); assert.ok(!ANTES.test(await faixa(page)));
+  await salvar(page); assert.strictEqual((await lerBanco(page, 'auaulandia/estadias/e02')).saida, '2027-01-02', await cartaz(page)); assert.strictEqual(g(await ficha(page, 'Naomexe')), '50/50/50');
+  await corrigir(page, 'Sodesta', 'e03'); assert.match(await faixa(page), /a ficha continua como está/); await comer(page, { cafe: 71 }); assert.match(await faixa(page), /a ficha continua como está/);
+  await salvar(page); assert.strictEqual(g((await lerBanco(page, 'auaulandia/estadias/e03')).ficha.alim), '71/70/70', await cartaz(page)); assert.strictEqual(g(await ficha(page, 'Sodesta')), '50/50/50'); assert.match(await cartaz(page), /continua como está/);
+  await corrigir(page, 'Antiga', 'e04'); await comer(page, { cafe: 72 }); assert.match(await faixa(page), /a ficha continua como está/);
+  await avaliar(page, () => { document.getElementById('ciEntrada').value = '2026-11-01'; document.getElementById('ciSaida').value = '2026-11-05'; });
+  await salvar(page); assert.strictEqual(g((await lerBanco(page, 'auaulandia/estadias/e04')).ficha.alim), '72/50/50'); assert.strictEqual(g(await ficha(page, 'Antiga')), '50/50/50');
+  await corrigir(page, 'Sodesta', 'e03'); await comer(page, { cafe: 73 }); await avaliar(page, () => ciAlimConfirmar('mudou')); assert.match(await faixa(page), ANTES);
+  await salvar(page); assert.strictEqual(g(await ficha(page, 'Sodesta')), '73/70/70', 'o toque em «Mudou» leva para a ficha');
+});
+prova('AC18', 'AC18: quem não pode editar ficha, ou a ficha recusando a gravação — o check-in fica salvo e a tela diz que a ficha não mudou', async () => {
+  const { page } = await casaC();
+  await abrirCI(page, 'Semacesso'); await avaliar(page, () => { window.__pode = canEditPel; canEditPel = function () { return false; }; }); await comer(page, { cafe: 21 });
+  assert.match(await faixa(page), /O seu acesso não muda a ficha/); await salvar(page); await avaliar(page, () => { canEditPel = window.__pode; });
+  assert.strictEqual(g((await ultima(page, 'Semacesso')).ficha.alim), '21/50/50'); assert.strictEqual(g(await ficha(page, 'Semacesso')), '50/50/50'); assert.match(await cartaz(page), NAO); assert.match(await cartaz(page), /O check-in está salvo/);
+  await abrirCI(page, 'Recusa'); await comer(page, { cafe: 22 });
+  await avaliar(page, (k) => { window.__ref = DB.ref; DB.ref = function (p) { const r = window.__ref.apply(DB, arguments); if (String(p || '').indexOf('daycare/cadastro/' + k) === 0) { r.update = r.set = function () { return Promise.reject(new Error('recusa de teste')); }; } return r; }; }, KC('Recusa'));
+  await salvar(page); await avaliar(page, () => { DB.ref = window.__ref; });
+  assert.strictEqual(g((await ultima(page, 'Recusa')).ficha.alim), '22/50/50'); assert.strictEqual(g(await ficha(page, 'Recusa')), '50/50/50'); assert.match(await cartaz(page), NAO);
+});
+prova('AC16', 'AC16: Salvar num FILHOt e abrir outro antes de o banco responder — a ficha e a estadia do primeiro recebem a comida dele; a do segundo não recebe nada; a leitura atrasada do primeiro não escreve na tela do segundo', async () => {
+  const { page } = await casaC();
+  await abrirCI(page, 'Um'); await comer(page, { cafe: 88, almoco: 88, jantar: 88 });
+  await avaliar(page, (dois) => { window.__op.latencia = 250; ciSalvar(); ciEscolher(PELUDINHOS.findIndex((p) => p.n === dois)); }, N('Dois'));
+  for (let i = 0; i < 40; i++) { await esperar(100); if (await avaliar(page, () => window.__alertas.length > 0 && window.__banco.pendentes() === 0)) break; }
+  await avaliar(page, () => { window.__op.latencia = 0; });
+  assert.strictEqual(g(await ficha(page, 'Um')), '88/88/88', 'a do primeiro recebe o plano dele: ' + await cartaz(page)); assert.strictEqual(g(await ficha(page, 'Dois')), '50/50/50'); assert.strictEqual((await ficha(page, 'Dois')).conf.ts, ms('2026-12-10T10:00:00'));
+  const e = await ultima(page, 'Um'); assert.ok(e && e.nome === N('Um') && g(e.ficha.alim) === '88/88/88', 'a estadia é do primeiro: ' + JSON.stringify(e && [e.nome, e.refKey])); assert.ok(!(await ultima(page, 'Dois')), 'nenhuma estadia no segundo');
+  // a leitura da última hospedagem do 1º chega depois de abrir o 2º: a comida dele não cai na tela do 2º
+  await avaliar(page, (n) => { window.__op.latencia = 300; ciEscolher(PELUDINHOS.findIndex((p) => p.n === n[0])); window.__op.latencia = 30; ciEscolher(PELUDINHOS.findIndex((p) => p.n === n[1])); }, [N('Velha'), N('Dois')]);
+  await esperar(700); await avaliar(page, () => { window.__op.latencia = 0; });
+  assert.strictEqual(await planoNaTela(page), '50/50/50', 'a tela do segundo com a comida dele');
+  // e o ✎ Corrigir aberto antes de a leitura voltar: a tela fica com a comida da estadia corrigida, não com a da ficha
+  await avaliar(page, (n) => { window.__op.latencia = 300; ciEscolher(PELUDINHOS.findIndex((p) => p.n === n)); window.__op.latencia = 20; ciCorrigirExistente('e10'); }, N('Ultimaso'));
+  await esperar(700); await avaliar(page, () => { window.__op.latencia = 0; });
+  assert.strictEqual(await planoNaTela(page), '33/33/33', 'a leitura atrasada não troca a comida da estadia que está sendo corrigida');
+});
+prova('AC11', 'AC11: o próximo check-in nasce da comida mais nova — a da última hospedagem quando a ficha está atrasada; a da ficha quando ela é mais nova, ou quando a estadia é só cópia, foi cancelada ou terminou em «só desta vez»', async () => {
+  const { page } = await casaC(); const r = {};
+  for (const x of ['Velha', 'Nova', 'Copiada', 'Cancelada', 'Ultimaso', 'Corrigida']) { await abrirCI(page, x); r[x] = await planoNaTela(page); if (x === 'Velha') r.aviso = [ANTES.test(await faixa(page)), /última hospedagem/.test(await faixa(page)), await avaliar(page, () => CI_ALIM_PLANO_TINHA)]; }
+  assert.deepStrictEqual(r, { Velha: '33/33/33', aviso: [true, true, true], Nova: '50/50/50', Copiada: '50/50/50', Cancelada: '50/50/50', Ultimaso: '50/50/50', Corrigida: '33/33/33' });
+  const d = await avaliar(page, (F) => { const alim = (q) => ({ alim: { tipo: 'Ração', refs: { fixas: { cafe: { on: true, racao: q } } } } }), b = { status: 'ativa', _ts: 100, ficha: alim('9'), origem: 'checkin', assinatura: 'x' }, d1 = (o) => ciComidaData(Object.assign({}, b, o));
+    return [d1({}), d1({ origem: 'aba-hospedes' }), d1({ origem: 'aba-hospedes', checkinFeito: { ts: 500 } }), d1({ checkinFeito: { ts: 500 } }), d1({ _ultimaEdicao: { ts: 400 }, _ts: 400 }), d1({ datas_historico: { a: 1 }, _ts: 400 }),
+      d1({ origem: 'aba-hospedes', correcoes: [{ quando: 300, antes: { ficha: alim('8') } }, { quando: 700, antes: { ficha: alim('9') } }] }), d1({ alteracoes: { a: { quando: 900, comida: { ficha: true } }, b: { quando: 950, comida: { antes: 1 } } } }),
+      d1({ alteracoes: { b: { quando: 950, comida: { ficha: false } }, a: { quando: 900, comida: { ficha: true } } } }), ciComidaMaisNova([b], { conf: { ts: 100 } }), ciComidaMaisNova([b], { conf: {} }), ciComidaMaisNova([Object.assign({}, b, { _ts: 900, ficha: {} })], { conf: { ts: 100 } })]; });
+  assert.deepStrictEqual(d, [100, 0, 0, 500, 0, 0, 300, 900, 0, null, null, null], 'a data da comida; no empate ou na dúvida, a ficha');
+});
+prova('AC10', 'AC10: com hospedagem ativa, o bloco da ficha mostra a comida da estadia, com as datas; depois da saída, com duas ativas, sem comida ou com as estadias não lidas, mostra a da ficha', async () => {
+  const { page } = await casaC();
+  const r = await avaliar(page, (L) => { const D = document.createElement('div'), t = (n) => { const p = PELUDINHOS.find((x) => x.n === n); D.innerHTML = fichaPlanoAlimHospHTML(pelExtra(p), p); return D.querySelector('.fres-leitura').textContent; };
+    const o = L.map(t); const v = CF_ESTADIAS_LIDO; CF_ESTADIAS_LIDO = false; o.push(t(L[0])); CF_ESTADIAS_LIDO = v; abrirPeludinho(PELUDINHOS.findIndex((x) => x.n === L[0])); o.push(/Nesta hospedagem, de 27\/12 a 31\/12/.test(document.body.textContent)); D.innerHTML = fichaPlanoAlimHospHTML({}); o.push(/Ainda não há plano/.test(D.textContent)); return o; }, ['Ativa', 'Encerrada', 'Dupla', 'Semcomida'].map(N));
+  assert.match(r[0], /^Nesta hospedagem, de 27\/12 a 31\/12: Ração\. Café da manhã: 77g de ração/);
+  r.slice(1, 5).forEach((t, i) => assert.ok(/^Ração — Café da manhã: 50g de ração/.test(t), i + ': ' + t)); assert.deepStrictEqual(r.slice(5), [true, true]);
+});
+prova('AC12', 'AC12: marca «Ração» (ou igual ao tipo) não se repete no texto; a marca de verdade continua', async () => {
+  const { page } = await casaC();
+  const r = await avaliar(page, () => { const refs = { fixas: { cafe: { on: true, racao: '20', natural: '100', extra: '1/2 ovo cozido' }, almoco: { on: true, racao: '50' }, jantar: { on: true, racao: '50' } } }, t = (m, tipo) => fichaPlanoAlimHospTexto({ tipo, marca: m, refs });
+    return [t('Ração', 'Ração'), t(' racao ', 'Ração + natural'), t('Comida natural', 'Comida natural'), t('Marca Exemplo', 'Ração'), t('', 'Ração')]; });
+  const L = 'Café da manhã: 20g de ração + 100g de natural + 1/2 ovo cozido · Almoço: 50g de ração · Jantar: 50g de ração';
+  assert.deepStrictEqual(r, ['Ração. ' + L, 'Ração + natural. ' + L, 'Comida natural. ' + L, 'ração Marca Exemplo · Ração — ' + L, 'Ração — ' + L]);
+});
+prova('AC13', 'AC13 e pernoite: o hóspede sem ficha e a estadia sem referência têm um cartão cada; a pernoite continua cobrando a resposta sobre a comida', async () => {
+  const d = await casaD(); await almoco(d.page); const l = await cartoes(d.page);
+  assert.deepStrictEqual(['Novo Teste', 'Pipoca Sem Ref Teste'].map((n) => doNome(l, n).length), [1, 1]); assert.ok(/68 gramas/.test(doNome(l, 'Novo Teste')[0].txt));
+  const { page } = await casaC(); await abrirCI(page, 'Pernoite');
+  assert.deepStrictEqual(await avaliar(page, () => { ciTipoEstadia = 'pernoite'; const f = () => window.__falta0().some((x) => x && x.f === 'ciAlimConfirma'); const a = f(); ciAlimConfirmar('confirmado'); const b = f(); ciTipoEstadia = 'hospedagem'; return [a, b]; }), [true, false]);
+});
+
+// ================================================================== o arquivo
+prova('AC14', 'AC14 (parte do arquivo): a área protegida igual ao master f6de1c9 — a lista e o texto de cada ck*, ckt* e pt*, pendAvisarChegada, medDiffAcao e o #v-daycare; nenhuma função nova começa com ck, ckt ou pt', () => {
+  const pos = [...html.matchAll(/\n  (?:async )?function ([A-Za-z0-9_$]+)\(/g)].map((m) => [m[1], m.index]);
+  const nomes = pos.map((x) => x[0]).filter((n) => /^(ck|pt)/.test(n)).sort(); assert.deepStrictEqual([nomes.length, sha(nomes.join(','))], [156, '10a33f6857c1175f']);
+  const txt = pos.map(([nm, i], k) => (/^(ck|pt)/.test(nm) ? nm + '=' + sha(html.slice(i, k + 1 < pos.length ? pos[k + 1][1] : html.length)) : null)).filter(Boolean).sort();
+  assert.deepStrictEqual([txt.length, sha(txt.join('\n'))], [156, '9fceec76515ec06b']);
+  const i = html.indexOf('id="v-daycare"'), j = html.indexOf('id="v-', i + 10); assert.strictEqual(sha(html.slice(i, j)), '4c438983ed2b9c0a');
+  const a = html.indexOf('\n  function pendAvisarChegada(') + 1 || html.indexOf('\n  async function pendAvisarChegada(') + 1; assert.strictEqual(sha(html.slice(a, html.indexOf('\n  }\n', a) + 4)), 'fe2bf78d579085f7');
+  const m = html.indexOf('\n  function medDiffAcao(') + 1; assert.strictEqual(sha(html.slice(m, html.indexOf('\n  }\n', m) + 4)), '700d1ca00fb64e98');
+}, false);
+prova('AC19', 'AC19: a versão 2026-12-29-01 no app e no `?v=` de hospedes-atividades.js (o módulo mexido chega novo ao aparelho)', () => {
+  assert.ok(html.includes("const APP_VERSAO='2026-12-29-01';"), 'a versão do app'); assert.strictEqual(html.split('2026-12-29-01').length - 1, 20, 'os 19 lugares de sempre e o módulo');
+  assert.ok(html.includes('<script src="hospedes-atividades.js?v=2026-12-29-01"></script>')); assert.ok(!html.includes('2026-12-23-01'), 'nada da versão anterior');
+}, false);
+
+// ================================================================== rodar
+(async () => {
+  let ok = 0, falhou = 0, pulou = 0; const nomes = [], t0 = Date.now();
+  const escolhidas = fila.filter((p) => !FILTRO.length || FILTRO.some((f) => p.id === f || p.id.indexOf(f + '-') === 0));
+  if (chromium && escolhidas.some((p) => p.tela)) NAVEGADOR = await chromium.launch();
+  for (const p of escolhidas) {
+    if (p.tela && !NAVEGADOR) { pulou += 1; console.log('  - ' + p.id + ' PULADO (sem Playwright)'); continue; }
+    try { await p.fn(); ok += 1; console.log('  ✓ ' + p.id + ' ' + p.nome); }
+    catch (e) { falhou += 1; nomes.push(p.id); console.log('  ✗ ' + p.id + ' ' + p.nome + '\n      ' + String((e && e.message) || e).split('\n').slice(0, 12).join('\n      ')); }
+  }
+  for (const k of Object.keys(PAGINAS)) {
+    if (PAGINAS[k].erros.length) { falhou += 1; nomes.push('erros-' + k); console.log('  ✗ erros da página ' + k + ': ' + PAGINAS[k].erros.slice(0, 3).join(' | ')); }
+    await PAGINAS[k].ctx.close();
+  }
+  if (NAVEGADOR) await NAVEGADOR.close();
+  console.log('\nhospede-uma-ficha210 (' + FUSO + '): ' + ok + ' passaram, ' + falhou + ' falharam' + (pulou ? (', ' + pulou + ' puladas') : '') + (nomes.length ? (' — ' + nomes.join(', ')) : '') + ' em ' + Math.round((Date.now() - t0) / 1000) + ' s');
+  process.exit(falhou ? 1 : 0);
+})();
