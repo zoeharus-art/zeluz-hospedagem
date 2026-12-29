@@ -84224,7 +84224,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var _cw=document.getElementById('ciComidaTrazWrap'); if(_cw) _cw.style.display='none';
     if(typeof ciRefsZerar==='function') ciRefsZerar();
     // A confirmação da comida é DESTE check-in: nada do FILHOt anterior gruda no próximo.
-    CI_ALIM_CONF=''; CI_ALIM_SEM_RACAO=null; CI_ALIM_PLANO_TINHA=false; CI_ALIM_ABERTA=null; CI_ALIM_PARTIDA=null;
+    CI_ALIM_CONF=''; CI_ALIM_SEM_RACAO=null; CI_ALIM_PLANO_TINHA=false; CI_ALIM_ABERTA=null; CI_ALIM_PARTIDA=null; CI_ALIM_ABRINDO=null;
     try{ ciAlimConfRender(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
     var _bt=document.getElementById('ciBanhoTipo'); if(_bt) _bt.value='';
     var _bh=document.getElementById('ciBanhoHora'); if(_bh){ _bh.value=''; _bh.disabled=false; }
@@ -84530,7 +84530,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   var CI_ALIM_SEM_RACAO=null;      // null, ou {quem, ts} — só nesta estadia, nunca na ficha
   var CI_ALIM_PLANO_TINHA=false;   // a ficha já tinha plano quando este check-in abriu
   // 6.130 (item 4): de onde veio a comida da tela e como ela estava quando abriu — é o que diz se alguém mexeu nela.
-  var CI_ALIM_ABERTA=null;         // ✎ Corrigir ou ➕ Acrescentar: {e: a estadia, plano: a comida da tela ao abrir}
+  var CI_ALIM_ABERTA=null;         // ✎ Corrigir ou ➕ Acrescentar: {e: a estadia, plano: a comida da tela ao abrir}; refeito depois de cada salvar
+  var CI_ALIM_ABRINDO=null;        // do toque em ✎ Corrigir ou ➕ Acrescentar em diante: a leitura do pré-preenchimento não entra mais (R6)
   var CI_ALIM_PARTIDA=null;        // check-in novo: {plano, daEstadia} depois do pré-preenchimento
   // As quantidades que a casa usa de verdade. Botão evita o erro de digitação de quem está
   // com o tutor na frente — e o campo ao lado continua aceitando qualquer número.
@@ -84731,6 +84732,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     T.aberta=CI_ALIM_ABERTA={p:D.p, id:id, e:e, plano:(foi||!era)?D.plano:era.plano};
     CI_ALIM_PLANO_TINHA=!!ciPlanoDaFicha(D.p);
     ciAlimConfRender();
+  }
+  // O toque em ✎ Corrigir ou ➕ Acrescentar: daqui em diante, a leitura do pré-preenchimento que chegar atrasada é descartada. Se a
+  // estadia não abrir, o que foi descartado é lido de novo.
+  function ciAlimAbrindo(){ return (CI_ALIM_ABRINDO={p:ciPelAtual, descartou:false}); }
+  function ciAlimNaoAbriu(t){
+    if(CI_ALIM_ABRINDO!==t) return;
+    CI_ALIM_ABRINDO=null; if(t.descartou && ciPelAtual===t.p) ciPreencherUltimaEstadia();
   }
   // Põe um plano nos campos. O da ficha não apaga o que a última estadia trouxe e ela não diz (a marca); o da estadia mais nova
   // (`inteiro`) entra como é, sem misturar com o de outra.
@@ -85818,7 +85826,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     const key=ciKey(); if(!key){ aplicarPlano(); return; }
     // 6.130: a resposta que chega depois de abrirem outro FILHOt, ou o ✎ Corrigir, não escreve mais nada na tela — a comida
     // de um não pode cair no check-in do outro, e agora iria também para a ficha.
-    const dele=ciPelAtual, aindaEle=function(){ return ciPelAtual===dele && !(CI_ALIM_ABERTA && CI_ALIM_ABERTA.p===dele); };
+    const dele=ciPelAtual, aindaEle=function(){
+      if(CI_ALIM_ABRINDO && CI_ALIM_ABRINDO.p===dele){ CI_ALIM_ABRINDO.descartou=true; return false; }
+      return ciPelAtual===dele && !(CI_ALIM_ABERTA && CI_ALIM_ABERTA.p===dele); };
     DB.ref('auaulandia/estadias').orderByChild('refKey').equalTo(key).limitToLast(1).once('value').then(function(s){
       if(!aindaEle()) return;
       const v=s.val()||{}; const ids=Object.keys(v);
@@ -85950,8 +85960,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   var ciCorrigindoId=null;
   function ciCorrigirExistente(id, op){
     if(!DB) return;
+    const _ab=ciAlimAbrindo();
     return DB.ref('auaulandia/estadias/'+id).once('value').then(function(s){
-      const e=s.val()||{}; if(!e.nome) return;
+      const e=s.val()||{}; if(!e.nome){ ciAlimNaoAbriu(_ab); return; }
+      if(CI_ALIM_ABRINDO!==_ab) return;   // abriram outro FILHOt, ou outra estadia, enquanto esta era lida
       return ciAplicarEstadiaNaFicha(e,'Você está CORRIGINDO o check-in. Ajuste o que estava errado e salve — vou pedir o motivo.').then(function(){
         ciRespostasDaEstadia(e);
         ciEditandoId=null; ciCorrigindoId=id; ciSalvoAgora=false;
@@ -85975,7 +85987,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           +'</div>';
         window.scrollTo({top:0,behavior:'smooth'});
       });
-    }).catch(function(err){ zAlertao('Não consegui abrir o check-in',[String((err&&err.message)||err)]); });
+    }).catch(function(err){ ciAlimNaoAbriu(_ab); zAlertao('Não consegui abrir o check-in',[String((err&&err.message)||err)]); });
   }
   // Reabrir uma estadia (corrigir ou acrescentar) traz de volta a coleira e a resposta da
   // medicação DESTA estadia. O pré-preenchimento da última estadia NÃO traz: são de hoje.
@@ -86027,8 +86039,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   }
   function ciAcrescentarNoExistente(id){
     if(!DB) return;
+    const _ab=ciAlimAbrindo();
     DB.ref('auaulandia/estadias/'+id).once('value').then(function(s){
-      const e=s.val()||{}; if(!e.nome) return;
+      const e=s.val()||{}; if(!e.nome){ ciAlimNaoAbriu(_ab); return; }
+      if(CI_ALIM_ABRINDO!==_ab) return;   // abriram outro FILHOt, ou outra estadia, enquanto esta era lida
       return ciAplicarEstadiaNaFicha(e,'Você está ACRESCENTANDO no check-in que já existe. Complete o que falta e salve.').then(function(){
         ciRespostasDaEstadia(e);
         ciEditandoId=id; ciSalvoAgora=false; CI_ACR_ESTADIA=JSON.parse(JSON.stringify(e));
@@ -86039,7 +86053,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           +ciAcrescentarItensHTML(id, e)+'</div>';
         window.scrollTo({top:0,behavior:'smooth'});
       });
-    }).catch(function(err){ zAlertao('Não consegui abrir o check-in',[String((err&&err.message)||err)]); });
+    }).catch(function(err){ ciAlimNaoAbriu(_ab); zAlertao('Não consegui abrir o check-in',[String((err&&err.message)||err)]); });
   }
 
   // =====================================================================================
