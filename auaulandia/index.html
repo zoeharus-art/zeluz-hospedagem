@@ -84581,38 +84581,58 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciComidaSoDestaVez(e){ var m=ciComidaMudancas(e); return m.length>0 && m[m.length-1].comida.ficha===false; }
   // PURA: QUANDO a comida desta estadia foi dita (0 = não sei; na dúvida, vale a ficha). A aba Hóspedes e a pernoite da Recepção
   // criam estadia nova COPIANDO a comida antiga: nelas só conta a data em que alguém mudou a comida, nunca a da criação.
-  function ciComidaData(e){
+  // O carimbo do formulário (`checkinFeito`) da correção, do substituir e do acrescentar diz quando alguém SALVOU, não que a comida
+  // mudou: acertar só a data de agosto não faz a comida de agosto ser de hoje. Com «Não trouxe ração», a comida é a que a casa deu.
+  // Depois de uma troca de ficha, só conta o que mudou depois dela. `antiga`: há outra mais nova; nela só conta a criação.
+  function ciComidaData(e, antiga){
     e=e||{};
-    if(/^(cancel|exclu|anul)/.test(String(e.status||'')) || ciComidaSoDestaVez(e)) return 0;
-    var copiada=(e.origem==='aba-hospedes' || e.origem==='pernoite-recepcao'), d=0;
-    var poe=function(ts){ ts=Number(ts)||0; if(ts>d) d=ts; };
-    ciComidaMudancas(e).forEach(function(a){ poe(a.quando); });
+    if(/^(cancel|exclu|anul)/.test(String(e.status||'')) || ciComidaSoDestaVez(e) || (e.alimentacao&&e.alimentacao.sem_racao)) return 0;
+    var copiada=(e.origem==='aba-hospedes' || e.origem==='pernoite-recepcao'), d=0, tf=e.trocaFicha||{};
+    var troca=Object.keys(tf).reduce(function(x,k){ return Math.max(x, Number((tf[k]||{}).ts)||0); }, 0);
+    var poe=function(ts){ ts=Number(ts)||0; if(ts>d && ts>troca) d=ts; };
     var cor=Array.isArray(e.correcoes)?e.correcoes:[];
-    cor.forEach(function(c,i){   // a correção que mudou a comida: o «antes» dela contra o que ficou no lugar
-      var depois=(i+1<cor.length)?((cor[i+1]||{}).antes||{}):e;
-      if(c && c.antes && c.antes.ficha && depois.ficha && ciPlanoChave(mcrComidaDe(c.antes))!==ciPlanoChave(mcrComidaDe(depois))) poe(c.quando);
-    });
-    if(!copiada){
-      if(e.checkinFeito) poe(e.checkinFeito.ts);
-      else if(medEstadiaPassouCheckin(e) && !cor.length && !e._ultimaEdicao && !e.alteracoes && !e.datas_historico && !e.trocaFicha) poe(e._ts);
+    if(!antiga){
+      ciComidaMudancas(e).forEach(function(a){ poe(a.quando); });
+      cor.forEach(function(c,i){   // a correção que mudou a comida: o «antes» dela contra o que ficou no lugar
+        var depois=(i+1<cor.length)?((cor[i+1]||{}).antes||{}):e;
+        if(c && c.antes && c.antes.ficha && depois.ficha && ciPlanoChave(mcrComidaDe(c.antes))!==ciPlanoChave(mcrComidaDe(depois))) poe(c.quando);
+      });
+    }
+    if(!copiada && !e.trocaFicha){
+      if(e.checkinFeito){ if(!e.checkinFeito.via) poe(e.checkinFeito.ts); }
+      else if(medEstadiaPassouCheckin(e) && !cor.length && !e._ultimaEdicao && !e.alteracoes && !e.datas_historico) poe(e._ts);
     }
     return d;
   }
   // PURA: de qual das estadias dele vem a comida do próximo check-in (null = da ficha). Empate, ficha sem data ou estadia sem
-  // comida: vale a ficha.
+  // comida: vale a ficha. Só a hospedagem mais nova dele concorre; a que é só cópia não conta como a mais nova.
   function ciComidaMaisNova(estadias, daFicha){
-    var ts=Number(daFicha&&daFicha.conf&&daFicha.conf.ts)||0, melhor=null, md=ts;
+    var ts=Number(daFicha&&daFicha.conf&&daFicha.conf.ts)||0, melhor=null, md=ts, ult=null, antiga=false;
     if(!daFicha || !ts) return null;
-    (estadias||[]).forEach(function(e){ var d=ciComidaData(e); if(d>md && ciPlanoTemComida(mcrComidaDe(e))){ md=d; melhor=e; } });
+    var ent=function(e){ return String(e.entrada||''); }, cop=function(e){ return e.origem==='aba-hospedes' || e.origem==='pernoite-recepcao'; };
+    (estadias||[]).filter(function(e){ return !!e && !/^(cancel|exclu|anul)/.test(String(e.status||'')); })
+      .sort(function(a,b){ return ent(b).localeCompare(ent(a)) || (cop(a)?1:0)-(cop(b)?1:0); }).forEach(function(e){
+        if(ult!==null && ent(e)<ult) return;
+        var d=ciComidaData(e, antiga || ciEstadiaAcabouAntes(e, ts));
+        if(!d && cop(e)){ antiga=true; return; }
+        ult=ent(e);
+        if(d>md && ciPlanoTemComida(mcrComidaDe(e))){ md=d; melhor=e; }
+      });
     return melhor;
+  }
+  // PURA: a hospedagem já tinha acabado quando a ficha foi confirmada pela última vez? Então a ficha é mais nova que ela.
+  function ciEstadiaAcabouAntes(e, tsFicha){
+    var s=String((e&&e.saida)||''); if(!tsFicha || !/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+    return new Date(s+'T23:59:59').getTime()<Number(tsFicha);
   }
   // PURA: a estadia corrigida é a de agora, ou a mais nova dele? (AC17: a correção de uma hospedagem antiga não vira o plano)
   function ciEstadiaVale(id, e, todas, hoje){
-    if(mcrAgoraNaCasa(e, hoje)) return true;
-    if(!todas || !todas[id]) return false;
+    var naCasa=mcrAgoraNaCasa(e, hoje);   // a de agosto que ninguém encerrou também parece «na casa»: a que já começou depois dela vence
+    if(!todas || !todas[id]) return naCasa;
     var rk=String((e&&e.refKey)||'').toLowerCase(), ordem=function(x){ return String((x&&x.entrada)||''); };
-    return !!rk && !Object.keys(todas).some(function(k){ var x=todas[k]||{};
-      return k!==id && String(x.refKey||'').toLowerCase()===rk && !/^(cancel|exclu|anul)/.test(String(x.status||'')) && ordem(x)>ordem(e); });
+    if(!rk) return naCasa;
+    return !Object.keys(todas).some(function(k){ var x=todas[k]||{};
+      return k!==id && String(x.refKey||'').toLowerCase()===rk && !/^(cancel|exclu|anul)/.test(String(x.status||'')) && ordem(x)>ordem(e) && (!naCasa || ordem(x)<=hoje); });
   }
   // O que o Salvar vai fazer com o plano da ficha, dito ANTES (a faixa) e fixado no toque em Salvar (o pacote): o FILHOt e a
   // comida vão juntos, e o que for gravado depois nunca lê a tela aberta depois (AC16: a comida de um na ficha de outro).
