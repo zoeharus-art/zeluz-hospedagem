@@ -54267,7 +54267,7 @@ return { criar };
           && typeof EST_TODAS!=='undefined' && !!EST_TODAS),
         dia:(typeof zHojeISO==='function')?zHojeISO():'',
         estadias:(typeof EST_TODAS!=='undefined'&&EST_TODAS)?EST_TODAS:{},
-        peludinhos:PELUDINHOS, dcKey:dcKey, pelKey:pelKey
+        peludinhos:PELUDINHOS, dcKey:dcKey, pelKey:pelKey, pelNome:(typeof pelNome==='function'?pelNome:null)
       });
     }
     // defesa final: nunca deixar duas entradas do mesmo FILHOt escaparem juntas na lista
@@ -54285,7 +54285,8 @@ return { criar };
     marcarSubnavAtivo();
     const list=turmaDoDia();
     let nVeio=0,nFaltou=0,nPend=0; const faltas=[],pendentes=[];
-    list.forEach(o=>{ const st=dcChamada[dcKey(o.p.n,o.p.tutor)]; if(st==='veio')nVeio++; else if(st==='faltou'){nFaltou++;faltas.push(o.p.n);} else {nPend++;pendentes.push(o.p.n);} });
+    const chamada=marcasComHospede(dcChamada,list); // 6.130: «veio» na chave antiga do hóspede continua valendo
+    list.forEach(o=>{ const st=chamada[dcKey(o.p.n,o.p.tutor)]; if(st==='veio')nVeio++; else if(st==='faltou'){nFaltou++;faltas.push(o.p.n);} else {nPend++;pendentes.push(o.p.n);} });
     const d=new Date(),p2=x=>String(x).padStart(2,'0');
     // Achado 5 da varredura (04/set/2026): cada tela contava a turma por um critério e
     // nenhuma dizia o seu — 57/56/47/50/58 sem explicação. Agora o número declara a conta.
@@ -54302,7 +54303,7 @@ return { criar };
     document.getElementById('dcGrid').innerHTML =
       `<div class="pet add" onclick="adicionarAvulsa()"><div class="plus">+</div><div class="t">Diária avulsa<br><span style="font-size:10px;font-weight:600;color:var(--muted)">aulino do dia</span></div></div>`+
       filtraLista(list).map(o=>{ const p=o.p; const ex=(typeof o.i==='number')?pelExtra(p):{}; const foto=(typeof o.i==='number')?fotoDoPel(p):'';
-        const k=dcKey(p.n,p.tutor); const st=dcChamada[k]||'pend';
+        const k=dcKey(p.n,p.tutor); const st=chamada[k]||'pend';
         const alerta=tarjaRestricao(p);
         const ph=foto?`<div class="ph" style="background-image:url('${foto}');background-size:cover;background-position:center"></div>`:`<div class="ph" style="background:${corPel(typeof o.i==='number'?o.i:0)}">${(p.n[0]||'?')}</div>`;
         const clickFicha=(typeof o.i==='number')?`onclick="abrirPeludinhoDay(${o.i})" style="cursor:pointer"`:'';
@@ -54327,17 +54328,18 @@ return { criar };
             <button class="dc-btn faltou ${st==='faltou'?'on':''}" onclick="marcarPresenca('${k}','faltou')">✕ Faltou</button>
           </div>
           ${typeof o.i==='number'?`<button class="banho-toggle ${dcBanho[k]?'on':''}" onclick="toggleBanho('${k}')">${dcBanho[k]?'Tem banho hoje':'Marcar banho'}</button>`:''}
-          ${((o.avulso||o.daPlanilha==='avulso') && ehHoje())?`<button type="button" class="banho-toggle" style="${ENGANO_BTN_ESTILO}" onclick="avulsaTirarAbrir('${jsAspas(k)}')">Tirar a diária avulsa</button>`:''}
+          ${((o.avulso||o.daPlanilha==='avulso') && ehHoje())?`<button type="button" class="banho-toggle" style="${ENGANO_BTN_ESTILO}" onclick="avulsaTirarAbrir('${jsAspas((o.avulso&&o.chaveEstadia)||k)}')">Tirar a diária avulsa</button>`:''}
         </div>`;
       }).join('');
   }
   function marcarPresenca(k,val){
-    const cur=dcChamada[k]; const next=(cur===val)?'':val;
+    const antiga=marcaChaveAntiga(k), cur=marcaNasDuas(dcChamada,k,antiga); const next=(cur===val)?'':val; // 6.130
     if(next) dcChamada[k]=next; else delete dcChamada[k];
+    if(antiga) delete dcChamada[antiga];
     if(DB){
       var dia=dcDataKey(),patch={};patch['daycare/chamada/'+dia+'/'+k]=next||null;var meta=null;
       if(next){meta={estado:next,origem:'manual',ts:Date.now()};try{var operador=(typeof quemSou==='function'?String(quemSou()||'').trim():'');if(operador&&operador!=='-')meta.quem=operador;}catch(e){}try{var hora=(typeof horaAgora==='function'?String(horaAgora()||'').trim():'');if(hora)meta.hora=hora;}catch(e){}}
-      patch['daycare/chamada-meta/'+dia+'/'+k]=meta;DB.ref().update(patch).catch(function(e){ _logFalhaGrav('presença na chamada '+k, e); });
+      patch['daycare/chamada-meta/'+dia+'/'+k]=meta;if(antiga){patch['daycare/chamada/'+dia+'/'+antiga]=null;patch['daycare/chamada-meta/'+dia+'/'+antiga]=null;}DB.ref().update(patch).catch(function(e){ _logFalhaGrav('presença na chamada '+k, e); });
     } else {
       // A chamada é a resposta de "quem está no prédio" — recepção, Gestão e o almoço leem
       // dela. Marcada só neste aparelho, ela some para todo mundo e o FILHOt presente
@@ -54943,7 +54945,23 @@ return { criar };
     if(temBanho(k)) return 0; if(ehAnsioso(o.p)) return 1; if(temGeladeira(a)) return 2; return 3; }
   // almMarcas é sempre do dia de hoje. Em outro dia da semana a grade é planejamento: não
   // mostra marcação nenhuma (senão o peludinho de seg+qua aparece "comeu" na segunda).
-  function marcaDe(o){ return ehHoje()?(almMarcas[dcKey(o.p.n,o.p.tutor)]||''):''; }
+  // Story 6.130 — UM HÓSPEDE, UM CARTÃO. A estadia passou a se ligar à ficha pela refKey; antes, o hóspede com o tutor
+  // completado no cadastro tinha um segundo cartão, e a marca de hoje pode estar na chave dele (o.chaveEstadia, que o
+  // módulo dos hóspedes só dá quando não é a chave de mais ninguém). Estas quatro leem e gravam nas duas; nunca mudam
+  // almMarcas nem genMarcas ao ler, porque o ouvinte do banco troca o mapa inteiro.
+  function marcaNasDuas(mapa,k,antiga){ const m=mapa||{};
+    return (antiga && typeof ZeluzHospedesAtividades!=='undefined')?ZeluzHospedesAtividades.marcaQueVale(m[k],m[antiga]):m[k]; }
+  function marcasComHospede(mapa,lista){ let r=mapa||{};
+    (lista||[]).forEach(o=>{ const a=o&&o.chaveEstadia; if(!a||!r[a]) return; const k=dcKey(o.p.n,o.p.tutor), v=marcaNasDuas(r,k,a);
+      r=Object.assign({},r); r[k]=v; delete r[a]; });
+    return r; }
+  function marcaChaveAntiga(k){
+    try{ const o=(turmaDeHoje()||[]).find(x=>x&&x.chaveEstadia&&dcKey(x.p.n,x.p.tutor)===k); return o?o.chaveEstadia:''; }
+    catch(e){ return ''; } } /* silencioso de propósito: sem a turma, vale só a chave da ficha, como sempre */
+  function marcaGravar(no,k,antiga,val){
+    if(!antiga) return DB.ref(no+'/'+k).set(val||null);
+    const patch={}; patch[no+'/'+k]=val||null; patch[no+'/'+antiga]=null; return DB.ref().update(patch); }
+  function marcaDe(o){ return ehHoje()?(marcaNasDuas(almMarcas,dcKey(o.p.n,o.p.tutor),o.chaveEstadia)||''):''; }
   function jaComeu(o){ return !!marcaDe(o); }
   // Xarás: "Olivia, Olivia" não diz nada à monitora. Quando o nome se repete na lista mostramos
   // a raça; se a raça também for igual, o tutor. Nome único continua limpo, sem sufixo.
@@ -54968,7 +54986,11 @@ return { criar };
   function filtraLista(list){ const q=jsNorm(dcBuscaVal); if(!q) return list;
     const dentro=list.filter(o=>casaBusca(o,q));
     const jaTem=new Set(list.map(o=>dcKey(o.p.n,o.p.tutor)));
-    const fora=PELUDINHOS.map((p,i)=>({p,i,foraDia:true}))
+    // 6.130: quem é da turma de hoje e saiu da lista (sem check-in às 11h) volta com o que a turma sabe dele (hóspede ou não).
+    const hoje={}; turmaDoDia().forEach(o=>{ hoje[dcKey(o.p.n,o.p.tutor)]=o; });
+    const daTurma=p=>{ const o=hoje[dcKey(p.n,p.tutor)]; if(!o) return {}; if(!o.hospede) return {doDia:true};
+      const r={doDia:true,hospede:true,refKey:o.refKey,estadiaId:o.estadiaId}; if(o.chaveEstadia) r.chaveEstadia=o.chaveEstadia; return r; };
+    const fora=PELUDINHOS.map((p,i)=>Object.assign({p,i,foraDia:true},daTurma(p)))
       .filter(o=>!pelInativo(o.p) && !jaTem.has(dcKey(o.p.n,o.p.tutor)) && casaBusca(o,q))
       .sort((x,y)=>jsNorm(x.p.n).localeCompare(jsNorm(y.p.n)));
     return dentro.concat(fora); }
@@ -54976,7 +54998,9 @@ return { criar };
   // não é da turma fixa do dia
   function seloPlanilha(o){ if(!o||!o.daPlanilha) return '';
     return '<span class="mini-fora">'+(o.daPlanilha==='avulso'?'AVULSO':'REPOSICAO')+'</span>'; }
-  function seloForaDia(o){ return o&&o.foraDia?`<span class="mini-fora">NAO E DE ${(DIA_LBL[dcDia]||'HOJE').toUpperCase()}</span>`:''; }
+  // 6.130: hospedado ou da turma do dia nunca é «NAO E DE»; o do dia sem check-in ainda não chegou.
+  function seloForaDia(o){ if(o&&o.foraDia&&o.hospede) return ''; if(o&&o.foraDia&&o.doDia) return '<span class="mini-fora">Ainda não chegou</span>';
+    return o&&o.foraDia?`<span class="mini-fora">NAO E DE ${(DIA_LBL[dcDia]||'HOJE').toUpperCase()}</span>`:''; }
   function onDcBusca(){ const el=document.getElementById('dcBusca'); dcBuscaVal=el?el.value:''; if(dcAtiv==='chamada')renderDaycare(); else if(dcAtiv==='almoco')renderAlmoco();
     // O check-in e o check-out do corpo têm tela própria: a busca redesenha ELA, e não a
     // genérica (QA73: a busca ficava grudada no nome até outro evento redesenhar).
@@ -57992,14 +58016,15 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
     const jobs=[ DB.ref('daycare/atividade/'+dcDataKey()+'/'+dcAtiv).once('value').then(s=>{ genMarcas=s.val()||{}; }) ];
     if(ehAlmoco2()) jobs.push( DB.ref('daycare/almoco/'+dcDataKey()).once('value').then(s=>{ almMarcas=s.val()||{}; }) );
     Promise.all(jobs).then(renderGenerico).catch(renderGenerico); }
-  function marcarGenerico(k){ const cur=genMarcas[k]; const nx=(cur==='feito')?'':'feito'; if(nx) genMarcas[k]=nx; else delete genMarcas[k]; if(DB) DB.ref('daycare/atividade/'+dcDataKey()+'/'+dcAtiv+'/'+k).set(nx||null).catch(function(e){ _logFalhaGrav('daycare/atividade/ (marcarGenerico)', e); }); if(typeof audit==='function'&&nx) audit('atividade', (nomeAtiv(dcAtiv)||dcAtiv)+': feito', {alvo:k, slug:dcAtiv}); renderGenerico(); }
+  function marcarGenerico(k){ const antiga=marcaChaveAntiga(k), cur=marcaNasDuas(genMarcas,k,antiga); const nx=(cur==='feito')?'':'feito'; if(nx) genMarcas[k]=nx; else delete genMarcas[k]; if(antiga) delete genMarcas[antiga]; if(DB) marcaGravar('daycare/atividade/'+dcDataKey()+'/'+dcAtiv,k,antiga,nx).catch(function(e){ _logFalhaGrav('daycare/atividade/ (marcarGenerico)', e); }); if(typeof audit==='function'&&nx) audit('atividade', (nomeAtiv(dcAtiv)||dcAtiv)+': feito', {alvo:k, slug:dcAtiv}); renderGenerico(); }
   // 2º Horário de Almoço (Adriana, 03/ago/2026): "feito" não diz nada — o que importa é se
   // ele COMEU nesta segunda chance. Quem não comeu nem aqui é quem a Consultora precisa
   // avisar ao tutor.
   function marcarAlmoco2(k,val){
-    const cur=genMarcas[k]; const nx=(cur===val)?'':val;
+    const antiga=marcaChaveAntiga(k), cur=marcaNasDuas(genMarcas,k,antiga); const nx=(cur===val)?'':val;
     if(nx) genMarcas[k]=nx; else delete genMarcas[k];
-    if(DB) DB.ref('daycare/atividade/'+dcDataKey()+'/almoco2/'+k).set(nx||null).catch(function(e){ _logFalhaGrav('daycare/atividade/ (marcarAlmoco2)', e); });
+    if(antiga) delete genMarcas[antiga];
+    if(DB) marcaGravar('daycare/atividade/'+dcDataKey()+'/almoco2',k,antiga,nx).catch(function(e){ _logFalhaGrav('daycare/atividade/ (marcarAlmoco2)', e); });
     if(typeof audit==='function'&&nx) audit('almoco2', nx==='comeu'?'comeu no 2º horário':(nx==='na'?'não se aplica (não almoça)':'NÃO comeu nem no 2º horário'), {alvo:k, assinou:pessoaDoTurno()});
     // Não comeu nem na segunda chance: o grupo da comida fica sabendo na hora, sem depender
     // de ninguém lembrar de contar (Adriana, 13/ago/2026).
@@ -58036,6 +58061,8 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
   // passando o dia sem comer e o tutor sem saber); (3) um Set em memória evita a duplicata
   // neste mesmo aparelho quando a leitura estoura o tempo.
   var COMIDA_AVISO_OK=new Set();   // 'dia/chave' que ESTE aparelho já mandou com sucesso
+  // 6.130: o aviso de hoje do hóspede pode ter sido registrado na chave antiga dele; o reenvio chega aqui com ela.
+  function comidaLinhaDe(k){ return (turmaDoDia()||[]).find(function(x){ return dcKey(x.p.n,x.p.tutor)===k || (!!x.chaveEstadia&&x.chaveEstadia===k); }); }
   function avisarGrupoComida(k, opts){
     opts=opts||{};
     if(!DB) return;
@@ -58053,7 +58080,7 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
       return;
     }
     var dia=dcDataKey();
-    var o=(turmaDoDia()||[]).find(function(x){ return dcKey(x.p.n,x.p.tutor)===k; });
+    var o=comidaLinhaDe(k), antiga=(o&&o.chaveEstadia&&o.chaveEstadia!==k)?o.chaveEstadia:''; // 6.130
     var nome=o?pelNome(o.p):k;
     var raca=(o&&o.p.raca)||'';
     var tutor=(o&&o.p.tutor)||'';
@@ -58068,7 +58095,12 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
     // "Já mandei?" com tempo máximo. Timeout, leitura vazia, `tentando` de uma tentativa que
     // morreu, ou erro de permissão: em todos os casos SEGUE e manda.
     Promise.race([
-      reg.once('value').then(function(s){ return s.val(); })
+      reg.once('value').then(function(s){ return s.val(); }).then(function(ja){
+        if(!antiga||(ja&&ja.ok)) return ja;
+        // 6.130: o grupo já soube hoje pela chave antiga? O registro vem para a chave da ficha, e não se manda de novo.
+        return DB.ref('daycare/avisos-telegram-comida/'+dia+'/'+antiga).once('value').then(function(s){ var a=s.val();
+          if(!(a&&a.ok)) return ja; if(!opts.forcar) reg.set(a).catch(function(e){ _logFalhaGrav('aviso comida (registro) '+k, e); }); return a; });
+      })
         .catch(function(e){ _logFalhaGrav('aviso comida (leitura) '+k, e); return {__timeout:true}; }),
       new Promise(function(r){ setTimeout(function(){ r({__timeout:true}); }, 6000); })
     ]).then(function(ja){
@@ -58099,6 +58131,7 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
       }).then(function(r){
         var ok=!!(r&&r.ok);
         if(ok) COMIDA_AVISO_OK.add(dia+'/'+k);
+        if(ok&&antiga) DB.ref('daycare/avisos-telegram-comida/'+dia+'/'+antiga).remove().catch(function(e){ _logFalhaGrav('aviso comida (chave antiga) '+k, e); }); // 6.130: senão o relógio reenvia o antigo
         // O prazo acabou no meio do envio (a porta única recusou): fica na tela, sem cartaz (6.117).
         var fora=!ok&&!!(r&&r.foraDoPrazo);
         // O registro final SUBSTITUI o `tentando:true` — quem lê a tela sabe se acabou.
@@ -58129,7 +58162,7 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
   // rodada vem com null e propõe; o servidor a faz rodar de novo com o valor dele).
   function _comidaForaDoPrazo(k, g){
     var dia=dcDataKey(), txt=almTgPorqueTexto(g);
-    var o=(turmaDoDia()||[]).find(function(x){ return dcKey(x.p.n,x.p.tutor)===k; });
+    var o=comidaLinhaDe(k);
     var nome=o?pelNome(o.p):k;
     DB.ref('daycare/avisos-telegram-comida/'+dia+'/'+k).transaction(function(atual){
       if(atual&&atual.ok) return;                       // o grupo já soube na hora: nada a trocar
@@ -62063,13 +62096,14 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
     // Peso e Foto tem tela propria: nao se "marca feito", se digita um valor.
     if(dcAtiv==='peso'){ try{ renderPesoAtiv(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */ return; }
     if(dcAtiv==='foto'){ try{ renderFotoAtiv(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */ return; }
-    let base=ehAlmoco2()?listaSegundoHorario():turmaDoDia(); const presenca=presencaExecucaoSeparar(base,genMarcas); let list=presenca.execucao; list=filtrarAtividadeSeletiva(list,dcAtiv); let feito=0;
-    list.forEach(o=>{ const m=genMarcas[dcKey(o.p.n,o.p.tutor)]; if(m==='feito'||m==='comeu')feito++; });
+    const marcas=marcasComHospede(genMarcas,turmaDoDia()); // 6.130: a marca do hóspede vale nas duas chaves
+    let base=ehAlmoco2()?listaSegundoHorario():turmaDoDia(); const presenca=presencaExecucaoSeparar(base,marcas); let list=presenca.execucao; list=filtrarAtividadeSeletiva(list,dcAtiv); let feito=0;
+    list.forEach(o=>{ const m=marcas[dcKey(o.p.n,o.p.tutor)]; if(m==='feito'||m==='comeu')feito++; });
     const f=ATIVS_DC.find(a=>a.s===dcAtiv);
     if(ehAlmoco2()){
       // No 2º horário o placar é COMEU × NÃO COMEU (não "feito").
       let comeu=0, naoC=0, naAp=0; const naoNomes=[], naNomes=[];
-      list.forEach(o=>{ const m=genMarcas[dcKey(o.p.n,o.p.tutor)];
+      list.forEach(o=>{ const m=marcas[dcKey(o.p.n,o.p.tutor)];
         if(m==='comeu') comeu++;
         else if(m==='nao'){ naoC++; naoNomes.push(nomeDesamb(o,list)); }
         else if(m==='na'){ naAp++; naNomes.push(nomeDesamb(o,list)); } });
@@ -62098,7 +62132,7 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
       ? 'Ofereça a comida de novo e marque <strong>Comeu</strong> ou <strong>Nao comeu</strong>. Quem não comeu nem aqui entra na lista de avisar o tutor.'
       : 'Marque <strong>Feito</strong> em cada peludinho que passou por esta atividade. Cada atividade terá seu protocolo próprio em breve.');
     document.getElementById('genGrid').innerHTML=filtraLista(list).map(o=>{ const p=o.p; const ex=(typeof o.i==='number')?pelExtra(p):{}; const foto=(typeof o.i==='number')?fotoDoPel(p):''; const k=dcKey(p.n,p.tutor);
-      const m=genMarcas[k]||'';
+      const m=marcas[k]||'';
       const ok=_a2?(m==='comeu'):(m==='feito');
       const naoComeu=_a2&&m==='nao';
       const naAplica=_a2&&m==='na';
@@ -62671,7 +62705,7 @@ function zelozinha42Despachar(captura){return zelozinha42Bridge?zelozinha42Bridg
   function ehHoje(){ return dcDia===HOJE_DIA; }
   function marcarAlmoco(k,val){
     if(!ehHoje()){ alert('Você está vendo a turma de '+DIA_FULL[dcDia]+', que não é hoje.\n\nO almoço é registrado no dia em que acontece. Volte para '+DIA_FULL[HOJE_DIA]+' (hoje) para marcar.'); return; }
-    const cur=almMarcas[k]; const nx=(cur===val)?'':val; if(nx) almMarcas[k]=nx; else delete almMarcas[k]; if(DB) DB.ref('daycare/almoco/'+dcDataKey()+'/'+k).set(nx||null).catch(function(e){ _logFalhaGrav('daycare/almoco/ (marcarAlmoco)', e); }); if(typeof audit==='function'&&nx) audit('almoco_grade', nx==='tudo'?'comeu tudo':(nx==='metade'?'comeu metade':(nx==='na'?'não se aplica (não almoça hoje)':'não comeu')), {alvo:k, assinou:pessoaDoTurno()}); renderAlmoco(); }
+    const antiga=marcaChaveAntiga(k), cur=marcaNasDuas(almMarcas,k,antiga); const nx=(cur===val)?'':val; if(nx) almMarcas[k]=nx; else delete almMarcas[k]; if(antiga) delete almMarcas[antiga]; if(DB) marcaGravar('daycare/almoco/'+dcDataKey(),k,antiga,nx).catch(function(e){ _logFalhaGrav('daycare/almoco/ (marcarAlmoco)', e); }); if(typeof audit==='function'&&nx) audit('almoco_grade', nx==='tudo'?'comeu tudo':(nx==='metade'?'comeu metade':(nx==='na'?'não se aplica (não almoça hoje)':'não comeu')), {alvo:k, assinou:pessoaDoTurno()}); renderAlmoco(); }
   // ===== TEMPOS DAS ETAPAS — Banco de Tempo (Preparação e Finalização, mesmo padrão do Almoço) =====
   let almPrepTurno={}, almFinalTurno={};
   function diffMin(ini,fim){ if(!ini||!fim) return null; const a=ini.split(':'),b=fim.split(':'); if(a.length<2||b.length<2) return null; let m=(+b[0]*60+ +b[1])-(+a[0]*60+ +a[1]); if(m<0) m+=1440; return m; }
@@ -66241,7 +66275,7 @@ function dashCuidado36Presenca(ref,p,dk){
     var v=(s&&s.val&&s.val())||null,op={hoje:true,dia:ref.dia,diaOperacional:true,dcKey:dcKey,checkins:{pronto:true,valores:{}},hospedes:{pronto:false,itens:[]}};op.checkins.valores[dk]=v;
     if(typeof ZeluzPresencaExecucao!=='undefined'&&ZeluzPresencaExecucao.qualificar&&ZeluzPresencaExecucao.qualificar({p:p,chave:dk},op).estado==='presente-checkin')return {tipo:'checkin',caminho:ck,registro:v};
     if(typeof CF_ESTADIAS_LIDO==='undefined'||CF_ESTADIAS_LIDO!==true||typeof ZeluzHospedesAtividades==='undefined'||!ZeluzHospedesAtividades.listarHospedesAtivos)return null;
-    var h=ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true,dia:ref.dia,estadias:(typeof EST_TODAS==='undefined'?{}:EST_TODAS),peludinhos:(typeof PELUDINHOS==='undefined'?[]:PELUDINHOS),dcKey:dcKey,pelKey:pelKey,pelInativo:(typeof pelInativo==='function'?pelInativo:function(){return false;})});
+    var h=ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true,dia:ref.dia,estadias:(typeof EST_TODAS==='undefined'?{}:EST_TODAS),peludinhos:(typeof PELUDINHOS==='undefined'?[]:PELUDINHOS),dcKey:dcKey,pelKey:pelKey,pelNome:(typeof pelNome==='function'?pelNome:null),pelInativo:(typeof pelInativo==='function'?pelInativo:function(){return false;})});
     if(!h||h.pronto!==true)return null;op.hospedes=h;
     if(typeof ZeluzPresencaExecucao==='undefined'||!ZeluzPresencaExecucao.qualificar||ZeluzPresencaExecucao.qualificar({p:p,chave:dk},op).estado!=='presente-hospede')return null;
     var T=(typeof EST_TODAS!=='undefined'&&EST_TODAS)||{},pk=String(pelKey(p)),L=[];
@@ -74604,7 +74638,7 @@ return '<div class="card" data-dash-card="'+escAttr(it.k)+'">'
       if(typeof ZeluzHospedesAtividades==='undefined' || !ZeluzHospedesAtividades.listarHospedesAtivos) return [];
       if(typeof PELUDINHOS==='undefined' || !Array.isArray(PELUDINHOS)) return [];
       var T=(typeof EST_TODAS!=='undefined' && EST_TODAS)?EST_TODAS:{};
-      var L=ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true, dia:dia, estadias:T, peludinhos:PELUDINHOS, dcKey:dcKey, pelKey:pelKey});
+      var L=ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true, dia:dia, estadias:T, peludinhos:PELUDINHOS, dcKey:dcKey, pelKey:pelKey, pelNome:(typeof pelNome==='function'?pelNome:null)});
       if(!L || !L.pronto) return [];
       var out=[], vistos={};
       L.itens.forEach(function(o){
@@ -82037,15 +82071,15 @@ return '<div class="card" data-dash-card="'+escAttr(it.k)+'">'
       });
     }catch(e){ _logLeituraFalhou('daycare/almoco-excecao/ (almEscutarExcecoes)', e); }
   }
-  function almExcecaoHTML(k){
-    var h='';
+  function almExcecaoHTML(k,antiga){ // 6.130: a resposta de hoje do hóspede pode estar na chave antiga dele
+    var h='', duas=function(m){ return m[k]||(antiga&&m[antiga])||null; };
     // Quem chegou sem a comida aparece com tarja NA HORA DE SERVIR — senão a monitora do
     // almoço serviria a ração habitual sem saber que ela não veio (Adriana, 13/ago/2026:
     // "e como a pessoa do almoço saberá?").
-    var ch=(typeof PT_CHAMADOS!=='undefined')?PT_CHAMADOS[k]:null;
+    var ch=(typeof PT_CHAMADOS!=='undefined')?duas(PT_CHAMADOS):null;
     if(ch&&!ch.resposta) h+='<div class="alm-semcomida"><div class="ax-tit">NÃO TROUXE COMIDA</div>'
       +'<div class="ax-o">A Recepção já foi avisada e está conferindo. Não sirva ainda — aguarde a resposta.</div></div>';
-    var e=ALM_EXCECOES[k];
+    var e=duas(ALM_EXCECOES);
     if(e&&e.oque) h+='<div class="alm-excecao"><div class="ax-tit">SÓ HOJE — autorizado pelo tutor</div>'
       +'<div class="ax-o">'+escAttr(e.oque)+(e.quanto?(' · <strong>'+escAttr(e.quanto)+'</strong>'):'')+'</div>'
       +'<div class="ax-q">Liberado por '+escAttr(e.quem||'Recepção')+'. A ficha dele continua como está — isto vale só para hoje.</div></div>';
@@ -82153,7 +82187,7 @@ return '<div class="card" data-dash-card="'+escAttr(it.k)+'">'
     if(eh) presencaExecucaoLigar(alvo);
     var ck=eh&&typeof Z_MAPAS!=='undefined'&&Z_MAPAS?Z_MAPAS['daycare/checkin-corpo/'+alvo]:null;
     var hosp=(typeof ZeluzHospedesAtividades!=='undefined'&&ZeluzHospedesAtividades.listarHospedesAtivos)
-      ? ZeluzHospedesAtividades.listarHospedesAtivos({pronto:typeof CF_ESTADIAS_LIDO!=='undefined'&&CF_ESTADIAS_LIDO===true,dia:alvo,estadias:typeof EST_TODAS==='undefined'?{}:EST_TODAS,peludinhos:typeof PELUDINHOS==='undefined'?[]:PELUDINHOS,dcKey:dcKey,pelKey:pelKey,pelInativo:pelInativo})
+      ? ZeluzHospedesAtividades.listarHospedesAtivos({pronto:typeof CF_ESTADIAS_LIDO!=='undefined'&&CF_ESTADIAS_LIDO===true,dia:alvo,estadias:typeof EST_TODAS==='undefined'?{}:EST_TODAS,peludinhos:typeof PELUDINHOS==='undefined'?[]:PELUDINHOS,dcKey:dcKey,pelKey:pelKey,pelNome:(typeof pelNome==='function'?pelNome:null),pelInativo:pelInativo})
       : {pronto:false,itens:[]};
     return {dia:alvo,checkins:{pronto:!eh||!!(ck&&ck.pronto),valores:(ck&&ck.mapa)||{}},hospedes:hosp,agora:Date.now(),hoje:eh,diaOperacional:ZeluzPresencaExecucao.diaOperacionalISO(alvo),dcKey:dcKey};
   }
@@ -82181,6 +82215,7 @@ return '<div class="card" data-dash-card="'+escAttr(it.k)+'">'
   }
   /* PRESENCA29-SOL-FIM */
   function almFaltouAvisada(o){
+    if(o.hospede && ehHoje()) return false; // 6.130: quem está hospedado hoje está na casa e come; a falta da planilha é só do Day Care
     if(!faltouHoje(o)) return false;
     var k=dcKey(o.p.n,o.p.tutor), ck=null;
     try{ var m=(typeof Z_MAPAS!=='undefined'&&Z_MAPAS)?Z_MAPAS['daycare/checkin-corpo/'+dcDataKey()]:null; ck=m&&m.mapa?m.mapa[k]:null; }catch(e){}
@@ -82213,7 +82248,7 @@ return '<div class="card" data-dash-card="'+escAttr(it.k)+'">'
     // café e a tutora pediu para dar comida. Precisa aparecer, e o monitor clicar em
     // Não se aplica." Some da grade só quem FALTOU hoje (não veio).
     const turmaBase=turmaDoDia();
-    const presenca=presencaExecucaoSeparar(turmaBase,almMarcas);
+    const presenca=presencaExecucaoSeparar(turmaBase,marcasComHospede(almMarcas,turmaBase));
     const turma=presenca.execucao;
     const foraList=turma.filter(o=>typeof o.i==='number'&&naoAlmoca(o.p));
     const faltouList=turma.filter(o=>almFaltouAvisada(o)); // falta avisada na planilha (e não veio)
@@ -82279,7 +82314,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         <div ${typeof o.i==='number'?`onclick="abrirPeludinhoDay(${o.i})" style="cursor:pointer"`:''}>
           ${ph}<div class="nm">${nomeDesamb(o,list)}</div>${alergiaSeloHTML(p)}<div class="br">${p.raca||'-'}</div>
         </div>
-        ${seloBanho(k)}${seloAnsioso(p,temBanho(k))}${o.daPlanilha?seloPlanilha(o):(o.foraDia?seloForaDia(o):seloAdapt(ex))}${neon}${info}${avisoNaoAlm}${almExcecaoHTML(k)}${obsCi?obsCi.faixa:''}
+        ${seloBanho(k)}${seloAnsioso(p,temBanho(k))}${o.daPlanilha?seloPlanilha(o):(o.foraDia?seloForaDia(o):seloAdapt(ex))}${neon}${info}${avisoNaoAlm}${almExcecaoHTML(k,o.chaveEstadia)}${obsCi?obsCi.faixa:''}
         <div class="alm-actions">
           <div class="alm-seg">
             <button class="alm-btn tudo ${m==='tudo'?'on':''}" onclick="marcarAlmoco('${k}','tudo')">Comeu</button>
@@ -95938,8 +95973,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     const turma=(typeof turmaDoDia==='function')?turmaDoDia():[];
     const out=[];
     turma.forEach(function(o){
-      const k=dcKey(o.p.n,o.p.tutor);
-      const m1=a1[k]||'', m2=a2[k]||'';
+      const k=dcKey(o.p.n,o.p.tutor), ka=o.chaveEstadia||''; // 6.130: a marca e o aviso de hoje do hóspede podem estar na chave antiga
+      const m1=(ka?marcaNasDuas(a1,k,ka):a1[k])||'', m2=(ka?marcaNasDuas(a2,k,ka):a2[k])||'';
       // "não se aplica" NUNCA vira aviso ao tutor — ele não almoça e isso é combinado.
       if(m1==='na'||m2==='na') return;
       if(m2==='comeu') return;                       // comeu no 2º horário: nada a avisar
@@ -95957,7 +95992,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // em vez do "o(a)" e "ele(a)" que o tutor recebe como texto de formulário.
       var _sexo=''; try{ _sexo=(pelExtra(o.p)||{}).sexo||''; }catch(e){} /* silencioso de propósito: guarda defensiva — se o valor não vier, o anterior continua valendo */
       out.push({k:k, nome:o.p.n, tutor:o.p.tutor||'', raca:o.p.raca||'', sexo:_sexo, motivo:motivo, pronto:pronto,
-                grave:(m2==='nao'), aviso:EMP_AVISOS[k]||null});
+                grave:(m2==='nao'), aviso:EMP_AVISOS[k]||(ka&&EMP_AVISOS[ka])||null, ka:ka});
     });
     // Prontos para avisar primeiro; depois quem espera o 2º horário; avisados vão para o fim.
     return out.sort(function(a,b){ return (a.aviso?1:0)-(b.aviso?1:0) || (a.pronto?0:1)-(b.pronto?0:1) || (b.grave?1:0)-(a.grave?1:0) || jsNorm(a.nome).localeCompare(jsNorm(b.nome)); });
@@ -96007,7 +96042,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // o dia 24/ago passou inteiro sem ninguém perceber que o grupo não soube de Camus e Luna.
   function empStatusGrupo(x){
     if(!x||!x.grave) return '';
-    var t=(EMP_TG||{})[x.k]||null;
+    var t=(EMP_TG||{})[x.k]||null, _ta=(x.ka&&(EMP_TG||{})[x.ka])||null;
+    if(_ta&&(!t||(_ta.ok&&!t.ok))) t=_ta;   // 6.130: o grupo já soube pela chave antiga do hóspede
     if(t&&t.ok) return '<div style="font-size:12.5px;font-weight:700;color:var(--crm-ok);margin:0 0 9px">✅ Grupo do Telegram avisado</div>';
     if(t&&t.tentando&&(Date.now()-(Number(t.ts)||0))<120000)
       return '<div style="font-size:12.5px;font-weight:700;color:var(--muted);margin:0 0 9px">⏳ Avisando o grupo…</div>';
@@ -96159,8 +96195,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   }
   function empDesfazer(k){
     if(!DB) return;
-    DB.ref('daycare/avisos-comida/'+empDataKey()+'/'+k).remove().then(function(){
-      delete EMP_AVISOS[k]; renderEmporio();
+    var antiga=marcaChaveAntiga(k); // 6.130: desfazer vale nas duas chaves, senão o aviso antigo volta
+    marcaGravar('daycare/avisos-comida/'+empDataKey(),k,antiga,null).then(function(){
+      delete EMP_AVISOS[k]; if(antiga) delete EMP_AVISOS[antiga]; renderEmporio();
     }).catch(function(e){ _logFalhaGrav('daycare/avisos-comida/ (empDesfazer)', e); });
   }
 
@@ -107272,7 +107309,7 @@ function urg29MedLer(caminho){
 function urg29MedHospedes(dia){
   if(typeof CF_ESTADIAS_LIDO==='undefined'||CF_ESTADIAS_LIDO!==true) return {pronto:false,itens:[]};
   if(typeof ZeluzHospedesAtividades==='undefined'||!ZeluzHospedesAtividades.listarHospedesAtivos) return {pronto:false,itens:[]};
-  return ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true,dia:dia,estadias:(typeof EST_TODAS==='undefined'?{}:EST_TODAS),peludinhos:(typeof PELUDINHOS==='undefined'?[]:PELUDINHOS),dcKey:dcKey,pelKey:pelKey,pelInativo:pelInativo});
+  return ZeluzHospedesAtividades.listarHospedesAtivos({pronto:true,dia:dia,estadias:(typeof EST_TODAS==='undefined'?{}:EST_TODAS),peludinhos:(typeof PELUDINHOS==='undefined'?[]:PELUDINHOS),dcKey:dcKey,pelKey:pelKey,pelNome:(typeof pelNome==='function'?pelNome:null),pelInativo:pelInativo});
 }
 function urg29MedIdentidades(it){
   it=it||{}; var dc={},refs={},achados=[];
