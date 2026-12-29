@@ -84681,7 +84681,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Na hora de gravar, contra a estadia lida do banco: ela ainda é dele? E «só desta vez» marcado em outro aparelho com esta tela
   // aberta também vale.
   function ciPlanoConferirEstadia(D, antes, id, substituir){
-    if(!D) return; D.estadia=id; antes=antes||{};
+    if(!D) return; D.estadia=id; antes=antes||{}; D.desde=Object.keys(antes).length?hospCriadaEm(id, antes):0;   // check-in novo: o que a ficha tem é de antes dele
     if(!D.gravar) return;
     var sai=function(m){ D.gravar=false; D.motivo=m; };
     if(antes.refKey && String(antes.refKey).toLowerCase()!==pelKey(D.p)) sai('outra-ficha');
@@ -84855,11 +84855,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     }catch(e){} /* silencioso de propósito: enfeite de tela — com erro, o detalhe fica aberto como antes */
   }
   // PURA: o plano que a ficha tinha ANTES desta hospedagem vai junto (com quem e quando, no `conf` dele): se o check-in foi feito no
-  // FILHOt errado, a troca de ficha devolve. Salvar de novo a mesma hospedagem não troca o de antes pelo dela mesma.
-  function ciPlanoGuardarAnterior(plano, daFicha, estadia){
+  // FILHOt errado, a troca de ficha devolve. Salvar de novo a mesma hospedagem não troca o de antes pelo dela mesma. O plano gravado
+  // DEPOIS que ela começou (`desde`) sem dizer por qual hospedagem (versão anterior) também pode ser o dela: não é guardado como «o de antes».
+  function ciPlanoGuardarAnterior(plano, daFicha, estadia, desde){
     var c=(daFicha&&daFicha.conf)||{}, a=null;
     plano.conf.estadia=String(estadia);
-    if(daFicha && c.estadia===plano.conf.estadia){ a=daFicha.anterior||null; if(c.estado==='confirmado') plano.conf.estado='confirmado'; }
+    var dela=c.estadia===plano.conf.estadia || (!c.estadia && !!desde && Number(c.ts)>=desde-HOSP_JANELA_ANTES);
+    if(daFicha && dela){ a=daFicha.anterior||null; if(c.estado==='confirmado') plano.conf.estado='confirmado'; }
     else if(daFicha){ a=JSON.parse(JSON.stringify(daFicha)); delete a.anterior; }
     if(a) plano.anterior=a;
     return plano;
@@ -84878,7 +84880,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     }
     var plano=fixo?JSON.parse(JSON.stringify(fixo.plano)):ciPlanoDaTela();
     plano.conf={estado:String(estado||''), quem:(typeof quemSou==='function'?quemSou():'-'), ts:Date.now()};
-    if(fixo&&fixo.estadia) ciPlanoGuardarAnterior(plano, ciPlanoDaFicha(p), fixo.estadia);
+    if(fixo&&fixo.estadia) ciPlanoGuardarAnterior(plano, ciPlanoDaFicha(p), fixo.estadia, fixo.desde);
     return setPelExtra(p,{alim_plano:plano}).then(function(r){
       if(r&&r.ok){
         try{ pelAplicarNoCache(pelKey(p), {alim_plano:plano}); }catch(e){} /* silencioso de propósito: o ouvinte do cadastro acerta o cache logo depois */
@@ -90179,6 +90181,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     try{ if(typeof audit==='function') audit('hospedagem-mudanca', M.nome+': '+G.frases.join(' · ')+' — motivo: '+M.motivo, {alvo:M.id, pet:M.nome, quem:M.quem, aid:M.aid}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio */
     if(G.fichaPlano && M.mestreRef && typeof setPelExtra==='function'){
       try{
+        ciPlanoGuardarAnterior(G.fichaPlano, ciPlanoDaFicha(M.mestreRef), M.id, hospCriadaEm(M.id, C.est));   // 6.130 (F10): igual ao check-in; sem isto, a troca de ficha devolveria a comida do outro
         setPelExtra(M.mestreRef, {alim_plano:G.fichaPlano}).then(function(r){
           var ok=!!(r&&r.ok); M.fichaGravada=ok;
           DB.ref('auaulandia/estadias/'+M.id+'/alteracoes/'+M.aid+'/comida/fichaGravada').set(ok).catch(function(e){ _logFalhaGrav('rastro da ficha (mudar comida)', e); });
