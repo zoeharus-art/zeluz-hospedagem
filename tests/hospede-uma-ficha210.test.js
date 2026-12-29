@@ -586,6 +586,88 @@ prova('F8', 'F8: as provas que faltavam — «metade» vence «não comeu»; doi
   assert.deepStrictEqual([await planoNaTela(page), await avaliar(page, () => [document.getElementById('ciAlimMarca').value, segVal('ciAlimTipo')])], ['33/33/33', ['', 'Ração']]);
 });
 
+// ================================================================== volta 2 do QA (29/12/2026): os achados F10 a F13
+const NOMESW = ['Lancada', 'Trocada', 'Iguala', 'Igualb', 'Legado', 'Legadob', 'Primeira', 'Primeirab', 'Pernova', 'Copnova', 'Copcomida', 'Semsaida', 'Futura', 'Vizinho', 'Sodata', 'Soitem'];
+function casaVolta2() {
+  const cadastro = {}, s = {}; NOMESW.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; }); ['Primeira', 'Primeirab'].forEach((x) => { cadastro[KC(x)] = {}; });
+  const E = (x, q, o) => almDe(est(N(x), T0(x), o || {}), plano(q, q, q)), copia = (o) => Object.assign({ origem: 'aba-hospedes', assinatura: null, entrada: '2026-12-28', _ts: ms('2026-12-28T18:00:00') }, o || {});
+  // hospedagem de agora com uma cópia mais nova junto: a pernoite da Recepção (encerrada), a da aba Hóspedes, a cópia cuja comida alguém mudou
+  s.p1 = E('Pernova', 50); s.p2 = E('Pernova', 50, copia({ origem: 'pernoite-recepcao', status: 'finalizada', saida: '2026-12-28' })); s.c1 = E('Copnova', 50); s.c2 = E('Copnova', 50, copia());
+  s.m1 = E('Copcomida', 50); s.m2 = E('Copcomida', 58, copia({ alteracoes: { a1: { quando: ms('2026-12-28T19:00:00'), comida: { ficha: true } } } }));
+  s.s1 = E('Semsaida', 10, { entrada: '2026-08-01', saida: '', _ts: ms('2026-08-01T09:00:00') }); s.s2 = E('Semsaida', 50, copia({ status: 'finalizada', saida: '2026-12-29' }));   // a de agosto que ninguém encerrou
+  s.f1 = E('Futura', 50); s.f2 = E('Futura', 50, { entrada: '2027-01-10', saida: '2027-01-12', _ts: ms('2026-12-28T18:00:00') });
+  s.v1 = E('Vizinho', 50); s.v2 = almDe(est('Outro Nome Teste', T0('Vizinho'), { refKey: KC('Vizinho'), entrada: '2026-12-28', saida: '2026-12-28', status: 'finalizada' }), plano(70, 70, 70));
+  s.d1 = E('Sodata', 77, { checkinFeito: { ts: ms('2026-12-27T09:00:00'), quem: 'Recepção Teste' } }); s.d2 = E('Soitem', 77, { checkinFeito: { ts: ms('2026-12-27T09:00:00'), quem: 'Recepção Teste' } });
+  return { peludinhos: NOMESW.map((x) => ({ n: N(x), tutor: T0(x), raca: 'SRD', dias: [] })), cadastro, estadias: s, banco: {}, papel: 'gestao', planilha: [] };
+}
+const casaW = () => pagina('volta2', '14:00:00', casaVolta2());
+const soltar = (page) => avaliar(page, () => { ciEditandoId = null; ciCorrigindoId = null; HOSP_CORR = null; hospCorrRender(); });
+const nascer = async (page, x) => { await soltar(page); await abrirCI(page, x); return planoNaTela(page); };
+const idDe = (page, x) => avaliar(page, (k) => Object.keys(EST_TODAS).find((i) => EST_TODAS[i].refKey === k), KC(x));
+// «Mudar comida e remédio» pela tela, com «Guardar também na ficha» como vem (ligado)
+async function mudarComida(page, id, cafe) {
+  await avaliar(page, (i) => { MCR = null; __medConectado = true; mcrAbrirEstadia(i, 'hospedes'); }, id); await esperar(250);
+  const r = await avaliar(page, (q) => { const liga = MCR.ficha; mcrSetRef('cafe', 'racao', q); mcrSetMotivo('a tutora ligou e mudou a comida'); mcrSetQuem('Recepção Teste'); mcrConferir(); mcrGravar(); return liga; }, String(cafe));
+  for (let i = 0; i < 20; i++) { await esperar(60); if (await avaliar(page, () => MCR.etapa === 'salvo' && window.__banco.pendentes() === 0)) break; }
+  const fim = await avaliar(page, () => { const e = MCR.etapa; mcrFechar(); _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias')))); return e; }); assert.deepStrictEqual([r, fim], [true, 'salvo']);
+}
+// Hóspedes › Corrigir › Trocar a ficha, do cartaz à gravação: o que ele diz e a pendência que fica para a Gestão
+async function trocarFicha(page, id, x) {
+  await soltar(page);
+  const t = await avaliar(page, async (o) => { hospAssinarPorSenha = function () { return { ok: true, nome: 'Gestão Teste', papel: 'gestao' }; }; const esp = (n) => new Promise((r) => setTimeout(r, n));
+    hospCorrigirAbrir(o.id, { origem: 'hospedes' }); hospCorrEscolher('trocar'); hospTrocarAlvo(PELUDINHOS.findIndex((p) => p.n === o.n)); await esp(120); const D = document.createElement('div'); D.innerHTML = hospCorrHtml(HOSP_CORR);
+    const r = await Promise.race([hospTrocarGravar('foi lançada na ficha errada hoje', 'x'), esp(3000).then(() => 'demorou')]); return { txt: D.textContent, ok: !!(r && r.ok) }; }, { id, n: N(x) });
+  assert.ok(t.ok, 'a troca gravou'); await soltar(page); const tf = (await estadia(page, id)).trocaFicha;
+  return { volta: /Volta para a ficha de/.test(t.txt), semAntes: /o de antes não ficou guardado/.test(t.txt), pendencias: Object.values(tf)[0].conferir.map((c) => c.tipo).filter((k) => /comida/.test(k)) };
+}
+
+prova('F10', 'F10: hospedagem no FILHOt errado, tudo pela tela — «Mudar comida e remédio» (com a ficha) e depois Corrigir: a troca devolve à ficha errada a comida DELA, e o próximo check-in dela nasce dessa', async () => {
+  const { page } = await casaW();
+  for (const [x, y, antesMuda] of [['Lancada', 'Trocada', true], ['Iguala', 'Igualb', false]]) {   // com e sem a ficha já gravada pelo check-in
+    await nascer(page, x); const dela = await ficha(page, x); if (antesMuda) await comer(page, { cafe: 90 }); await salvar(page); const id = await idDe(page, x);
+    await mudarComida(page, id, 80); let f = await ficha(page, x);
+    assert.deepStrictEqual([g(f), f.anterior, f.conf.estadia, f.conf.via], ['80/50/50', dela, id, 'mudar-comida'], 'a ficha guarda o de antes também por «Mudar comida e remédio»');
+    await soltar(page); await corrigir(page, x, id); await comer(page, { cafe: 85 }); await salvar(page); f = await ficha(page, x); assert.deepStrictEqual([g(f), f.anterior], ['85/50/50', dela], await cartaz(page));
+    assert.deepStrictEqual(await trocarFicha(page, id, y), { volta: true, semAntes: false, pendencias: ['comida-da-antiga'] });
+    assert.deepStrictEqual([await ficha(page, x), g(await ficha(page, y)), await nascer(page, x)], [dela, '50/50/50', '50/50/50'], 'nada da comida do outro fica na ficha errada');
+  }
+});
+prova('F10-legado', 'F10: a ficha foi gravada DURANTE a hospedagem, sem dizer por qual (aparelho com a versão de antes) — o Corrigir não toma essa comida como «a de antes»: a troca não promete devolver, e a pendência «o de antes não ficou guardado» continua; ficha que estava vazia volta a ficar vazia', async () => {
+  const { page } = await casaW();
+  const antiga = (x, id, estado) => avaliar(page, (o) => { const pl = JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias/' + o.id + '/ficha/alim'))); pl.refs.fixas.cafe.racao = '80';
+    const v = { tipo: pl.tipo, unidade: pl.unidade || '', marca: pl.marca || '', refs: pl.refs, conf: { estado: o.estado, quem: 'Recepção Teste', ts: Date.now() } }; window.__banco.poe('daycare/cadastro/' + o.k + '/alim_plano', v); pelCadCache[o.k].alim_plano = JSON.parse(JSON.stringify(v)); }, { k: KC(x), id, estado });
+  await nascer(page, 'Legado'); await salvar(page); let id = await idDe(page, 'Legado'); await antiga('Legado', id, 'mudou'); await soltar(page); await corrigir(page, 'Legado', id); await comer(page, { cafe: 85 }); await salvar(page);
+  let f = await ficha(page, 'Legado'); assert.deepStrictEqual([g(f), f.anterior === undefined, f.conf.estado], ['85/50/50', true, 'mudou'], await cartaz(page));
+  assert.deepStrictEqual(await trocarFicha(page, id, 'Legadob'), { volta: false, semAntes: true, pendencias: ['comida-mudou'] });
+  await nascer(page, 'Primeira'); await comer(page, { cafe: 81, almoco: 81, jantar: 81 }); await salvar(page); id = await idDe(page, 'Primeira'); await antiga('Primeira', id, 'confirmado'); await soltar(page); await corrigir(page, 'Primeira', id); await comer(page, { cafe: 86 }); await salvar(page);
+  f = await ficha(page, 'Primeira'); assert.deepStrictEqual([g(f), f.conf.estado], ['86/81/81', 'confirmado']); await trocarFicha(page, id, 'Primeirab');
+  assert.deepStrictEqual([await ficha(page, 'Primeira') || null, g(await ficha(page, 'Primeirab'))], [null, '86/81/81'], 'a comida é do outro: sai da ficha que estava vazia e vai para a certa');
+  // no check-in novo, tudo o que a ficha tem é de antes dele; no Corrigir, a hospedagem começou quando foi criada (o id do banco), e não quando foi salva
+  assert.deepStrictEqual(await avaliar(page, (ts) => { let id = '', n = ts; for (let i = 0; i < 8; i++) { id = HOSP_PUSH_CHARS[n % 64] + id; n = Math.floor(n / 64); } id += 'abcdefghijkl'; const t = (e) => { const D = { p: PELUDINHOS[0], gravar: true }; ciPlanoConferirEstadia(D, e, id); return D.desde; }; return [t({}), t({ entrada: '2026-12-20', _ts: ts + 9e8 }) - ts]; }, ms('2026-12-20T09:00:00')), [0, 0]);
+});
+prova('F12', 'F12: hospedagem de agora com uma cópia mais nova junto (pernoite da Recepção ou aba Hóspedes) — corrigir a comida vai para a ficha e para o próximo check-in; a cópia cuja comida alguém mudou, e a de agosto sem saída, continuam sem levar', async () => {
+  const { page } = await casaW(); const r = {};
+  for (const [x, id] of [['Pernova', 'p1'], ['Copnova', 'c1'], ['Futura', 'f1'], ['Copcomida', 'm1'], ['Semsaida', 's1']]) {
+    await soltar(page); await corrigir(page, x, id); await comer(page, { cafe: 67 }); const a = await faixa(page); if (x === 'Semsaida') await datas(page, '2026-08-01', ''); await salvar(page);
+    r[x] = [ANTES.test(a), CONTINUA.test(a), g((await estadia(page, id)).ficha.alim), g(await ficha(page, x))];
+  }
+  assert.deepStrictEqual(r, { Pernova: [true, false, '67/50/50', '67/50/50'], Copnova: [true, false, '67/50/50', '67/50/50'], Futura: [true, false, '67/50/50', '67/50/50'], Copcomida: [false, true, '67/50/50', '50/50/50'], Semsaida: [false, true, '67/10/10', '50/50/50'] }, await cartaz(page));
+  assert.deepStrictEqual([await nascer(page, 'Pernova'), await nascer(page, 'Copnova'), await nascer(page, 'Semsaida')], ['67/50/50', '67/50/50', '50/50/50'], 'o próximo check-in');
+  assert.strictEqual(g((await ficha(page, 'Pernova')).anterior), '50/50/50', 'o plano confirmado antes de a hospedagem começar é guardado como «o de antes»');
+  // a hospedagem que já acabou, com a cópia feita depois dela, continua sem ser a mais nova
+  assert.strictEqual(await avaliar(page, () => { const E = (en, sa, st, or) => ({ refKey: 'a', nome: 'A', entrada: en, saida: sa, status: st, origem: or }), T = { fim: E('2026-12-10', '2026-12-12', 'finalizada', 'checkin'), cop: E('2026-12-20', '2026-12-21', 'finalizada', 'aba-hospedes') }; return ciEstadiaVale('fim', T.fim, T, '2026-12-29'); }), false);
+});
+prova('F13', 'F13: a hospedagem mais nova no nome de OUTRO, com a mesma referência, não tira a vez da hospedagem dele — corrigir a comida vai para a ficha', async () => {
+  const { page } = await casaW(); await soltar(page); await corrigir(page, 'Vizinho', 'v1'); await comer(page, { cafe: 42 }); assert.match(await faixa(page), ANTES); await salvar(page);
+  assert.deepStrictEqual([g((await estadia(page, 'v1')).ficha.alim), g(await ficha(page, 'Vizinho')), g((await estadia(page, 'v2')).ficha.alim)], ['42/50/50', '42/50/50', '70/70/70'], await cartaz(page));
+});
+prova('F11', 'F11 (decisão, Dev Notes 4): ficha atrasada e check-in com outra comida — depois de acertar só a data, ou de um «Acrescentar», o próximo check-in nasce da ficha, e a tela diz que veio dela', async () => {
+  const { page } = await casaW(); assert.deepStrictEqual([await nascer(page, 'Sodata'), await nascer(page, 'Soitem')], ['77/77/77', '77/77/77'], 'antes de mexer, a da hospedagem (AC11)');
+  await soltar(page); await corrigir(page, 'Sodata', 'd1'); await datas(page, '2026-12-27', '2027-01-02'); await salvar(page); await nascer(page, 'Soitem'); await avaliar(page, () => ciAcrescentarNoExistente('d2')); await esperar(200); await salvar(page);
+  assert.deepStrictEqual([(await estadia(page, 'd1')).checkinFeito.via, (await estadia(page, 'd2')).checkinFeito.via], ['corrigir', 'acrescentar'], await cartaz(page));
+  for (const x of ['Sodata', 'Soitem']) { assert.strictEqual(await nascer(page, x), '50/50/50', x); assert.match(await faixa(page), /Isto veio da ficha dele/); assert.strictEqual(g(await ficha(page, x)), '50/50/50'); }
+});
+
 // ================================================================== o arquivo
 prova('AC14', 'AC14 (parte do arquivo): a área protegida igual ao master f6de1c9 — a lista e o texto de cada ck*, ckt* e pt*, pendAvisarChegada, medDiffAcao e o #v-daycare; nenhuma função nova começa com ck, ckt ou pt', () => {
   const pos = [...html.matchAll(/\n  (?:async )?function ([A-Za-z0-9_$]+)\(/g)].map((m) => [m[1], m.index]);
