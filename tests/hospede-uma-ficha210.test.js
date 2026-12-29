@@ -12,7 +12,7 @@
 //   APP210=/outra/auaulandia/index.html …                            (a mesma prova em outra cópia — o master, por exemplo)
 //
 // No master f6de1c9 as provas da regra nova falham (19 de 21); as de controle (AC13, hóspede sem ficha e pernoite; AC14, a área
-// protegida) passam nos dois.
+// protegida) passam nos dois. As F1 a F8 são da volta 1 do QA: no b45efd5, 8 das 9 falham (a F8 só cobre o que já estava certo).
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -427,6 +427,163 @@ prova('AC13', 'AC13 e pernoite: o hóspede sem ficha e a estadia sem referência
   assert.deepStrictEqual(['Novo Teste', 'Pipoca Sem Ref Teste'].map((n) => doNome(l, n).length), [1, 1]); assert.ok(/68 gramas/.test(doNome(l, 'Novo Teste')[0].txt));
   const { page } = await casaC(); await abrirCI(page, 'Pernoite');
   assert.deepStrictEqual(await avaliar(page, () => { ciTipoEstadia = 'pernoite'; const f = () => window.__falta0().some((x) => x && x.f === 'ciAlimConfirma'); const a = f(); ciAlimConfirmar('confirmado'); const b = f(); ciTipoEstadia = 'hospedagem'; return [a, b]; }), [true, false]);
+});
+
+// ================================================================== volta 1 do QA (29/12/2026): os achados F1 a F8
+// A ficha é de Zuca; a hospedagem `z1`, com a referência dela, está no nome de Zaza. Agosto é a hospedagem que ninguém encerrou.
+const NOMESV = ['Zuca', 'Homo', 'Agosto', 'Velhinha', 'Acresce', 'Sozinha', 'Volta', 'Voltanova', 'Voltarecusa', 'Racao', 'Racaomudou', 'Racaocorrige', 'Errado', 'Errada2', 'Certo', 'L0', 'L5', 'L60', 'L250', 'Semrede', 'Troca1', 'Troca2', 'Marca'];
+function casaVolta() {
+  const cadastro = {}, s = {}; NOMESV.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; });
+  ['L0', 'L5', 'L60', 'L250', 'Semrede', 'Troca1'].forEach((x) => { cadastro[KC(x)].alim_plano.conf = CONF('2026-12-28T10:00:00'); });
+  const E = (x, q, o) => almDe(est(N(x), T0(x), o || {}), plano(q, q, q)), agosto = { entrada: '2026-08-01', saida: '2026-08-05', _ts: ms('2026-08-01T09:00:00') };
+  const dez = { entrada: '2026-12-10', saida: '2026-12-12', status: 'finalizada', _ts: ms('2026-12-10T10:00:00') };
+  s.z1 = almDe(est('Zaza Teste', T0('Zuca'), { refKey: KC('Zuca') }), plano(65, 65, 65)); s.h1 = almDe(est(N('Homo'), 'Outra Tutora Teste'), plano(64, 64, 64));
+  s.q1 = E('Agosto', 10, agosto); s.q2 = E('Agosto', 50, dez); s.w1 = E('Velhinha', 10, agosto); s.w2 = E('Velhinha', 50, dez); s.r1 = E('Acresce', 10, agosto); s.r2 = E('Acresce', 50, dez);
+  s.p1 = E('Sozinha', 10, Object.assign({}, agosto, { status: 'finalizada' }));
+  ['Volta', 'Racaocorrige'].forEach((x, i) => { s['v' + i] = E(x, 50); }); ['L0', 'L5', 'L60', 'L250', 'Semrede', 'Troca1'].forEach((x) => { s['c' + x] = E(x, 77); });
+  // a última é só a cópia da pernoite, com marca; a comida mais nova é a de antes dela, sem marca
+  s.m1 = E('Marca', 33, { status: 'finalizada', entrada: '2026-12-15', saida: '2026-12-18', _ts: ms('2026-12-15T09:00:00') });
+  s.m2 = almDe(est(N('Marca'), T0('Marca'), { status: 'finalizada', origem: 'pernoite-recepcao', assinatura: null, entrada: '2026-12-20', saida: '2026-12-21', _ts: ms('2026-12-20T09:00:00') }), plano(11, 11, 11, { marca: 'Marca Copiada', tipo: 'Ração + natural' }));
+  return { peludinhos: NOMESV.map((x) => ({ n: N(x), tutor: T0(x), raca: 'SRD', dias: [] })), cadastro, estadias: s, banco: {}, papel: 'gestao', planilha: [] };
+}
+const casaV = () => pagina('volta1', '14:00:00', casaVolta());
+const datas = (page, a, b) => avaliar(page, (d) => { document.getElementById('ciEntrada').value = d[0]; document.getElementById('ciSaida').value = d[1]; }, [a, b]);
+const estadia = (page, id) => lerBanco(page, 'auaulandia/estadias/' + id);
+const CONTINUA = /continua como está/;
+// Salvar de novo na mesma tela, com ele já hospedado: a pergunta do app, respondida com SUBSTITUIR.
+async function substituir(page) {
+  await avaliar(page, () => { window.__z0 = zEscolha; zEscolha = function (t, l, b) { const x = (b || []).find((y) => /SUBSTITUIR/.test(y.t)); if (x) setTimeout(x.fn, 0); else window.__z0.apply(null, arguments); }; zTexto = function () { return Promise.resolve('a tutora voltou atrás na comida'); }; window.__alertas = []; });
+  await salvar(page); await avaliar(page, () => { zEscolha = window.__z0; });
+}
+
+prova('F1', 'F1: a hospedagem no nome de OUTRO, ligada a esta ficha pela referência — não pré-preenche, não vai para a ficha (nem com «Mudou»), e a tela diz de quem ela é; a que está ligada a outra ficha, também não', async () => {
+  const { page } = await casaV();
+  await abrirCI(page, 'Zuca'); assert.strictEqual(await planoNaTela(page), '50/50/50', 'o check-in novo nasce da ficha dela');
+  await corrigir(page, 'Zuca', 'z1'); await comer(page, { cafe: 66 }); assert.match(await faixa(page), /A ficha de Zuca Teste continua como está: esta hospedagem está no nome de Zaza Teste/);
+  await avaliar(page, () => ciAlimConfirmar('mudou')); assert.ok(!ANTES.test(await faixa(page)), await faixa(page));
+  await salvar(page); assert.strictEqual(g((await estadia(page, 'z1')).ficha.alim), '66/65/65', await cartaz(page));
+  assert.strictEqual(g(await ficha(page, 'Zuca')), '50/50/50', 'a comida do outro não entra na ficha'); assert.match(await cartaz(page), /continua como está: esta hospedagem está no nome de Zaza/);
+  await corrigir(page, 'Homo', 'h1'); await comer(page, { cafe: 63 }); assert.match(await faixa(page), /ligada a outra ficha/); assert.ok(!ANTES.test(await faixa(page)));
+  await salvar(page); assert.strictEqual(g(await ficha(page, 'Homo')), '50/50/50');
+  // «Mudar comida e remédio» na mesma hospedagem: a comida dela muda, a ficha do outro não é oferecida
+  const m = await avaliar(page, async () => { const o = [], esp = (t) => new Promise((r) => setTimeout(r, t)); for (const id of ['z1', 'v0']) { mcrAbrirEstadia(id, 'hospedes'); await esp(200); o.push([MCR.id, MCR.fichaIncerta, MCR.ficha, /Guardar também na ficha/.test(document.getElementById('mcrTela').textContent)]); mcrFechar(); } return o; });
+  assert.deepStrictEqual(m, [['z1', true, false, false], ['v0', false, true, true]]);
+  // na hora de gravar, contra a estadia lida do banco (ela pode ter mudado de ficha em outro aparelho)
+  const r = await avaliar(page, (k) => { const p = PELUDINHOS.find((x) => pelKey(x) === k), t = (e) => { const D = { p, gravar: true, tocou: true }; ciPlanoConferirEstadia(D, e, 'id1'); return [D.gravar, D.motivo || '', D.estadia]; };
+    return [t({}), t({ refKey: k, nome: p.n }), t({ refKey: k, nome: 'Zaza Teste' }), t({ refKey: 'outro__outra', nome: p.n })]; }, KC('Zuca'));
+  assert.deepStrictEqual(r, [[true, '', 'id1'], [true, '', 'id1'], [false, 'outro-nome', 'id1'], [false, 'outra-ficha', 'id1']]);
+});
+prova('F3', 'F3: o bloco da ficha não mostra a comida da hospedagem no nome de outro; o nome de hoje do cadastro continua valendo', async () => {
+  const { page } = await casaV();
+  const r = await avaliar(page, (k) => { const D = document.createElement('div'), p = PELUDINHOS.find((x) => pelKey(x) === k), t = () => { D.innerHTML = fichaPlanoAlimHospHTML(pelExtra(p), p); return D.textContent; };
+    const o = [t()], v = pelCadCache[k]; pelCadCache[k] = Object.assign({}, v, { n: 'Zaza Teste' }); o.push(t()); pelCadCache[k] = v; return o; }, KC('Zuca'));
+  assert.ok(/Café da manhã: 50g/.test(r[0]) && !/Nesta hospedagem/.test(r[0]), r[0]); assert.match(r[1], /Nesta hospedagem.*(65|66)g/);
+});
+prova('F2', 'F2: acertar SÓ a data (Corrigir) ou acrescentar item numa hospedagem de agosto, com a ficha em dia — o próximo check-in nasce da ficha, e a ficha continua; corrigir a COMIDA da de agosto, também', async () => {
+  const { page } = await casaV();
+  const proximo = async (x) => { await avaliar(page, () => { ciEditandoId = null; ciCorrigindoId = null; }); await abrirCI(page, x); return planoNaTela(page); };
+  await corrigir(page, 'Agosto', 'q1'); await datas(page, '2026-08-01', '2026-08-06'); await salvar(page); assert.strictEqual((await estadia(page, 'q1')).saida, '2026-08-06', await cartaz(page));
+  assert.strictEqual(await proximo('Agosto'), '50/50/50', 'só a data mudou');
+  await corrigir(page, 'Velhinha', 'w1'); await comer(page, { cafe: 12 }); assert.match(await faixa(page), CONTINUA); await datas(page, '2026-08-01', '2026-08-05'); await salvar(page);
+  assert.strictEqual(g((await estadia(page, 'w1')).ficha.alim), '12/10/10', await cartaz(page)); assert.deepStrictEqual([g(await ficha(page, 'Velhinha')), await proximo('Velhinha')], ['50/50/50', '50/50/50']);
+  await abrirCI(page, 'Acresce'); await avaliar(page, () => ciAcrescentarNoExistente('r1')); await esperar(150); await datas(page, '2026-08-01', '2026-08-06'); await salvar(page);
+  assert.strictEqual(((await estadia(page, 'r1')).checkinFeito || {}).via, 'acrescentar', await cartaz(page)); assert.strictEqual(await proximo('Acresce'), '50/50/50', 'o acrescentar não é «a comida mudou»');
+  // a única hospedagem dele, encerrada em agosto, com a ficha confirmada em dezembro: a ficha é mais nova que ela
+  await corrigir(page, 'Sozinha', 'p1'); await comer(page, { cafe: 13 }); assert.match(await faixa(page), /confirmada depois desta hospedagem/); await datas(page, '2026-08-01', '2026-08-05'); await salvar(page);
+  assert.deepStrictEqual([g((await estadia(page, 'p1')).ficha.alim), g(await ficha(page, 'Sozinha')), await proximo('Sozinha')], ['13/10/10', '50/50/50', '50/50/50'], await cartaz(page));
+  // com «Mudou», vai; e a correção seguinte da mesma hospedagem continua acompanhando (o plano da ficha veio dela)
+  await corrigir(page, 'Sozinha', 'p1'); await comer(page, { cafe: 14 }); await avaliar(page, () => ciAlimConfirmar('mudou')); await datas(page, '2026-08-01', '2026-08-05'); await salvar(page); assert.strictEqual(g(await ficha(page, 'Sozinha')), '14/10/10');
+  await corrigir(page, 'Sozinha', 'p1'); await comer(page, { cafe: 15 }); assert.match(await faixa(page), ANTES); await datas(page, '2026-08-01', '2026-08-05'); await salvar(page); assert.strictEqual(g(await ficha(page, 'Sozinha')), '15/10/10', await cartaz(page));
+});
+prova('F2-pura', 'F2 e F8 (U4, U5): a data da comida e a vez da hospedagem — a correção só conta quando mudou a comida; cópia, «sem ração», antes da troca de ficha e hospedagem que não é a mais nova não vencem', async () => {
+  const { page } = await casaV();
+  const r = await avaliar(page, () => {
+    const alim = (q) => ({ alim: { tipo: 'Ração', refs: { fixas: { cafe: { on: true, racao: q } } } } }), b = { status: 'ativa', _ts: 100, ficha: alim('9'), origem: 'checkin', assinatura: 'x' }, d = (o, a) => ciComidaData(Object.assign({}, b, o), a);
+    const so = [{ quando: 700, antes: { ficha: alim('9'), entrada: 'x' } }], comida = [{ quando: 700, antes: { ficha: alim('8') } }];
+    const o = { datas: [d({ checkinFeito: { ts: 900, via: 'corrigir' }, correcoes: so }), d({ checkinFeito: { ts: 900, via: 'substituir' }, correcoes: so }), d({ checkinFeito: { ts: 900, via: 'acrescentar' }, _ultimaEdicao: { ts: 900 } }),
+      d({ checkinFeito: { ts: 900, via: 'corrigir' }, correcoes: comida }), d({ correcoes: comida }, true), d({}, true), d({ alimentacao: { sem_racao: true } }), d({ origem: 'pernoite-recepcao', checkinFeito: { ts: 900, via: 'corrigir' } }), d({ origem: 'pernoite-recepcao', checkinFeito: { ts: 900 } }),
+      d({ correcoes: comida, trocaFicha: { t: { ts: 800 } } }), d({ correcoes: comida, trocaFicha: { t: { ts: 600 } } })] };
+    const E = (en, sa, st, ex) => Object.assign({ refKey: 'a', nome: 'A', entrada: en, saida: sa, status: st || 'ativa' }, ex), H = '2026-12-29', T = { ag: E('2026-08-01', ''), de: E('2026-12-10', '2026-12-12', 'finalizada'), ca: E('2026-12-20', '2026-12-22', 'cancelada'), fu: E('2027-01-10', '2027-01-12') };
+    const v = (id, tirar) => { const M = Object.assign({}, T); (tirar || []).forEach((k) => delete M[k]); return ciEstadiaVale(id, T[id], M, H); };
+    o.vale = [v('ag'), v('ag', ['de']), v('de', ['fu']), v('de')];   // a de agosto aberta com outra depois; sozinha (a futura não conta para quem está na casa); a de dezembro com a cancelada depois; com a futura
+    const F = { conf: { ts: 500 } }, com = (q, en, ex) => Object.assign({}, b, { ficha: alim(q), entrada: en }, ex), n = (l) => { const x = ciComidaMaisNova(l, F); return x ? x.ficha.alim.refs.fixas.cafe.racao : 'ficha'; };
+    o.nova = [n([com('1', '2026-08-01', { correcoes: comida }), com('2', '2026-12-10')]), n([com('1', '2026-08-01', { correcoes: comida })]), n([com('1', '2026-08-01', { correcoes: comida }), com('2', '2026-12-10', { status: 'cancelada' })]),
+      n([com('1', '2026-08-01', { _ts: 600 }), com('2', '2026-12-10', { origem: 'aba-hospedes', _ts: 900 })]), n([com('1', '2026-08-01', { correcoes: comida }), com('2', '2026-12-10', { origem: 'aba-hospedes', _ts: 900 })])];
+    return o; });
+  assert.deepStrictEqual(r, { datas: [0, 0, 0, 700, 0, 100, 0, 0, 0, 0, 700], vale: [false, true, true, false], nova: ['ficha', '1', '1', '1', 'ficha'] });
+});
+prova('F4', 'F4: salvar, voltar atrás na mesma tela e salvar de novo — a ficha acompanha a volta, na correção e no check-in novo; se a ficha recusou, salvar de novo tenta outra vez', async () => {
+  const { page } = await casaV();
+  await corrigir(page, 'Volta', 'v0'); await comer(page, { cafe: 99 }); await salvar(page); assert.strictEqual(g(await ficha(page, 'Volta')), '99/50/50', await cartaz(page));
+  await comer(page, { cafe: 50 }); assert.match(await faixa(page), ANTES, 'a tela avisa que a ficha volta junto'); await substituir(page);
+  assert.deepStrictEqual([g((await estadia(page, 'v0')).ficha.alim), g(await ficha(page, 'Volta'))], ['50/50/50', '50/50/50'], await cartaz(page));
+  await abrirCI(page, 'Voltanova'); await comer(page, { jantar: 98 }); await salvar(page); assert.strictEqual(g(await ficha(page, 'Voltanova')), '50/50/98');
+  await comer(page, { jantar: 50 }); assert.match(await faixa(page), ANTES); await substituir(page);
+  assert.deepStrictEqual([g((await ultima(page, 'Voltanova')).ficha.alim), g(await ficha(page, 'Voltanova'))], ['50/50/50', '50/50/50'], await cartaz(page));
+  await abrirCI(page, 'Voltarecusa'); await comer(page, { cafe: 97 });
+  await avaliar(page, (k) => { window.__ref = DB.ref; DB.ref = function (p) { const r = window.__ref.apply(DB, arguments); if (String(p || '').indexOf('daycare/cadastro/' + k) === 0) r.update = r.set = function () { return Promise.reject(new Error('recusa de teste')); }; return r; }; }, KC('Voltarecusa'));
+  await salvar(page); await avaliar(page, () => { DB.ref = window.__ref; });
+  assert.match(await cartaz(page), NAO); assert.strictEqual(g(await ficha(page, 'Voltarecusa')), '50/50/50'); assert.match(await faixa(page), ANTES);
+  await substituir(page); assert.strictEqual(g(await ficha(page, 'Voltarecusa')), '97/50/50', await cartaz(page));
+});
+prova('F5', 'F5: «Não trouxe ração» com a comida da casa escrita no lugar — a ficha não muda, a faixa diz uma coisa só e o próximo check-in vem da ficha; com «Mudou», muda; ao reabrir, a marca volta e não se perde', async () => {
+  const { page } = await casaV(); const lata = () => ['cafe', 'almoco', 'jantar'].forEach((k) => { ciRefSet(k, 'racao', ''); ciRefSet(k, 'extra', '1 lata da casa'); });
+  await abrirCI(page, 'Racao'); await avaliar(page, () => ciAlimSemRacaoAlternar()); await avaliar(page, lata);
+  let f = await faixa(page); assert.ok(!ANTES.test(f), f); assert.match(f, /a ficha dele continua dizendo o que ele come de verdade/); assert.match(f, /toque em «Mudou»/);
+  await salvar(page); assert.strictEqual(g(await ficha(page, 'Racao')), '50/50/50', await cartaz(page)); assert.match(await cartaz(page), /continua como está: hoje ele não trouxe ração/);
+  const id = await avaliar(page, (k) => Object.keys(EST_TODAS).find((x) => EST_TODAS[x].refKey === k), KC('Racao')); assert.strictEqual((await estadia(page, id)).ficha.alim.refs.fixas.cafe.extra, '1 lata da casa');
+  await corrigir(page, 'Racao', id); assert.strictEqual(await avaliar(page, () => !!CI_ALIM_SEM_RACAO), true, 'a marca volta ao reabrir'); await avaliar(page, () => ciRefSet('cafe', 'extra', '2 latas da casa')); await salvar(page);
+  assert.deepStrictEqual([(await estadia(page, id)).alimentacao.sem_racao, g(await ficha(page, 'Racao'))], [true, '50/50/50'], 'a correção não tira a marca nem leva a comida da casa para a ficha');
+  await avaliar(page, () => { ciEditandoId = null; ciCorrigindoId = null; }); await abrirCI(page, 'Racao'); assert.strictEqual(await planoNaTela(page), '50/50/50', 'o próximo check-in');
+  await abrirCI(page, 'Racaomudou'); await avaliar(page, () => ciAlimSemRacaoAlternar()); await avaliar(page, lata); await avaliar(page, () => ciAlimConfirmar('mudou'));
+  f = await faixa(page); assert.match(f, ANTES); assert.ok(!/continua dizendo/.test(f), 'uma coisa só: ' + f); await salvar(page); assert.strictEqual((await ficha(page, 'Racaomudou')).refs.fixas.cafe.extra, '1 lata da casa');
+});
+prova('F6', 'F6: o check-in feito no FILHOt errado — a ficha guarda o plano de antes (com quem e quando); a troca de ficha avisa e devolve esse plano; retomar não repete; plano arrumado à mão não é trocado', async () => {
+  const { page } = await casaV(); const de = KC('Errado'), antes = await ficha(page, 'Errado');
+  await abrirCI(page, 'Errado'); await comer(page, { cafe: 90, almoco: 90, jantar: 90 }); await salvar(page);
+  const id = await avaliar(page, (k) => Object.keys(EST_TODAS).find((x) => EST_TODAS[x].refKey === k), de); let f = await ficha(page, 'Errado');
+  assert.deepStrictEqual([g(f), g(f.anterior), f.anterior.conf, f.conf.estadia, f.conf.estado], ['90/90/90', '50/50/50', antes.conf, id, 'mudou']);
+  await corrigir(page, 'Errado', id); await comer(page, { cafe: 91 }); await salvar(page); f = await ficha(page, 'Errado');
+  assert.deepStrictEqual([g(f), g(f.anterior), f.anterior.anterior === undefined], ['91/90/90', '50/50/50', true], 'a 2ª gravação da mesma hospedagem não perde o de antes: ' + await cartaz(page));
+  const trocar = (k, i) => avaliar(page, async (o) => { hospAssinarPorSenha = function () { return { ok: true, nome: 'Gestão Teste', papel: 'gestao' }; }; const esp = (t) => new Promise((r) => setTimeout(r, t));
+    HOSP_CORR = null; hospCorrigirAbrir(o.id, { origem: 'hospedes' }); hospCorrEscolher('trocar'); hospTrocarAlvo(PELUDINHOS.findIndex((p) => p.n === 'Certo Teste')); await esp(80); const tela = document.body.textContent, conf = ((HOSP_CORR.plano || {}).conferir || []).map((c) => c.k).filter((k) => /comida/.test(k));
+    if (o.antes) { const p = JSON.parse(JSON.stringify(window.__banco.ler('daycare/cadastro/' + o.de + '/alim_plano'))); p.refs.fixas.cafe.racao = '44'; p.conf = { estado: 'mudou', quem: 'Recepção Teste', ts: Date.now() }; window.__banco.poe('daycare/cadastro/' + o.de + '/alim_plano', p); }
+    const r = await Promise.race([hospTrocarGravar('foi lançada na ficha errada hoje', 'x'), esp(3000).then(() => 'demorou')]); return { r, tela: /Volta para a ficha de Err\S+ Teste[^]*50g de ração/.test(tela), conf, passo: HOSP_CORR && HOSP_CORR.msg }; }, { id: i, de: k, antes: k !== de });
+  const t = await trocar(de, id); assert.ok(t.r && t.r.ok, JSON.stringify(t)); assert.ok(t.tela, 'o cartaz diz o que volta'); assert.deepStrictEqual(t.conf, ['c0_comida-da-antiga']);
+  assert.deepStrictEqual(await ficha(page, 'Errado'), antes, 'a ficha errada voltou a ser a de antes, com quem e quando'); assert.strictEqual(await avaliar(page, (k) => pelCadCache[k].alim_plano.refs.fixas.cafe.racao, de), '50', 'e a tela também');
+  assert.strictEqual(g(await ficha(page, 'Certo')), '50/50/50', 'a ficha certa não muda sozinha'); assert.strictEqual((await estadia(page, id)).refKey, KC('Certo'));
+  await avaliar(page, async (o) => { const tf = window.__banco.ler('auaulandia/estadias/' + o.id + '/trocaFicha'), tk = Object.keys(tf)[0]; window.__banco.poe('daycare/cadastro/' + o.de + '/alim_plano/refs/fixas/cafe/racao', '45'); await hospTrocaAplicar(o.id, tk, tf[tk], 'Gestão Teste'); }, { id, de });
+  assert.strictEqual(g(await ficha(page, 'Errado')), '45/50/50', 'aplicar de novo não devolve outra vez');
+  await avaliar(page, () => { HOSP_CORR = null; hospCorrRender(); }); await abrirCI(page, 'Errada2'); await comer(page, { cafe: 90 }); await salvar(page);
+  const id2 = await avaliar(page, (k) => Object.keys(EST_TODAS).find((x) => EST_TODAS[x].refKey === k), KC('Errada2')), t2 = await trocar(KC('Errada2'), id2); assert.ok(t2.r && t2.r.ok, JSON.stringify(t2));
+  assert.strictEqual(g(await ficha(page, 'Errada2')), '44/50/50', 'quem arrumou à mão com o cartaz aberto manda');
+  await avaliar(page, () => { HOSP_CORR = null; hospCorrRender(); });
+});
+prova('F7', 'F7: Hóspedes › Corrigir, com a rede de 0 a 250 ms — a tela fica com a comida da hospedagem (77), e salvar só a data não troca a comida servida; se a hospedagem não abre, a da ficha volta; abrir outro no meio não mistura', async () => {
+  const { page } = await casaV(); const r = {};
+  for (const l of [0, 5, 60, 250]) {
+    await avaliar(page, (o) => { if (!window.__falta0) { window.__falta0 = ciFaltandoBloqueios; ciFaltandoBloqueios = function () { return []; }; } window.__op.latencia = o.l; HOSP_CORR = { id: o.i, e: EST_TODAS[o.i] }; hospCorrigirInformacao(o.i); }, { i: 'cL' + l, l }); await esperar(l * 3 + 250);
+    const tela = await planoNaTela(page); await avaliar(page, () => { window.__op.latencia = 0; document.getElementById('ciSaida').value = '2027-01-04'; MED_GATE_ULTIMO['auaulandia|' + ciKey()] = true; window.__alertas = []; }); await salvar(page);
+    const e = await estadia(page, 'cL' + l); r[l] = [tela, g(e.ficha.alim), e.saida, g(await ficha(page, 'L' + l))];
+  }
+  const certo = ['77/77/77', '77/77/77', '2027-01-04', '50/50/50']; assert.deepStrictEqual(r, { 0: certo, 5: certo, 60: certo, 250: certo });
+  // a leitura da hospedagem falha: o pré-preenchimento descartado é refeito
+  await avaliar(page, (n) => { window.__ref = DB.ref; DB.ref = function (p) { const x = window.__ref.apply(DB, arguments); if (p === 'auaulandia/estadias/cSemrede') x.once = function () { return new Promise((ok, nao) => setTimeout(() => nao(new Error('sem rede de teste')), 200)); }; return x; };
+    window.__op.latencia = 60; ciEscolher(PELUDINHOS.findIndex((p) => p.n === n)); ciRefsZerar(); ciCorrigirExistente('cSemrede'); }, N('Semrede'));
+  await esperar(700); await avaliar(page, () => { DB.ref = window.__ref; window.__op.latencia = 0; }); assert.strictEqual(await planoNaTela(page), '50/50/50', 'sem a hospedagem, vale a ficha');
+  // ✎ Corrigir de um e, antes de abrir, outro FILHOt: a comida do primeiro não cai na tela do segundo
+  await avaliar(page, (n) => { ciEscolher(PELUDINHOS.findIndex((p) => p.n === n[0])); window.__op.latencia = 200; ciCorrigirExistente('cTroca1'); window.__op.latencia = 0; ciEscolher(PELUDINHOS.findIndex((p) => p.n === n[1])); }, [N('Troca1'), N('Troca2')]);
+  await esperar(500); assert.deepStrictEqual([await planoNaTela(page), await avaliar(page, () => ciCorrigindoId)], ['50/50/50', null], 'a tela do segundo');
+});
+prova('F8', 'F8: as provas que faltavam — «metade» vence «não comeu»; dois hóspedes com a mesma chave antiga não a usam; o hóspede com avulsa é uma linha; a comida da hospedagem mais nova entra inteira, sem a marca de outra', async () => {
+  const Z = require(path.join(path.dirname(APP), 'hospedes-atividades.js')), dc = (a, b) => DC(a || '', b || ''), pk = (p) => KEY(p.n, p.tutor);
+  const E = (nome, tutor, refKey) => ({ nome, tutor, refKey, status: 'ativa', entrada: '2026-12-27', saida: '2026-12-31' }), casa = (peludinhos, estadias) => ({ pronto: true, dia: HOJE, peludinhos, dcKey: dc, pelKey: pk, estadias });
+  assert.deepStrictEqual([Z.marcaQueVale('nao', 'metade'), Z.marcaQueVale('metade', 'nao'), Z.marcaQueVale('metade', 'tudo')], ['metade', 'metade', 'tudo']);
+  const l = Z.listarHospedesAtivos(casa([{ n: 'Maya', tutor: 'Ana' }, { n: 'Maya', tutor: 'Bia' }], { a: E('Maya', 'Ana Bia Teste', 'maya__ana'), b: E('Maya', 'Ana Bia Teste', 'maya__bia') })).itens;
+  assert.deepStrictEqual(l.map((x) => [x.p.tutor, x.chaveEstadia]), [['Ana', undefined], ['Bia', undefined]], 'a marca de uma nunca vale para a outra');
+  const p = { n: 'Avu', tutor: 'Lia' }; assert.strictEqual(Z.juntarTurma([{ p, i: 0 }, { p: { n: 'Avu', tutor: 'Lia Teste' }, i: 'av1', avulso: true }], casa([p], { a: E('Avu', 'Lia Teste', 'avu__lia') })).itens.length, 1);
+  const { page } = await casaV(); await abrirCI(page, 'Marca');
+  assert.deepStrictEqual([await planoNaTela(page), await avaliar(page, () => [document.getElementById('ciAlimMarca').value, segVal('ciAlimTipo')])], ['33/33/33', ['', 'Ração']]);
 });
 
 // ================================================================== o arquivo
