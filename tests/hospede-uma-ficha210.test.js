@@ -15,7 +15,7 @@
 // protegida) passam nos dois. As F1 a F8 são da volta 1 do QA: no b45efd5, 8 das 9 falham (a F8 só cobre o que já estava certo).
 // As F14 a F15-folga, a Z1 e a C1 são da volta 3: no 32fbaec, as quatro F14, a Z1 e a C1 falham; a F15 e a F15-folga só cobrem o que já estava
 // certo (guardam os mutantes X4 e X1 do QA).
-// As F16 a F20 são da volta 4: no 252e7d5, as três F16, a F17 e a F19 falham; a F18 (decisão) e a F20 só cobrem o que já estava certo (guardam os
+// As F16 a F20 são da volta 4: no 252e7d5, as quatro F16, a F17 e a F19 falham; a F18 (decisão) e a F20 só cobrem o que já estava certo (guardam os
 // mutantes N1 a N4 do QA).
 
 const assert = require('assert');
@@ -806,9 +806,9 @@ prova('C1', 'C1: «Não trouxe ração» ligado — em «Mudar comida e remédio
 });
 
 // ================================================================== volta 4 do QA (29/12/2026): F16 a F20
-const NOMESY = ['Semnada', 'Verdade', 'Marcada', 'Baixada', 'Baixadav', 'Aparelho', 'Certa77', 'Agosto90', 'Trocou60', 'Copialeva', 'Pendencia', 'Instante', 'Lataabre', 'Escolhe', 'Naochegou', 'Mudoutoque', 'Semcarteira', 'Ultimavelha', 'Doisapar', 'Mesmacomida'];
+const NOMESY = ['Semnada', 'Verdade', 'Marcada', 'Baixada', 'Baixadav', 'Aparelho', 'Certa77', 'Agosto90', 'Trocou60', 'Copialeva', 'Pendencia', 'Instante', 'Lataabre', 'Escolhe', 'Naochegou', 'Mudoutoque', 'Semcarteira', 'Ultimavelha', 'Doisapar', 'Mesmacomida', 'Copiada9', 'Dobrada9', 'Socopia9'];
 function casaVolta4() {
-  const cadastro = {}, s = {}; NOMESY.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; }); ['Semnada', 'Verdade', 'Baixadav', 'Aparelho', 'Instante'].forEach((x) => { cadastro[KC(x)] = { obs: 'fica' }; });
+  const cadastro = {}, s = {}; NOMESY.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; }); ['Semnada', 'Verdade', 'Baixadav', 'Aparelho', 'Instante', 'Copiada9', 'Dobrada9', 'Socopia9'].forEach((x) => { cadastro[KC(x)] = { obs: 'fica' }; });
   const E = (x, q, o) => almDe(est(N(x), T0(x), Object.assign({ criado_ts: CRIADA }, o || {})), plano(q, q, q)), fim = (dia, ate) => ({ status: 'finalizada', entrada: dia, saida: ate, _ts: ms(dia + 'T09:00:00'), criado_ts: ms(dia + 'T09:00:00') });
   s['-A1'] = E('Verdade', 52, fim('2026-12-15', '2026-12-18'));   // a chave vem antes da que o app cria, como no banco de verdade
   s.a2 = E('Certa77', 77, { status: 'finalizada' }); s.a3 = E('Agosto90', 90, fim('2026-08-01', '2026-08-05')); s.a4 = E('Trocou60', 77, fim('2026-12-12', '2026-12-14')); s.a5 = E('Trocou60', 60, fim('2026-12-20', '2026-12-22'));
@@ -829,6 +829,20 @@ prova('F16', 'F16: ficha SEM «O que ele come» e hospedagem lançada por engano
   // a ficha que TEM comida: a marca (que ela não diz) também não vem da excluída
   await nascer(page, 'Marcada'); await comer(page, NOVE); await avaliar(page, () => { document.getElementById('ciAlimMarca').value = 'Marca Engano'; }); await salvar(page); id = await idDe(page, 'Marcada'); assert.strictEqual((await ficha(page, 'Marcada')).marca, 'Marca Engano'); await excluirHosp(page, id);
   assert.deepStrictEqual([await nascer(page, 'Marcada'), await avaliar(page, () => document.getElementById('ciAlimMarca').value)], ['50/50/50', '']);
+});
+prova('F16-copia', 'F16: a cópia (aba Hóspedes) feita antes da exclusão só repete a comida da excluída — com a ficha vazia, o próximo check-in também não nasce dela; se outra hospedagem de verdade diz a mesma comida, nasce; e segue valendo a cópia sem nenhuma exclusão, a que alguém mudou e a que diz outra comida', async () => {
+  const { page } = await casaY();
+  for (const [x, dobro, nasce] of [['Copiada9', false, '-/-/-'], ['Dobrada9', true, '90/90/90']]) { const id = await lancar(page, x, NOVE);
+    await avaliar(page, (o) => { const T = window.__banco, e = T.ler('auaulandia/estadias/' + o.id); T.poe('auaulandia/estadias/zcopia' + o.x, { nome: e.nome, tutor: e.tutor, refKey: e.refKey, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-30', saida: '2027-01-02', _ts: Date.now() + 60000, ficha: e.ficha });
+      if (o.dobro) T.poe('auaulandia/estadias/-A' + o.x, Object.assign({}, e, { entrada: '2026-12-28' })); _cfIndexarEstadias(JSON.parse(JSON.stringify(T.ler('auaulandia/estadias')))); }, { id, x, dobro });
+    await excluirHosp(page, id); assert.strictEqual(await nascer(page, x), nasce, x); }
+  await avaliar(page, (so) => { const T = window.__banco; T.poe('auaulandia/estadias/zcopiaSo', Object.assign({}, T.ler('auaulandia/estadias/zcopiaCopiada9'), so));
+    _cfIndexarEstadias(JSON.parse(JSON.stringify(T.ler('auaulandia/estadias')))); }, { nome: N('Socopia9'), tutor: T0('Socopia9'), refKey: KC('Socopia9') });
+  assert.strictEqual(await nascer(page, 'Socopia9'), '90/90/90', 'só a cópia');
+  await naEstadia(page, 'zcopiaCopiada9', { alteracoes: { m1: { quando: ms(HOJE + 'T13:00:00'), quem: 'Recepção Teste', comida: { ficha: true } } } });
+  assert.strictEqual(await nascer(page, 'Copiada9'), '90/90/90', 'alguém confirmou a comida na própria cópia');
+  await naEstadia(page, 'zcopiaCopiada9', { alteracoes: null, ficha: { medEmUso: 'Não', alim: plano(60, 60, 60) } });
+  assert.strictEqual(await nascer(page, 'Copiada9'), '60/60/60', 'a cópia diz outra comida, que não é a da excluída');
 });
 prova('F16-baixa', 'F16: a baixa dada por cima da exclusão (tela velha) não traz de volta a comida da excluída, nem com a ficha vazia nem com a ficha em dia', async () => {
   const { page } = await casaY();
