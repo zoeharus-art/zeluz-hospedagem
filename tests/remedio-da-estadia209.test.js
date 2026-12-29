@@ -265,7 +265,7 @@ const avaliar = (page, fn, arg) => page.evaluate(fn, arg);
 // Os valores são os do master 0bb4786, calculados do mesmo jeito que a guarda 6.61 P30 da Fase 0 (a lista e o #v-daycare) e, a mais,
 // o texto inteiro de cada função ck*/ckt*/pt* (os valores gravados na 6.61 P30 são de uma cópia anterior do master: lá a lista tinha
 // 154 funções; no master de hoje, 156).
-prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto inteiro de cada ck*, ckt* e pt*, pendAvisarChegada e o #v-daycare); nenhuma função nova começa com ck, ckt ou pt; a versão nova 2026-12-23-01 nos 19 lugares', () => {
+prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto inteiro de cada ck*, ckt* e pt*, pendAvisarChegada e o #v-daycare); nenhuma função nova começa com ck, ckt ou pt; a versão nova 2026-12-29-01 nos 19 lugares', () => {
   const ckpt = [...html.matchAll(/\n  (?:async )?function ((?:ck|pt)[A-Za-z0-9_$]*)\(/g)].map((m) => m[1]).sort();
   assert.deepStrictEqual([ckpt.length, sha(ckpt.join(','))], [156, '10a33f6857c1175f'], 'as mesmas funções ck*/pt*');
   // o texto de cada ck*/ckt*/pt*, do «function» até a próxima função do mesmo nível
@@ -275,8 +275,8 @@ prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto 
   const i = html.indexOf('id="v-daycare"'), j = html.indexOf('id="v-', i + 10);
   assert.strictEqual(sha(html.slice(i, j)), '4c438983ed2b9c0a', 'o #v-daycare igual');
   assert.deepStrictEqual({ p: fun661('pendAvisarChegada'), t: fun661('trocaCarregar'), c: fun661('ckRedesenharDeFora') }, { p: 'fe2bf78d579085f7', t: '3893d62161e06fd6', c: 'c90b931912e9b863' });
-  assert.match(html, /const APP_VERSAO='2026-12-23-01';/);
-  assert.strictEqual(html.split('2026-12-23-01').length - 1, 19);
+  assert.match(html, /const APP_VERSAO='2026-12-29-01';/);
+  assert.strictEqual(html.split('2026-12-29-01').length - 1, 19);
 }, false);
 prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o registro da dose, o estoque e a tabela PERM com o mesmo texto do master (sha)', () => {
   const BASE = { medContinuosDaChave: '6766aae6579502d0', medResumoTexto: '551789abaf2d7564', medLinhaHTML: '68149afb812e8e93', medPreMarcarLanc: 'b27a0b872680ccfd',

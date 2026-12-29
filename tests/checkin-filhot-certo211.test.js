@@ -3,7 +3,8 @@
 // Story 6.131 (parte A) — o check-in salva no FILHOt certo, só com o que veio hoje.
 // Adriana, 29/12/2026: a recepção não conseguia salvar o check-in (o ✎ Corrigir de um FILHOt ficava ligado na tela do outro) e o
 // que era do passado voltava marcado. Aqui: os modos da tela, o Salvar que pergunta e resolve ali, os recados, a resposta do banco
-// que chega atrasada e o check-in novo que nasce sem o passado marcado. (A comida escondida e os pertences têm a prova deles.)
+// que chega atrasada e o check-in novo que nasce sem o passado marcado. (A comida escondida e os pertences têm a prova deles, a 212; as
+// provas J- são as da junção das duas partes: a tela de um FILHOt só, os quadradinhos e as perguntas do Salvar.)
 //
 // Roda o index.html REAL no Chromium a 375 × 667, com a rede bloqueada, o banco de mentira da 6.94 (criarBancoFalso) e a casa da
 // 6.128 (montarCasa). Só dados inventados («Teste»). Os cartazes são os de verdade: a prova toca nos botões deles.
@@ -99,7 +100,7 @@ async function abrir(S) {
   await page.evaluate('(' + MONTAR + ')(' + JSON.stringify(S || casa()) + ')');
   await page.evaluate(() => {
     ciBaixarBlob = () => true; tgAvisar = (x) => { (window.__tg = window.__tg || []).push(x); return Promise.resolve({ ok: true, msgId: 1 }); };
-    window.__pdf = []; const pdf0 = ciFichaPdfBlob; ciFichaPdfBlob = (F) => { window.__pdf.push(JSON.parse(JSON.stringify({ nome: (F.hosp || {}).nome, entrada: (F.d || {}).entrada, saida: (F.d || {}).saida, obs: ((F.d || {}).ficha || {}).obsGeral }))); return pdf0(F); };
+    window.__pdf = []; window.__pp = []; const pdf0 = ciFichaPdfBlob; ciFichaPdfBlob = (F) => { window.__pp.push(((F.d || {}).pertences || []).map((p) => p.nome)); window.__pdf.push(JSON.parse(JSON.stringify({ nome: (F.hosp || {}).nome, entrada: (F.d || {}).entrada, saida: (F.d || {}).saida, obs: ((F.d || {}).ficha || {}).obsGeral }))); return pdf0(F); };
     window.__aud = []; const a0 = audit; audit = function (a, d, m) { window.__aud.push([a, String(d || ''), (m && m.pet) || '']); return a0.apply(this, arguments); };
     window.alert = (t) => { (window.__alertas = window.__alertas || []).push(String(t)); };
     // o banco que responde quando a prova manda: segurar(/caminho/) prende as leituras seguintes; soltar() entrega (com o valor lido na hora)
@@ -696,6 +697,169 @@ prova('AC21-substituir', 'a tela em branco › SUBSTITUIR: idem; o que foi preen
   assert.deepStrictEqual([d.checkinFeito && d.checkinFeito.via, d.ficha.obsGeral], ['substituir', 'Recado novo de hoje']);
   iguais(d, Object.assign({}, antes, { ficha: Object.assign({}, antes.ficha, { obsGeral: 'Recado novo de hoje' }) }), '2026-12-25', { semConf: true });
   assert.ok(!d.correcoes[0].mudou.some((x) => /coleira|Entrada|banho|medObs/i.test(x)), 'o histórico não acusa o que não mudou: ' + JSON.stringify(d.correcoes[0].mudou));
+});
+
+// ================================================================== a junção das duas partes: o FILHOt da tela, os quadradinhos e as perguntas do Salvar
+const quads = (page) => av(page, () => Array.from(document.querySelectorAll('#ciPertQuad [role=checkbox]')).map((b) => (b.getAttribute('aria-checked') === 'true' ? '[x] ' : '[ ] ') + b.querySelector('span').textContent));
+const quad = async (page, texto) => { const ok = await av(page, (t) => { const b = Array.from(document.querySelectorAll('#ciPertQuad [role=checkbox]')).find((x) => x.querySelector('span').textContent === t); if (!b) return false; b.click(); return true; }, texto); assert.ok(ok, 'sem o quadradinho «' + texto + '»: ' + JSON.stringify(await quads(page))); };
+const escreve = (page, t) => av(page, (x) => { const c = document.getElementById('ciPertTexto'); c.value = x; c.dispatchEvent(new Event('input', { bubbles: true })); }, t);
+const pertDaTela = (page) => av(page, () => [Array.from(document.querySelectorAll('#ciPertQuad [role=checkbox]')).length, (ciPertSel || []).length, val('ciPertTexto'), CI_ACR_ESTADIA]);
+const itens = (e) => (e.pertences || []).map((p) => (p.uid || '') + ':' + p.nome + (p.spec ? ' ' + p.spec : ''));
+// a pergunta aberta na tela de um e, antes da resposta, a tela passa para outro FILHOt (como no AC17-pergunta)
+const abreComPergunta = async (page, p) => { await av(page, (x) => { const b = document.getElementById('zAlertaoBox'); ciEscolher(idxDe(x.n, x.tutor)); if (!document.getElementById('zAlertaoBox')) document.body.appendChild(b); }, p); await vai(page, 3); };
+// a pessoa demora 40 segundos com a pergunta aberta: a pergunta é a mesma e o botão continua solto
+async function demora(page, frase) {
+  const c = await cartaz(page); assert.ok(c.indexOf(frase) >= 0, 'esperava «' + frase + '»: ' + (c || '(nenhum cartaz)'));
+  assert.strictEqual(await av(page, () => document.querySelectorAll('#zAlertaoBox').length), 1, 'uma pergunta por vez');
+  await page.clock.fastForward(40000); await esperar(40);
+  assert.deepStrictEqual([await cartaz(page), (await tela(page)).preso, (await auditoria(page, 'checkin-bloqueado')).filter((x) => /25s/.test(x))], [c, false, []], 'o prazo de 25 segundos não corre com a pergunta aberta');
+}
+// o fim do Salvar: o cartaz de salvo, ou o «vai faltar» que vem logo depois dele
+const FIM = /^(✅|⚠️ VAI FALTAR)/;
+const casaComVelha = () => { const S = casa(); S.estadias['-Z9'] = est(P.duda, { status: 'finalizada', entrada: '2026-10-01', saida: '2026-10-03', ficha: { medEmUso: 'Não', alim: alim('11') }, pertences: [{ uid: 'z1', k: 'outro', nome: 'Pote velho' }] }); return S; };
+
+prova('J-troca', 'trocar de FILHOt leva embora os quadradinhos, o que foi marcado, o escrito e a estadia guardada; a estadia nova só tem o que é dela', async () => {
+  const page = await abrir(); const antes = await estadiasDe(page);
+  await acrescentar(page, P.cacau, '-C1');
+  assert.deepStrictEqual(await quads(page), ['[x] Comida — saco', '[x] Cama — rosa']);
+  await quad(page, 'Cama — rosa'); await escreve(page, 'Toalha do Cacau');
+  await abreFilhot(page, P.amora);
+  assert.deepStrictEqual([await quads(page), await pertDaTela(page)], [['[ ] Cama — azul'], [1, 0, '', null]]);
+  await quad(page, 'Cama — azul');
+  await abreFilhot(page, P.bidu);
+  assert.deepStrictEqual(await pertDaTela(page), [0, 0, '', null], 'nada da Amora nem do Cacau');
+  const b = await novoDoBidu(page, antes);
+  assert.deepStrictEqual(b.pertences.map((p) => p.nome), ['Mochila preta Teste']);
+});
+prova('J-atrasada', 'a última estadia que chega atrasada não põe quadradinho na tela de outro FILHOt, nem no ✎ Corrigir, nem depois de salvo; na tela certa, não apaga o que já foi escrito', async () => {
+  const page = await abrir(casaComVelha());
+  const segura = () => av(page, () => segurar('^auaulandia/estadias\\?'));
+  await segura(); await abreFilhot(page, P.amora, 2); await av(page, () => pararDeSegurar());
+  await abreFilhot(page, P.bidu, 3); assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 4);
+  assert.deepStrictEqual(await pertDaTela(page), [0, 0, '', null], 'a tela do Bidu');
+  await segura(); await abreFilhot(page, P.duda, 2); await av(page, () => { ciCorrigirExistente('-D1'); }); await vai(page, 3);
+  assert.ok(await av(page, () => soltar()) > 0); await vai(page, 4);
+  assert.deepStrictEqual([(await tela(page)).modo, await quads(page)], [['-D1', null], []], 'o ✎ Corrigir da Duda, sem o pote velho');
+  await segura(); await abreFilhot(page, P.amora, 2); await escreve(page, 'Toalha azul');
+  await av(page, () => soltar()); await vai(page, 4);
+  assert.deepStrictEqual([await quads(page), await av(page, () => ciColetarPert().map((p) => p.nome))], [['[ ] Cama — azul'], ['Toalha azul']]);
+  await segura(); await abreFilhot(page, P.amora, 2); await preenche(page, { saida: '2026-12-22', comida: '70', conf: 'confirmado' }); await salvar(page); await ateOFim(page);
+  assert.strictEqual((await tela(page)).salvo, true, await cartaz(page));
+  await av(page, () => soltar()); await vai(page, 4);
+  assert.deepStrictEqual(await quads(page), [], 'depois de salvo');
+});
+for (const [id, abre, extra] of [['J-corrigir', corrigir, { motivo: true }], ['J-acrescentar', acrescentar, {}]]) {
+  prova(id, 'reabrir traz juntos os itens gravados (marcados) e os recados; mudar só a saída deixa tudo igual, com a identificação de cada item, e sem pergunta de pertence', async () => {
+    const page = await abrir(); const antes = await estadia(page, '-C1');
+    await abre(page, P.cacau, '-C1');
+    const t = await tela(page);
+    assert.deepStrictEqual([await quads(page), t.obs, t.traz, !!t.sem], [['[x] Comida — saco', '[x] Cama — rosa'], ['Tutora pediu para ver se manca à noite', 'Dar o comprimido no patê', 'Servir com água morna'], '900', true]);
+    await preenche(page, { med: 'Sim', saida: '2026-12-24', pert: null });
+    await salvar(page);
+    const v = await ateOFim(page, extra.motivo ? [['Por que você está mudando?', 'O tutor avisou']] : []);
+    assert.deepStrictEqual(v.map((x) => (FIM.test(x) ? 'fim' : x.replace(/ .*/, ''))), extra.motivo ? ['Por', 'fim'] : ['fim'], JSON.stringify(v));
+    const d = await estadia(page, '-C1');
+    iguais(d, antes, '2026-12-24'); assert.deepStrictEqual(itens(d), itens(antes));
+  });
+}
+prova('J-motivo', '✎ Corrigir com um item desmarcado: só a pergunta do motivo (nunca a do «não veio?» junto); o prazo de 25 segundos não corre; «Não veio» tira o item e guarda os recados', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  await corrigir(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', pert: null });
+  await quad(page, 'Cama — rosa'); await salvar(page);
+  await demora(page, 'Por que você está mudando?');
+  await toca(page, 'Não veio');
+  const v = await ateOFim(page), d = await estadia(page, '-C1');
+  assert.ok(v.length === 1 && FIM.test(v[0]), JSON.stringify(v));
+  assert.deepStrictEqual([itens(d), d.correcoes.length, d.correcoes[0].motivo, d.correcoes[0].mudou], [['c1:Comida saco'], 1, 'O item anotado não veio hoje', ['Pertences: saiu «Cama — rosa»']]);
+  iguais(d, antes, '2026-12-23');
+});
+prova('J-tirar', 'Acrescentar com um item desmarcado: só a pergunta «não veio?», uma vez, sem prazo; «Manter» segue salvando com o item, a tela volta a marcá-lo e o PDF o leva; «Sim, tirar» tira com o registro', async () => {
+  const page = await abrir();
+  await acrescentar(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', saida: '2026-12-25', pert: null });
+  await quad(page, 'Cama — rosa'); await salvar(page);
+  await demora(page, 'Sai do check-in: Cama — rosa. Não veio?');
+  await toca(page, 'Manter'); let v = await ateOFim(page), d = await estadia(page, '-C1');
+  assert.ok(v.length === 1 && FIM.test(v[0]), JSON.stringify(v)); assert.deepStrictEqual(await auditoria(page, 'checkin-remocao-ignorada'), []);
+  assert.deepStrictEqual([d.saida, itens(d), d.correcoes, await quads(page), (await av(page, () => window.__pp)).pop()], ['2026-12-25', ['c1:Comida saco', 'c2:Cama rosa'], undefined, ['[x] Comida — saco', '[x] Cama — rosa'], ['Comida', 'Cama']]);
+  await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+  await acrescentar(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', pert: null }); await quad(page, 'Cama — rosa'); await salvar(page); await toca(page, 'Sim, tirar'); v = await ateOFim(page); d = await estadia(page, '-C1');
+  assert.deepStrictEqual([v.length, itens(d), d.correcoes.length, d.correcoes[0].motivo, d.medicacao.length, d.ficha.obsGeral], [1, ['c1:Comida saco'], 1, 'O item anotado não veio hoje', 1, 'Tutora pediu para ver se manca à noite'], JSON.stringify(v));
+});
+prova('J-ordem', 'todas as perguntas num Salvar só, uma por vez, na ordem, cada uma sem prazo correndo: saída no passado, comida, nenhum pertence, remédio de antes, «já está hospedado», o motivo com os itens que saem', async () => {
+  // a agenda de remédio do Cacau ainda é a da estadia que acabou: é ela que faz a pergunta do remédio de antes
+  const S = casa(); S.estadias['-C0'] = est(P.cacau, { status: 'finalizada', entrada: '2026-12-01', saida: '2026-12-05', ficha: {}, pertences: [] }); S.banco['auaulandia/medicacao-agenda/' + K(P.cacau)].estadiaId = '-C0';
+  const page = await abrir(S);
+  await abreFilhot(page, P.cacau);
+  await av(page, () => { document.querySelectorAll('#ciMeds .magitem').forEach((x) => x.remove()); setSeg('ciMedEmUso', 'Sim'); ciMedEmUsoChange(true); });
+  await preenche(page, { med: null, saida: '2026-12-18', pert: null });
+  await av(page, () => { document.getElementById('ciEntrada').value = '2026-12-16'; const f = ciFaltandoBloqueios; ciFaltandoBloqueios = () => f().filter((x) => !/medica|remédio|NOME|veio da ficha/i.test(x.t)); });
+  await av(page, () => ciSalvar()); await vai(page, 4);
+  for (const [frase, botao] of [['no passado', 'Salvar assim mesmo'], ['É isso mesmo hoje?', 'É isso mesmo'], ['Ele veio sem nenhum pertence?', 'Sim, veio sem nada'], ['não toma mais', 'Não toma mais'], ['JÁ ESTÁ HOSPEDADO', '✎ SUBSTITUIR']]) { await demora(page, frase); await toca(page, botao, 4); }
+  await demora(page, 'Saem do check-in: Comida — saco; Cama — rosa.');
+  await av(page, (m) => { document.getElementById('zCampoTexto').value = m; document.getElementById('zCampoTextoSel').value = 'manter'; }, MOTIVO);
+  await toca(page, 'Substituir'); await ateOFim(page);
+  const d = await estadia(page, '-C1');
+  assert.deepStrictEqual([d.checkinFeito && d.checkinFeito.via, itens(d), d.entrada, d.ficha.obsGeral, (await doNome(page, P.cacau)).length], ['substituir', ['c1:Comida saco', 'c2:Cama rosa'], '2026-12-16', 'Tutora pediu para ver se manca à noite', 2], 'nenhuma estadia a mais');
+});
+prova('J-pergunta-outro', 'a pergunta de um FILHOt respondida com a tela já em outro: «Sim, tirar» e «Manter» do Cacau e «veio sem nada» da Amora valem para eles; a tela do outro não ganha nem perde nada', async () => {
+  const page = await abrir();
+  for (const [botao, fica] of [['Manter', ['c1:Comida saco', 'c2:Cama rosa']], ['Sim, tirar', ['c1:Comida saco']]]) {
+    await acrescentar(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', pert: null }); await quad(page, 'Cama — rosa'); await salvar(page);
+    await abreComPergunta(page, P.amora); await quad(page, 'Cama — azul'); const antes = await tela(page);
+    await toca(page, botao); await ateOFim(page);
+    assert.deepStrictEqual(itens(await estadia(page, '-C1')), fica, botao);
+    assert.deepStrictEqual([await tela(page), await quads(page)], [antes, ['[x] Cama — azul']], botao + ': a tela da Amora');
+    await av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+  }
+  await abreFilhot(page, P.amora); await preenche(page, { saida: '2026-12-23', conf: 'confirmado', pert: null });
+  await av(page, () => ciSalvar()); await vai(page, 4); await abreComPergunta(page, P.duda); await escreve(page, 'Bola da Duda');
+  await toca(page, 'Sim, veio sem nada'); await ateOFim(page);
+  const a = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1');
+  assert.deepStrictEqual([a.length, itens(a[0]), a[0].saida, (await tela(page)).nome, await av(page, () => ciColetarPert().map((p) => p.nome)), (await doNome(page, P.duda)).length], [1, [], '2026-12-23', 'Duda Teste', ['Bola da Duda'], 1]);
+});
+prova('J-substituir-outro', 'SUBSTITUIR com a leitura da estadia lenta e o Bidu aberto no meio: o Cacau é gravado inteiro, com os itens que saem ditos antes, e o histórico não acusa o que é da tela do Bidu; o Salvar fica solto quando a pergunta abre', async () => {
+  const page = await abrir();
+  await abreFilhot(page, P.cacau); await preenche(page, { med: 'Sim', conf: 'confirmado', saida: '2026-12-26', pert: null }); await quad(page, 'Cama — rosa');
+  await salvar(page); await av(page, () => segurar('^auaulandia/estadias/-C1#once'));
+  await toca(page, '✎ SUBSTITUIR', 1); assert.strictEqual((await tela(page)).preso, true, 'lendo a estadia');
+  await av(page, () => pararDeSegurar()); await abreFilhot(page, P.bidu, 2);
+  assert.ok(await av(page, () => soltar()) > 0, 'segurou'); await vai(page, 3);
+  await demora(page, 'Saem do check-in: Comida — saco.');
+  await av(page, (m) => { document.getElementById('zCampoTexto').value = m; }, MOTIVO); await toca(page, 'Substituir'); await ateOFim(page);
+  const d = await estadia(page, '-C1');
+  assert.deepStrictEqual([itens(d), d.saida, d.alimentacao && d.alimentacao.sem_racao, d.ficha.spa.tipo, d.ficha.obsGeral], [['c2:Cama rosa'], '2026-12-26', true, 'Hidratação Teste', 'Tutora pediu para ver se manca à noite']);
+  assert.ok(d.correcoes[0].mudou.some((x) => /saiu «Comida — saco»/.test(x)) && !d.correcoes[0].mudou.some((x) => /sem ração|banho|spa/i.test(x)), JSON.stringify(d.correcoes[0].mudou));
+  assert.deepStrictEqual([(await doNome(page, P.bidu)).length, (await tela(page)).salvo, await pertDaTela(page)], [0, false, [0, 0, '', null]]);
+});
+prova('J-duas', 'Salvar duas vezes seguidas: nada duplica e nada some — no check-in novo, pela janela com a tela em branco, e no Acrescentar com item tirado', async () => {
+  const page = await abrir(); const antes = await estadia(page, '-C1');
+  const fecha = () => av(page, () => { const b = document.getElementById('zAlertaoBox'); if (b) b.remove(); });
+  await abreFilhot(page, P.amora); await preenche(page, { saida: '2026-12-23', conf: 'confirmado', pert: 'Toalha azul' }); await quad(page, 'Cama — azul');
+  await salvar(page); await ateOFim(page); await fecha();
+  const a1 = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1');
+  assert.deepStrictEqual([a1.length, a1[0].pertences.map((p) => p.nome)], [1, ['Cama', 'Toalha azul']]); assert.ok(a1[0].pertences.every((p) => p.uid && p.uid !== 'p1'));
+  await salvar(page); await toca(page, '✅ ACRESCENTAR'); await ateOFim(page); await fecha();
+  const a2 = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1');
+  assert.deepStrictEqual([a2.length, itens(a2[0]), a2[0].saida], [1, itens(a1[0]), '2026-12-23']);
+  // pela janela, com a tela em branco: o 2º Salvar também não apaga
+  await abreFilhot(page, P.cacau); await preenche(page, { med: 'Sim', conf: 'confirmado', pert: null });
+  for (const n of [1, 2]) { await salvar(page); await toca(page, '✅ ACRESCENTAR'); await ateOFim(page); await fecha(); const d = await estadia(page, '-C1'); iguais(d, antes, '2026-12-23', { semConf: true }); assert.deepStrictEqual([itens(d), (await av(page, () => window.__pp)).pop()], [itens(antes), ['Comida', 'Cama']], 'vez ' + n + ' (a estadia e a ficha em PDF)'); }
+  // o Acrescentar que tirou um item: salvar de novo não o traz de volta nem escreve outro registro
+  await acrescentar(page, P.cacau, '-C1'); await preenche(page, { med: 'Sim', pert: null }); await quad(page, 'Cama — rosa'); await salvar(page); await toca(page, 'Sim, tirar'); await ateOFim(page); await fecha();
+  await salvar(page); await toca(page, '✅ ACRESCENTAR'); await ateOFim(page);
+  const d = await estadia(page, '-C1');
+  assert.deepStrictEqual([itens(d), d.correcoes.length, d.saida, d.ficha.obsGeral], [['c1:Comida saco'], 1, '2026-12-23', antes.ficha.obsGeral]);
+});
+prova('J-pernoite', 'a fila de pernoite de quem já veio: datas da noite, quadradinhos desmarcados; com a tela em outro FILHOt na pergunta dos pertences, a estadia e a fila são de quem salvou', async () => {
+  const page = await abrir();
+  const chave = await av(page, (p) => { const c = dcKey(p.n, p.tutor); const r = { nome: p.n, chave: c, status: 'aguardando' }; window.__banco.poe(pernNo(pernHoje()) + '/' + c, r); PERN_FILA = Object.assign({}, PERN_FILA || {}); PERN_FILA[c] = r; PERN_FILA_DIA = pernHoje(); ciSalvoAgora = true; pernFazerCheckin(c); return c; }, P.amora);
+  await vai(page, 4); const t = await tela(page);
+  assert.deepStrictEqual([t.nome, t.entrada, t.saida, t.pern, await quads(page)], ['Amora Teste', DIA, AMANHA, 'pernoite', ['[ ] Cama — azul']]);
+  await preenche(page, { conf: 'confirmado', pert: null }); await av(page, () => ciSalvar()); await vai(page, 4);
+  assert.ok(/^Ele veio sem nenhum pertence\?/.test(await cartaz(page)), await cartaz(page));
+  await abreComPergunta(page, P.bidu); await toca(page, 'Sim, veio sem nada'); await ateOFim(page);
+  const a = (await doNome(page, P.amora)).filter((e) => e.id !== '-A1'), f = await av(page, (c) => window.__banco.ler(pernNo(pernHoje()) + '/' + c), chave);
+  assert.deepStrictEqual([a.length, a[0].tipo, a[0].entrada, a[0].saida, itens(a[0]), f.status, f.estadiaId, (await doNome(page, P.bidu)).length], [1, 'pernoite', DIA, AMANHA, [], 'checkin_feito', a[0].id, 0]);
 });
 
 // ================================================================== AC14 e AC15
