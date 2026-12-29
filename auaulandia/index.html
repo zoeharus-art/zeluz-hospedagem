@@ -91699,10 +91699,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     return (F.caso==='devolver')?hospPlanoDevolver(P, o, F.antes):P;
   }
   // PURA (6.130, F14): outra hospedagem dele, que continua valendo, diz esta mesma comida? Então a ficha está em dia (é comum a mesma
-  // hospedagem ser lançada duas vezes, e uma das duas ser excluída). Só a que nasceu depois desta, ou cuja comida foi dita depois do plano.
+  // hospedagem ser lançada duas vezes, e uma das duas ser excluída). Só a que nasceu depois desta, ou cuja comida foi dita depois do plano; e
+  // (F17) a que daria a comida do próximo check-in se a ficha voltasse ao de antes: devolver trocaria a comida certa pela velha.
   function hospComidaEmOutra(id, e, pl, dele){
-    var ch=ciPlanoChave(pl), criada=hospCriadaEm(id, e), ts=Number((pl.conf||{}).ts)||0;
-    return Object.keys(dele||{}).filter(function(k){
+    var ch=ciPlanoChave(pl), criada=hospCriadaEm(id, e), ts=Number((pl.conf||{}).ts)||0, ids=Object.keys(dele||{});
+    var nova=ciComidaMaisNova(ids.filter(function(k){ return k!==String(id); }).map(function(k){ return dele[k]; }), pl.anterior);
+    if(nova && ciPlanoChave(mcrComidaDe(nova))===ch) return ids.filter(function(k){ return dele[k]===nova; })[0];
+    return ids.filter(function(k){
       var x=dele[k]||{}, quando=ciComidaData(x), c;
       if(k===String(id) || ciEstadiaFora(x)) return false;
       if(!quando && (x.origem==='aba-hospedes' || x.origem==='pernoite-recepcao')) return false;   // só copiou
