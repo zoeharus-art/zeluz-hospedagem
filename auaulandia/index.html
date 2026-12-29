@@ -51575,7 +51575,7 @@ return { criar };
     var h=''; try{ h=fichaPlanoDaHospedagem(p); }catch(e){ h=''; } /* silencioso de propósito: sem a estadia, vale o plano da ficha */
     if(h) return '<div class="hint" style="margin-top:8px">O que ele come nesta hospedagem, como está no check-in. Só leitura: quem muda é o check-in, com a confirmação do tutor.</div>'
       +'<div class="fres-leitura" style="margin-top:6px">'+escAttr(h)+'</div>';
-    var t=''; try{ t=fichaPlanoAlimHospTexto((ex||{}).alim_plano); }catch(e){ t=''; } /* silencioso de propósito: plano ilegível = «ainda não há» (nada é apagado) */
+    var t=''; try{ t=(p&&ciPlanoSoNoAparelho(p))?'':fichaPlanoAlimHospTexto((ex||{}).alim_plano); }catch(e){ t=''; } /* silencioso de propósito: plano ilegível = «ainda não há» (nada é apagado) */
     return '<div class="hint" style="margin-top:8px">«O que ele come» da AuAulândia, guardado na ficha pelo check-in da hospedagem. Só leitura: quem muda é o check-in, com a confirmação do tutor.</div>'
       +'<div class="fres-leitura" style="margin-top:6px">'+(t?escAttr(t):'<span style="color:var(--muted)">Ainda não há plano alimentar da hospedagem guardado na ficha.</span>')+'</div>';
   }
@@ -84542,10 +84542,19 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
 
   function ciPlanoDaFicha(p){
     try{
-      var ex=(typeof pelExtra==='function')?pelExtra(p||ciPelAtual):null;
+      p=p||ciPelAtual;
+      var ex=(typeof pelExtra==='function')?pelExtra(p):null;
       var o=ex&&ex.alim_plano;
+      if(o && ciPlanoSoNoAparelho(p)) return null;
       return (o&&typeof o==='object'&&o.refs)?o:null;
     }catch(e){ return null; } /* silencioso de propósito: sem plano, o check-in preenche como sempre */
+  }
+  // 6.130 (F16): o plano está só na cópia deste aparelho, e o cadastro já chegou sem ele? Então a ficha não o tem mais: a hospedagem lançada
+  // por engano foi excluída em outro aparelho (a exclusão só limpa a cópia do aparelho em que foi feita).
+  function ciPlanoSoNoAparelho(p){
+    if(typeof CARTEIRA_CARREGADA==='undefined' || CARTEIRA_CARREGADA!==true) return false;
+    var k=pelKey(p); if((pelCadCache[k]||{}).alim_plano) return false;
+    try{ return !!(JSON.parse(localStorage.getItem('zeluz_pel_'+k)||'{}')||{}).alim_plano; }catch(e){ return false; } /* silencioso de propósito: sem a cópia, vale o que o cadastro diz */
   }
   // O plano que está NA TELA agora — o mesmo formato que a estadia já grava (`refs`), para
   // a ficha e a estadia nunca contarem histórias diferentes sobre o mesmo prato.
@@ -84583,6 +84592,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       .sort(function(a,b){ return (Number(a.quando)||0)-(Number(b.quando)||0); });
   }
   function ciComidaSoDestaVez(e){ var m=ciComidaMudancas(e); return m.length>0 && m[m.length-1].comida.ficha===false; }
+  // PURA: hospedagem cancelada ou excluída: a comida dela não conta para nada. A exclusão vale mesmo com uma baixa dada por cima (tela velha).
+  function ciEstadiaFora(e){ return /^(cancel|exclu|anul)/.test(String((e&&e.status)||'')) || hospExcluidaAinda(e); }
   // A estadia é DESTE FILHOt? A referência sozinha não basta: há estadia no nome de outro ligada à ficha dele. A conferência é a
   // mesma do Almoço (o módulo). Usada antes de ler, mostrar ou gravar na ficha a comida de uma estadia.
   function ciEstadiaConfere(e, p){
@@ -84605,7 +84616,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // Depois de uma troca de ficha, só conta o que mudou depois dela. `antiga`: há outra mais nova; nela só conta a criação.
   function ciComidaData(e, antiga){
     e=e||{};
-    if(/^(cancel|exclu|anul)/.test(String(e.status||'')) || ciComidaSoDestaVez(e) || (e.alimentacao&&e.alimentacao.sem_racao)) return 0;
+    if(ciEstadiaFora(e) || ciComidaSoDestaVez(e) || (e.alimentacao&&e.alimentacao.sem_racao)) return 0;
     var copiada=(e.origem==='aba-hospedes' || e.origem==='pernoite-recepcao'), d=0, tf=e.trocaFicha||{};
     var troca=Object.keys(tf).reduce(function(x,k){ return Math.max(x, Number((tf[k]||{}).ts)||0); }, 0);
     var poe=function(ts){ ts=Number(ts)||0; if(ts>d && ts>troca) d=ts; };
@@ -84629,7 +84640,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var ts=Number(daFicha&&daFicha.conf&&daFicha.conf.ts)||0, melhor=null, md=ts, ult=null, antiga=false;
     if(!daFicha || !ts) return null;
     var ent=function(e){ return String(e.entrada||''); }, cop=function(e){ return e.origem==='aba-hospedes' || e.origem==='pernoite-recepcao'; };
-    (estadias||[]).filter(function(e){ return !!e && !/^(cancel|exclu|anul)/.test(String(e.status||'')); })
+    (estadias||[]).filter(function(e){ return !!e && !ciEstadiaFora(e); })
       .sort(function(a,b){ return ent(b).localeCompare(ent(a)) || (cop(a)?1:0)-(cop(b)?1:0); }).forEach(function(e){
         if(ult!==null && ent(e)<ult) return;
         var d=ciComidaData(e, antiga || ciEstadiaAcabouAntes(e, ts));
@@ -84653,7 +84664,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // A cópia (pernoite da Recepção, aba Hóspedes) cuja comida ninguém mudou não tira a vez da hospedagem de agora. Sem a saída marcada, tira: pode ser a de agosto.
     var copia=function(x){ return naCasa && !!e.saida && (x.origem==='aba-hospedes' || x.origem==='pernoite-recepcao') && !ciComidaData(x); };
     return !Object.keys(todas).some(function(k){ var x=todas[k]||{};
-      return k!==id && !copia(x) && String(x.refKey||'').toLowerCase()===rk && !/^(cancel|exclu|anul)/.test(String(x.status||'')) && ordem(x)>ordem(e) && (!naCasa || ordem(x)<=hoje); });
+      return k!==id && !copia(x) && String(x.refKey||'').toLowerCase()===rk && !ciEstadiaFora(x) && ordem(x)>ordem(e) && (!naCasa || ordem(x)<=hoje); });
   }
   // O que o Salvar vai fazer com o plano da ficha, dito ANTES (a faixa) e fixado no toque em Salvar (o pacote): o FILHOt e a
   // comida vão juntos, e o que for gravado depois nunca lê a tela aberta depois (AC16: a comida de um na ficha de outro).
@@ -85843,9 +85854,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // As outras hospedagens dele já estão na memória do aparelho: a mais nova pode ser só uma cópia (aba Hóspedes).
       const todas=Object.assign({}, v), mem=(typeof EST_TODAS!=='undefined'&&EST_TODAS)||{};
       Object.keys(mem).forEach(function(k){ if(!todas[k] && String((mem[k]||{}).refKey||'').toLowerCase()===key) todas[k]=mem[k]; });
-      Object.keys(todas).forEach(function(k){ if(!ciEstadiaConfere(todas[k], dele)) delete todas[k]; });   // a estadia no nome de outro não pré-preenche nada
-      if(!todas[ids[ids.length-1]]){ aplicarPlano(Object.keys(todas).map(function(k){ return todas[k]; })); return; }
-      return Promise.resolve(ciAplicarEstadiaNaFicha(banhoSaidaSemHoraDaVezPassada(ciPertAntigoParaComida(v[ids[ids.length-1]]||{})), 'Ficha pré-preenchida da última estadia — confira e ajuste.'))
+      // A estadia no nome de outro, e a excluída ou cancelada (F16), não pré-preenchem nada: vale a última que sobrar. Sem nenhuma, só a ficha.
+      Object.keys(todas).forEach(function(k){ if(!ciEstadiaConfere(todas[k], dele) || ciEstadiaFora(todas[k])) delete todas[k]; });
+      const ult=todas[ids[ids.length-1]] || todas[Object.keys(todas).sort().pop()];
+      if(!ult){ aplicarPlano(); return; }
+      return Promise.resolve(ciAplicarEstadiaNaFicha(banhoSaidaSemHoraDaVezPassada(ciPertAntigoParaComida(ult)), 'Ficha pré-preenchida da última estadia — confira e ajuste.'))
         .then(function(){ if(aindaEle()) aplicarPlano(Object.keys(todas).map(function(k){ return todas[k]; })); });
     }).catch(function(e){ _logLeituraFalhou('auaulandia/estadias (ciPreencherUltimaEstadia)', e); if(aindaEle()) aplicarPlano(); });
   }
@@ -91691,7 +91704,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var ch=ciPlanoChave(pl), criada=hospCriadaEm(id, e), ts=Number((pl.conf||{}).ts)||0;
     return Object.keys(dele||{}).filter(function(k){
       var x=dele[k]||{}, quando=ciComidaData(x), c;
-      if(k===String(id) || /^(cancel|exclu|anul)/.test(String(x.status||''))) return false;
+      if(k===String(id) || ciEstadiaFora(x)) return false;
       if(!quando && (x.origem==='aba-hospedes' || x.origem==='pernoite-recepcao')) return false;   // só copiou
       c=mcrComidaDe(x);
       return !c.semRacao && ciPlanoChave(c)===ch && (hospCriadaEm(k, x)>=criada || (!!quando && quando>=ts));
@@ -91714,7 +91727,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(!de) return {caso:'conferir'};   // gravado pela versão de antes, sem dizer por qual hospedagem
     if(!a || !a.refs) return {caso:(String(c.estado||'')==='confirmado')?'esvaziar':'conferir'};
     var ka=String((a.conf||{}).estadia||''), x=ka?todas[ka]:null;
-    if(x && (!dele[ka] || /^(cancel|exclu|anul)/.test(String(x.status||'')))) return {caso:'conferir'};
+    if(x && (!dele[ka] || ciEstadiaFora(x))) return {caso:'conferir'};
     return {caso:'devolver', antes:a};
   }
   // 6.130 (F6): o check-in gravou na ficha errada o que a hóspede come, e guardou o plano de antes: a troca devolve esse plano. Só se a
