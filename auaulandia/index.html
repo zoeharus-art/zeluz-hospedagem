@@ -53354,7 +53354,7 @@ return { criar };
       'dose: '+(medDoseTxt(Object.assign({}, ant, {q:l.q, local:(l.local!=null?l.local:ant.local)}))||'—')+'; horários: '+l.horarios.join(', ')+'; '+(l.continuo?'uso contínuo':('até '+fmtBR(l.dataFim)))];
     // 2ª rodada (MÉDIO-1 do QA): o horário de hoje que nenhuma linha vai pedir é dito com todas as letras
     if(ini.semAlarme.length) volta.push('ATENÇÃO: '+(ini.semAlarme.length>1?'as doses de hoje das ':'a dose de hoje das ')+ini.semAlarme.join(', ')+' não '
-      +(ini.semAlarme.length>1?'serão pedidas':'será pedida')+' pelo alarme (a linha nova começa '+mcrDiaTexto(ini.inicio)+'): se a veterinária mandar dar hoje, registre como dose avulsa');
+      +(ini.semAlarme.length>1?'serão pedidas':'será pedida')+' pelo alarme (a linha nova começa '+mcrDiaTexto(ini.inicio)+'): se '+MED_GESTAO+' mandar dar hoje, registre como dose avulsa');
     if(estTxt) volta.push(estTxt);
     volta.push('a linha antiga continua como está, com «Voltou a tomar em '+fmtBR(hoje)+' → linha nova»');
     return {ler:l, inicio:ini, novoId:nid.id, volta:volta, origem:origem, pendentes:pend};
@@ -90085,7 +90085,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // (amanhã) podem ficar perto: 22:00 → 00:30 deixa 2 h 30 min entre elas. O teto da dose de ontem
   // (6.47, medOntemTeto) olhava só o MESMO item: a das 22:00 atrasada tocaria até 3 h depois (01:00).
   // Agora a carga da fila leva o horário do item novo (continuaEm) e o teto para na metade (23:15); num
-  // celular com o app antigo, não. Por isso a troca perto pede «Confirmei com a veterinária». PURA: null
+  // celular com o app antigo, não. Por isso a troca perto pede «Confirmei com a Gestão» (6.132; era a veterinária). PURA: null
   // quando a metade do intervalo não fica antes do fim do alarme antigo; senão, os horários e até quando dar.
   function mcrPertoDaTroca(antes, depois, inicio, hoje){
     if(!inicio || !hoje || inicio!==addDiasISO(hoje,1)) return null;      // começa depois de amanhã: 24 h ou mais
@@ -90127,7 +90127,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(hs.length && !n.continuo && n.dataFim && n.dataFim>=hoje && n.dataFim<ini){
       erro=regra.podeHoje
         ? (nm+': o remédio termina '+mcrNoDia(n.dataFim)+' e começaria '+mcrNoDia(ini)+': escolha «Hoje» ou mude «Tomar até».')
-        : (nm+': é um remédio só de hoje com o horário já passado (ou a menos de 15 minutos): fale com a veterinária. Se ele continua, mude «Tomar até».');
+        : (nm+': é um remédio só de hoje com o horário já passado (ou a menos de 15 minutos): fale com '+MED_GESTAO+'. Se ele continua, mude «Tomar até».');
     }
     return {hs:hs, regra:regra, modo:modo, ini:ini, erro:erro};
   }
@@ -90525,7 +90525,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         out.itens[id]=mcrAgendaMantemHorario(it, p, antes);
         // 6.62 (AC5.2): quem muda no Cuidado Vet é a própria veterinária — a frase diz onde ela faz a troca
         out.frases.push(mcrPertoTxt(nm, regra.perto, regra.inicio)+' Por isso o horário não mudou por aqui (continua '+antes.join(', ')+'): '
-          +((porta==='vet')?'para fazer essa troca, use «Mudar comida e remédio», no Plantão do hóspede, e confirme lá as duas doses perto.':'mude pela tela «Mudar comida e remédio», que pede a confirmação da veterinária.'));
+          +((porta==='vet')?'para fazer essa troca, use «Mudar comida e remédio», no Plantão do hóspede, e confirme lá as duas doses perto.':'mude pela tela «Mudar comida e remédio», que pede a confirmação d'+MED_GESTAO+'.'));
         return;
       }
       var novoId=mcrIdTroca(id, regra.inicio);
@@ -90634,7 +90634,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         else if(JSON.stringify(hs.slice().sort())===JSON.stringify((it.horarios||[]).slice().sort())) p.push(nm+': o horário está igual — mude o horário ou toque em «Desfazer».');
         else {
           var pt=mcrPertoDoMed(M, id, it, m, agora, hojeV, M.log);
-          if(pt && !m.confirmouVet) p.push(mcrPertoTxt(nm, pt.perto, pt.inicio)+' Confirme com a veterinária e toque em «Confirmei com a veterinária».');
+          if(pt && !m.confirmouVet) p.push(mcrPertoTxt(nm, pt.perto, pt.inicio)+' Confirme com '+MED_GESTAO+' e toque em «Confirmei com '+MED_GESTAO+'».');
         }
       }
     });
@@ -90703,7 +90703,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       }
       if(m.acao==='horario' && !m.confirmouVet){
         var pt=mcrPertoDoMed(M, id, it, m, agora, hoje, C.log);
-        if(pt) out.push(mcrPertoTxt(nm, pt.perto, pt.inicio)+' Confirme com a veterinária, toque em «Confirmei com a veterinária» e salve de novo.');
+        if(pt) out.push(mcrPertoTxt(nm, pt.perto, pt.inicio)+' Confirme com '+MED_GESTAO+', toque em «Confirmei com '+MED_GESTAO+'» e salve de novo.');
       }
       if(m.acao==='parou' && m.parou){
         var faltavam=(it.horarios||[]).filter(function(h){ return mcrDadosHoje(it,id,M.log).indexOf(h)<0; }), faltam=(it.horarios||[]).filter(function(h){ return mcrDadosHoje(it,id,C.log).indexOf(h)<0; });
@@ -90812,7 +90812,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         } else {
           var novoId=mcrIdTroca(id, regra.inicio), nHoje=mcrDosesHojeRestantes(it, id, hoje, log);
           if(mcrIdTrocaOcupado(itens, novoId, id)){ var rcT=nm+': já existe outro remédio na agenda no lugar do horário novo.'; recusas.push(rcT); frases.push(rcT); return; }
-          var pertoTxt=regra.perto?('a dose das '+regra.perto.de+' de hoje e a das '+regra.perto.para+' '+mcrNoDia(regra.inicio)+' ficam a '+mcrDuracaoTxt(regra.perto.intervaloMin)+' uma da outra: '+(m.confirmouVet?'confirmado com a veterinária':'SEM confirmação da veterinária')):'';
+          var pertoTxt=regra.perto?('a dose das '+regra.perto.de+' de hoje e a das '+regra.perto.para+' '+mcrNoDia(regra.inicio)+' ficam a '+mcrDuracaoTxt(regra.perto.intervaloMin)+' uma da outra: '+(m.confirmouVet?('confirmado com '+MED_GESTAO):('SEM confirmação d'+MED_GESTAO))):'';
           var tr=mcrTrocaPorDatas({antigoId:id, antigo:it, novoId:novoId, horarios:hs, inicio:regra.inicio, hoje:hoje, quem:quem, motivo:motivo, extra:pertoTxt, quando:qd, ts:ts, dosesHoje:nHoje});
           Object.keys(tr.antigo).forEach(function(k){ up[A+id+'/'+k]=tr.antigo[k]; });
           up[A+novoId]=tr.novo; novosIds.push(novoId);
@@ -90829,11 +90829,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           rem.push({id:id, nome:nm, acao:'horario', antes:{horarios:it.horarios||[]}, depois:{horarios:hs}, vale:'amanha', novoId:novoId, a_partir:regra.inicio});
           if(regra.perto){
             rem[rem.length-1].perto={de:regra.perto.de, para:regra.perto.para, intervaloMin:regra.perto.intervaloMin, darAte:regra.perto.darAte, confirmouVet:!!m.confirmouVet};
-            f+=' ('+(m.confirmouVet?'confirmado com a veterinária: ':'')+'na noite da troca, a das '+regra.perto.de+' não deve ser dada depois das '+regra.perto.darAte+')';
+            f+=' ('+(m.confirmouVet?('confirmado com '+MED_GESTAO+': '):'')+'na noite da troca, a das '+regra.perto.de+' não deve ser dada depois das '+regra.perto.darAte+')';
             avisosTela.push('Avise a plantonista: '+mcrPertoTxt(nm, regra.perto, regra.inicio));
           }
         }
-        if(regra.madrugadaNova && !(modo==='troca' && regra.perto)) avisosTela.push(nm+': horário de madrugada ('+paraH+'). Confira com a veterinária se a dose da noite anterior não fica perto demais.');
+        if(regra.madrugadaNova && !(modo==='troca' && regra.perto)) avisosTela.push(nm+': horário de madrugada ('+paraH+'). Confira com '+MED_GESTAO+' se a dose da noite anterior não fica perto demais.');
       } else if(m.acao==='parou'){
         var lo=C.logOntem||{};
         var fOntem=mcrOntemFaltam(it, id, hoje, lo, agora), dOntem=(it.horarios||[]).filter(function(h){ return !!lo[magDoseId(id,h)]; });
@@ -91208,9 +91208,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     }
     if(modo==='troca' && r.perto){
       h+='<div class="mcr-alerta">'+esc(mcrPertoTxt(it.nome||'O remédio', r.perto, r.inicio))+'</div>'
-        +mcrChip(!!m.confirmouVet, 'Confirmei com a veterinária', 'mcrSetMed(\''+id+'\',\'confirmouVet\','+(!m.confirmouVet)+')', ' style="width:100%"');
+        +mcrChip(!!m.confirmouVet, 'Confirmei com '+MED_GESTAO, 'mcrSetMed(\''+id+'\',\'confirmouVet\','+(!m.confirmouVet)+')', ' style="width:100%"');
     }
-    else if(r.madrugadaNova) h+='<div class="mcr-mut"><strong>Horário de madrugada:</strong> confira com a veterinária se a dose da noite anterior não fica perto demais.</div>';
+    else if(r.madrugadaNova) h+='<div class="mcr-mut"><strong>Horário de madrugada:</strong> confira com '+MED_GESTAO+' se a dose da noite anterior não fica perto demais.</div>';
     return h+'</div>';
   }
   function mcrRemedioHTML(M, id){
@@ -92503,8 +92503,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var naEstadia=function(ts){ ts=Number(ts)||0; return !!(ts && iniEsc && ts>=iniEsc && ts<=J.ate); };
     var txtEscolha=function(nm, idOrig, lanc, esc){
       return '"'+nm+'" (lançado em '+hospDiaBR(hospIsoDe(lanc))+(hospOrigemTxt(idOrig)?(' '+hospOrigemTxt(idOrig)):'')+', durante esta hospedagem) '
-        +(esc==='levar'?('foi levado para a ficha de '+rPara+' na troca de ficha (escolha «Levar para a ficha certa»). Confira com a veterinária se é mesmo de '+para.nome+'.')
-          :('ficou na ficha de '+rDe+' (escolha «Deixar onde está»). Se '+para.nome+' toma esse remédio, ele não toca na ficha certa: confira com a veterinária e, se for, lance na ficha de '+rPara+'.'));
+        +(esc==='levar'?('foi levado para a ficha de '+rPara+' na troca de ficha (escolha «Levar para a ficha certa»). Confira com '+MED_GESTAO+' se é mesmo de '+para.nome+'.')
+          :('ficou na ficha de '+rDe+' (escolha «Deixar onde está»). Se '+para.nome+' toma esse remédio, ele não toca na ficha certa: confira com '+MED_GESTAO+' e, se for, lance na ficha de '+rPara+'.'));
     };
     var conf=function(c){ c.k='c'+P.conferir.length+'_'+c.tipo; P.conferir.push(c); };
     // --- a agenda de remédios da ficha errada
@@ -92515,7 +92515,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(it.confirmado_em_checkin && naJ(it.confirmado_em_checkin.ts)){
         P.naoMexe.push(id);
         conf({tipo:'remedio-confirmado', ficha:'ambas', itemId:id, aba:'ps-med',
-          texto:'"'+nm+'" é remédio da ficha de '+rDe+' e foi confirmado no check-in desta hospedagem. Ele continua na ficha de '+de.nome+' e NÃO vai para a ficha certa: confira com a tutora de '+rPara+' se '+para.nome+' toma esse remédio, e com a veterinária se alguma dose foi dada.'});
+          texto:'"'+nm+'" é remédio da ficha de '+rDe+' e foi confirmado no check-in desta hospedagem. Ele continua na ficha de '+de.nome+' e NÃO vai para a ficha certa: confira com a tutora de '+rPara+' se '+para.nome+' toma esse remédio, e com '+MED_GESTAO+' se alguma dose foi dada.'});
         return;
       }
       if(it.mudou_em_checkin && naJ(it.mudou_em_checkin.ts)){
@@ -92651,7 +92651,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var msg=hospMsgRemedioDado({de:de, para:para, doses:P.remedioDaAntigaDado});
       conf({tipo:'remedio-dado', ficha:'ambas', aba:'ps-med', msgVet:msg.vet, msgTutora:msg.tutora,
         texto:'O registro mostra '+hospPl(P.remedioDaAntigaDado.length, 'dose', 'doses')+' de remédio da ficha de '+rDe+' '+(P.remedioDaAntigaDado.length===1?'dada':'dadas')+' a '+para.nome+' nesta hospedagem: '
-          +P.remedioDaAntigaDado.map(function(x){ return x.nome+' em '+hospDiaBR(x.dia)+(x.horario?(' às '+x.horario):''); }).join('; ')+'. Avise a veterinária. Os textos para a veterinária e para a tutora estão prontos logo abaixo.'});
+          +P.remedioDaAntigaDado.map(function(x){ return x.nome+' em '+hospDiaBR(x.dia)+(x.horario?(' às '+x.horario):''); }).join('; ')+'. Avise '+MED_GESTAO+'. Os textos para '+MED_GESTAO+' e para a tutora estão prontos logo abaixo.'});
     }
     var dias=hospDiasDaEstadia(e, o.hoje);
     if(dias.length) conf({tipo:'daycare', ficha:'antiga', aba:'',
@@ -92668,7 +92668,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var lista=doses.map(function(x){ return x.nome+' em '+hospDiaBR(x.dia)+(x.horario?(' às '+x.horario):''); }).join('; ');
     var primeiro=String(para.tutor||'').trim().split(/\s+/)[0]||'';
     return {
-      vet:'Veterinária, na hospedagem de '+(para.nome||'')+' ('+hospRotulo(para)+'), o registro de doses mostra remédio da ficha de outro FILHOt ('+hospRotulo(de)+') dado a '+(para.nome||'')+': '+lista+'. A estadia tinha sido lançada na ficha errada e já foi corrigida. Por favor, avalie '+(para.nome||'')+' e diga se é preciso acompanhar ou avisar a família.',
+      // 6.132 (resposta 99): a dúvida de remédio vai para a Gestão. O texto à tutora espera a resposta da Adriana (H132-2).
+      vet:MED_GESTAO.replace(/^[ao] /,'')+', na hospedagem de '+(para.nome||'')+' ('+hospRotulo(para)+'), o registro de doses mostra remédio da ficha de outro FILHOt ('+hospRotulo(de)+') dado a '+(para.nome||'')+': '+lista+'. A estadia tinha sido lançada na ficha errada e já foi corrigida. Por favor, avalie '+(para.nome||'')+' e diga se é preciso acompanhar ou avisar a família.',
       tutora:'Oi'+(primeiro?(', '+primeiro):'')+', como está? Aqui é da Zêluz. Na hospedagem de '+(para.nome||'')+', encontramos um erro nosso de registro: '+(para.nome||'')+' recebeu '+lista+', que não estava no que você nos passou. A nossa veterinária já está avaliando e vamos acompanhar '+(para.nome||'')+' de perto. Podemos conversar agora?'
     };
   }
@@ -93677,12 +93678,12 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(!podeConf) h+='<div style="margin-top:6px;font-size:13.5px;font-weight:700">Só leitura: quem marca "Conferido" é a Recepção, a Supervisão ou a Gestão.</div>';
     return h+'</div>';
   }
-  // AC9 / FR8: o texto para a veterinária e para a tutora fica pronto, à vista da Gestão, e
+  // AC9 / FR8: o texto para a Gestão (6.132; era para a veterinária) e para a tutora fica pronto, à vista da Gestão, e
   // só ganha "Copiar" quando a Adriana aprovar o modelo. Nada é enviado pelo app.
   function hospMsgsHtml(c){
     if(!c||(!c.msgVet&&!c.msgTutora)) return '';
     var ap=!!HOSP_MSG_REMEDIO_APROVADO, h='';
-    [['Texto para a veterinária', c.msgVet], ['Texto para a tutora', c.msgTutora]].forEach(function(x){
+    [['Texto para '+MED_GESTAO, c.msgVet], ['Texto para a tutora', c.msgTutora]].forEach(function(x){
       if(!x[1]) return;
       h+='<div style="margin-top:8px"><div style="font-size:13px;font-weight:800">'+esc(x[0])+'</div>'
         +'<textarea readonly rows="4" style="'+HOSP_CORR_IN+';font-size:14px;font-weight:500">'+esc(x[1])+'</textarea>'
@@ -94230,7 +94231,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     try{ lido=await hospReabrirLer(id, e); }
     catch(x){ zAlertao('NÃO CONSEGUI LER A HOSPEDAGEM', ['Motivo: '+zErroMotivo(x, 'banco', '', {agora:true})+'. Nada foi gravado.'], {botao:'Entendi'}); return null; }
     var nm=String(e.nome||'O FILHOt'), volta=[nm+' volta ao Plantão nos dias da estadia, de hoje em diante'+(lido.removidos.length?(' ('+lido.removidos.map(function(r){ return hospDiaBR(r.dia); }).filter(function(d, i, a){ return a.indexOf(d)===i; }).join(', ')+').'):'.')];
-    if(lido.parados.length) volta.push('Os remédios que pararam com a exclusão ('+lido.parados.join(', ')+') não voltam sozinhos: confira com a veterinária e use «Voltou a tomar» na ficha (aba Medicamentos).');
+    if(lido.parados.length) volta.push('Os remédios que pararam com a exclusão ('+lido.parados.join(', ')+') não voltam sozinhos: confira com '+MED_GESTAO+' e use «Voltou a tomar» na ficha (aba Medicamentos).');
     if(String(lido.ex.orcamento||'')==='cancelar') volta.push('A reserva do orçamento cancelada junto continua cancelada.');
     volta.push('A exclusão continua guardada na hospedagem, com a reabertura ao lado. O grupo da Gestão recebe uma linha.');
     return corrAbrir({acao:'reabrir', titulo:'Reabrir a hospedagem de '+nm, oque:'a hospedagem de '+nm+' ('+hospDiaBR(e.entrada||'')+' a '+hospDiaBR(e.saida||e.entrada||'')+')',
@@ -94240,7 +94241,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       campos:[{c:'entrada', rotulo:'Entrada', valor:hospDataBR(e.entrada)}, {c:'saida', rotulo:'Saída', valor:hospDataBR(e.saida)}], validar:hospDatasValidar,
       gravar:function(reg){ return hospReabrirExcluidaGravar(id, reg, lido); }}).then(function(r){
         if(r && r.ok){ hospCorrDepois();
-          if(lido.parados.length) try{ zEscolha('HOSPEDAGEM REABERTA', [nm+' voltou ao Plantão.', 'Os remédios que pararam com a exclusão ('+lido.parados.join(', ')+') não voltaram: confira com a veterinária e use «Voltou a tomar» na ficha.'],
+          if(lido.parados.length) try{ zEscolha('HOSPEDAGEM REABERTA', [nm+' voltou ao Plantão.', 'Os remédios que pararam com a exclusão ('+lido.parados.join(', ')+') não voltaram: confira com '+MED_GESTAO+' e use «Voltou a tomar» na ficha.'],
             [{t:'Abrir a ficha (aba Medicamentos)', cor:'#234D67', fn:function(){ hospAbrirFichaAba(String(e.refKey||''), 'ps-med'); }}, {t:'Fechar', cor:'#6b5f4b', fn:function(){}}]); }catch(x){} /* silencioso de propósito: o cartaz já disse */
         }
         return r;
