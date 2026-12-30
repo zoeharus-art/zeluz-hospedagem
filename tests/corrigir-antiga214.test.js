@@ -520,20 +520,23 @@ for (const copia of ['Não', 'Sim']) for (const chega of ['corrigir', 'acrescent
     await preenche(p2, { med: null, pert: 'Mochila Teste' }); await recado(p2, 'Recado da chegada Teste'); assert.ok((await quemFalta(p2)).includes(FALTA_MED), await quemFalta(p2));
     const antes = JSON.stringify(await estadia(p2, '-A1')), t = await (async () => { await salvar(p2); return ateOFim(p2); })();
     assert.ok(!t.some((c) => /^✅/.test(c)), 'salvou sem a resposta: ' + JSON.stringify(t)); assert.strictEqual(JSON.stringify(await estadia(p2, '-A1')), antes); await fecha(p2);
-    await preenche(p2, { med: 'Não', pert: null }); await salvar(p2); const w = await ateOFim(p2), d = await estadia(p2, '-A1');
-    assert.deepStrictEqual([await passou(p2, '-A1'), d.ficha.medEmUso, d.ficha.obsGeral], [true, 'Não', 'Recado da chegada Teste'], JSON.stringify(w)); assert.deepStrictEqual(await filaDoAlarme(p2), []);
+    // a resposta do tutor vale: o «Não» só entra pelo Corrigir (o Acrescentar nunca tira remédio, como sempre); com «Sim» e «Confirmado», o remédio toca
+    const r = chega === 'corrigir' ? 'Não' : 'Sim'; await preenche(p2, { med: r, pert: null }); await salvar(p2); const w = await ateOFim(p2, [['tomava Remédio Teste Hoje — não toma mais?', 'Não toma mais']]), d = await estadia(p2, '-A1');
+    assert.deepStrictEqual([await passou(p2, '-A1'), d.ficha.medEmUso, d.ficha.obsGeral], [true, r, 'Recado da chegada Teste'], JSON.stringify(w));
+    assert.deepStrictEqual(await filaDoAlarme(p2), r === 'Sim' ? [K(P.bidu) + '|' + ANT + '|08:00'] : []);
   });
 }
 // as outras portas da mesma tela: o Acrescentar, e o segundo Salvar, que passa pela janela «já está hospedado»
 for (const porta of ['acrescentar', 'janela-acrescentar', 'janela-substituir']) prova('V2-porta-' + porta, 'reserva sem check-in, mexida antes da chegada por «' + porta + '»: o que mudou é salvo, e ela continua sem check-in', async () => {
   const page = await abrir(casa({ '-A1': reservaNua('Não'), '-N1': N() }, CONTINUO)), ag = JSON.stringify(await ler(page, NO));
-  if (porta === 'acrescentar') { await acrescentar(page, P.bidu, '-A1'); await preenche(page, { med: null, pert: 'Manta Teste' }); await salvar(page); const v = await ateOFim(page); assert.ok(v.some((c) => /^✅/.test(c)), JSON.stringify(v)); }
+  if (porta === 'acrescentar') { await acrescentar(page, P.bidu, '-A1'); await preenche(page, { med: null, pert: 'Manta Teste', obs: 'Recado da porta Teste' }); await salvar(page); const v = await ateOFim(page); assert.ok(v.some((c) => /^✅/.test(c)), JSON.stringify(v)); }
   else {
-    await corrigir(page, P.bidu, '-A1'); await soORecado(page, 'Não'); await fecha(page); await preenche(page, { med: null, pert: 'Manta Teste' });
+    await corrigir(page, P.bidu, '-A1'); await soORecado(page, 'Não'); await fecha(page); await preenche(page, { med: null, pert: 'Manta Teste', obs: 'Recado da porta Teste' });
     const v = await pelaJanela(page, porta === 'janela-substituir' ? '✎ SUBSTITUIR' : '✅ ACRESCENTAR'); assert.ok(v.some((c) => /^✅/.test(c)), JSON.stringify(v));
   }
   const a = await estadia(page, '-A1'); assert.ok(a.pertences.some((p) => /Manta Teste/.test(p.nome)), JSON.stringify(a.pertences));
   assert.deepStrictEqual([await passou(page, '-A1'), a.ficha.medEmUso, JSON.stringify(await ler(page, NO)) === ag], [false, 'Não', true]);
+  assert.strictEqual(a.ficha.obsGeral, 'Recado da porta Teste'); assert.ok(JSON.stringify(a.correcoesSemCheckin).includes('Recado da porta Teste'), 'o recado de antes e o de depois ficam no histórico');
   if (porta === 'janela-substituir') { const h = a.correcoesSemCheckin, u = h[h.length - 1]; assert.deepStrictEqual([u.assinou.entregaSemTutor, !!u.antes.pertences], [true, true], 'quem entregou fica no histórico'); }
   await chegada(page);
 });
