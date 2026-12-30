@@ -11,7 +11,7 @@
 //   PROVAS=V node tests/alarme-uma-dose213.test.js        (as puras, 1 segundo)
 //   PROVAS=A node tests/alarme-uma-dose213.test.js        (A já dado e fechado · B a dose da hora e a fila · C a senha · D de quem é e o
 //                                                          tamanho · E outro aparelho, a virada e o recarregar · F e G volta 2 · H volta 3: o toque
-//                                                          sem registro; H10 a H13 volta 4 · W os caminhos do QA — uma parte por vez)
+//                                                          sem registro; H10 a H14 volta 4 · W os caminhos do QA — uma parte por vez)
 //   APP213=/outro/index.html node tests/…                 (a mesma prova em outra cópia: o master, um mutante)
 //   FUSO=UTC (o fuso do aparelho; por padrão, o do TZ, e sem TZ, America/Sao_Paulo)
 
@@ -1032,13 +1032,15 @@ for (const [id, w, h] of [['G1', 360, 640], ['G2', 375, 667], ['G3', 1366, 768],
 
 // ================================================================== H — volta 3 (QA132-04, 09 e 14): o toque que ainda não virou registro, e a hospedagem excluída
 // Sem internet, como a biblioteca do banco faz: a gravação aparece no aparelho e a resposta não vem. __fila[i].ok(): a internet voltou e o banco
-// confirmou; __fila[i].cai(motivo): recusada («disconnect», quando a queda é notada; ou a permissão), e a cópia do aparelho se desfaz.
+// confirmou; __fila[i].cai(motivo): recusada («disconnect», quando a queda é notada; ou a permissão), e a cópia do aparelho se desfaz;
+// __fila[i].outro(registro): a internet voltou, e no banco já estava o registro de outro aparelho: vale o dele.
 const semInternet = (page) => page.evaluate(() => {
   window.__fila = [];
   DB = Object.assign({}, __banco, { ref: (p) => {
     const r = __banco.ref(p); if (!/medicacao-log\/.*\/.*\//.test(p)) return r;
     r.transaction = (f) => { const antes = __banco.ler(p), v = f(antes === undefined ? null : antes); if (v === undefined) return Promise.resolve({ committed: false, snapshot: { val: () => __banco.ler(p) } });
-      __banco.ref(p).set(v); return new Promise((ok, nao) => __fila.push({ ok: () => ok({ committed: true, snapshot: { val: () => v } }), cai: (m) => { __banco.ref(p).set(antes === undefined ? null : antes); nao(new Error(m)); } })); };
+      __banco.ref(p).set(v); return new Promise((ok, nao) => __fila.push({ ok: () => ok({ committed: true, snapshot: { val: () => v } }), cai: (m) => { __banco.ref(p).set(antes === undefined ? null : antes); nao(new Error(m)); },
+        outro: (reg) => { __banco.ref(p).set(reg); if (f(reg) !== undefined) return nao(new Error('gravou por cima do registro de outra pessoa')); ok({ committed: false, snapshot: { val: () => reg } }); } })); };
     return r;
   } });
 });
@@ -1172,7 +1174,7 @@ for (const [id, w, h] of [['H7', 360, 640], ['H8', 375, 667], ['H9', 1366, 768]]
   });
 }
 
-// ================================================================== H10 a H13 — volta 4 (QA132-16): a mesma dose registrada por outra porta, e essa gravação também por confirmar
+// ================================================================== H10 a H14 — volta 4 (QA132-16): a mesma dose registrada por outra porta, e essa gravação também por confirmar
 // O «Dei agora» da ficha de verdade, com os dois toques dele, e o alarme tocando por cima (o mesmo registro que a tela Medicação chama).
 const naFicha = async (page, hora) => {
   await page.evaluate(() => abrirPlantao(hospedes.findIndex((h) => h.nome === 'Bia Teste'))); await assentar(page); await passa(page, 1500);
@@ -1237,6 +1239,19 @@ prova('H13', 'QA132-16, os cruzamentos: a ficha encontra a gravação do alarme 
   const Q8 = { agenda: { [BIA]: APO(['00:30', '08:30', '16:30']) } }, toqueDeOntem = () => page.evaluate(([k, ts]) => medTocouMarcar({ key: k, itemId: 'apo_1', horario: '16:30' }, 'apo_1_16-30', '2026-12-29', { ts, quem: 'Ana Plantão Teste' }), [BIA, as('23:50', ONTEM)]);
   await cena(page, as('00:24'), Q8); await toqueDeOntem(); await bate(page, as('00:25', HOJE, 5)); await semInternet(page); await page.clock.setSystemTime(as('00:26')); await pelaTela(page, '16:30', ONTEM); await bate(page, as('00:26', HOJE, 30)); v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.b2, await toques(page)], [BIA + '__apo_1_00-30', T5_ONTEM('16:30', '23:50'), ADIAR, [1, 1]], 'a de ontem por confirmar');
   await responde(page, 'ok'); await bate(page, as('00:27')); assert.deepStrictEqual([await toques(page), Object.keys(await doses(page, BIA, ONTEM))], [[0, 0], ['apo_1_16-30']], 'a de ontem confirmada');
+});
+
+prova('H14', 'QA132-23 (a A3 do QA): outro aparelho registrou primeiro — a gravação da ficha é recusada com o registro dele, o toque sai e nada fica por confirmar, também com um toque no alarme no meio; vale o registro dele na seguinte, e, desfeito, o alarme volta', async () => {
+  const page = await pagina('p'), porConfirmar = () => page.evaluate(() => Object.keys(__medProvisorias).length);
+  for (const alarmeTambem of [false, true]) {
+    const r = alarmeTambem ? 'com o alarme no meio: ' : 'só a ficha: '; await perdeNoAlarme(page, '21:30', NOITE); await semInternet(page); await page.clock.setSystemTime(as('21:33')); await naFicha(page, '19:00');
+    if (alarmeTambem) { await bate(page, as('21:34')); await passa(page, 1500); await tocar(page, 'despMedB1'); }
+    assert.deepStrictEqual([await toques(page), await porConfirmar(), await page.evaluate(() => __fila.length)], [[1, 1], 1, 1], r + 'antes, por confirmar');
+    await responde(page, 'outro', R('apo_1', '19:00', '21:20', { pelo_alarme: true })); await bate(page, as('21:35')); let v = await ver(page), d = await doses(page, BIA);
+    assert.deepStrictEqual([v.som, await toques(page), await porConfirmar(), Object.keys(d), d['apo_1_19-00'].quem], [false, [0, 0], 0, ['apo_1_19-00'], 'Rui Plantão Teste'], r + 'chegou o registro do outro aparelho');
+    await bate(page, as('22:55', HOJE, 5)); v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.b2], [BIA + '__apo_1_23-00', T17_N.replace('21:30', '21:20'), NAO_VOU], r + 'a seguinte cita o registro dele');
+    await desfazer(page, BIA, 'apo_1_19-00'); await bate(page, as('22:56')); v = await ver(page); assert.deepStrictEqual([/^Dê só uma dose: a das 23:00/.test(v.instr), v.b2, v.som], [true, ADIAR, true], r + 'desfeita: ' + v.instr);
+  }
 });
 
 // ================================================================== W — os caminhos do QA (volta 2, QA132-13): pegam os defeitos RQ1, RQ4 e RQ5
