@@ -881,11 +881,11 @@ prova('F7', 'QA132-08: o único hóspede da casa sai com o alarme tocando — a 
 });
 
 // ================================================================== G — o que se soma ao caso está À VISTA (QA132-02)
-// a parte de um elemento que quem olha a tela enxerga (0 a 100): cortado pela rolagem, coberto ou fora da tela não conta
+// a parte do TEXTO de um elemento que quem olha a tela enxerga (0 a 100), linha por linha: cortado pela rolagem, coberto ou fora da tela não conta
 const aVista = (page, id) => page.evaluate((i) => {
-  const e = document.getElementById(i); if (!e || !e.textContent.trim()) return -1; const b = e.getBoundingClientRect(); let ok = 0, n = 0;
-  for (let k = 0; k < 24; k += 1) for (const fx of [0.02, 0.3, 0.6]) { const x = b.left + b.width * fx, y = b.top + b.height * (k + 0.5) / 24, t = document.elementFromPoint(x, y); n += 1; if (t && t.closest('#' + i)) ok += 1; }
-  return Math.round(100 * ok / n);
+  const e = document.getElementById(i); if (!e || !e.textContent.trim()) return -1; const g = document.createRange(); g.selectNodeContents(e); let ok = 0, n = 0;
+  for (const b of g.getClientRects()) for (const fy of [0.1, 0.5, 0.9]) for (const fx of [0.02, 0.5, 0.98]) { const t = document.elementFromPoint(b.left + b.width * fx, b.top + b.height * fy); n += 1; if (t && t.closest('#' + i)) ok += 1; }
+  return n ? Math.round(100 * ok / n) : 0;
 }, id);
 const ESPERA_TODO = async (page, ids, rot) => { for (const i of ids) assert.strictEqual(await aVista(page, i), 100, rot + ': ' + i + ' inteiro à vista'); };
 const botoes = (page) => page.evaluate(() => ['despMedB1', 'despMedB2'].map((i) => { const r = document.getElementById(i).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' '));

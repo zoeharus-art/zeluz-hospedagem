@@ -1352,8 +1352,11 @@
   .desp-med .desp-tx #despMedFoto{float:left;width:56px;height:56px;margin:0 10px 4px 0;border-radius:50%;overflow:hidden;background:rgba(255,255,255,.24);
     display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:800}
   .desp-med #despMedFoto img{width:100%;height:100%;object-fit:cover;display:block}
-  .desp-med .desp-tx #despMedInstr,.desp-med .desp-tx #despMedExtra{font-size:16px;font-weight:700;margin-top:4px}
-  .desp-med .desp-tx #despMedExtra{clear:both;background:#fff;color:var(--crm-critico);border-radius:8px;padding:6px 9px;font-weight:800}
+  .desp-med .desp-tx #despMedInstr{font-size:16px;font-weight:700;margin-top:4px}
+  /* volta 2 (QA132-02): o que se soma ao caso (não registrou, não leu, sem som) fica logo ABAIXO dos botões: aparece inteiro, sem
+     rolar, e o cartaz cresce para baixo sem tirar o botão do dedo */
+  .desp-med #despMedExtra,.desp-med #despMedSemSom{display:block;flex:none;background:#fff;color:var(--crm-critico);border-radius:8px;padding:6px 9px;font-size:16px;line-height:1.25;font-weight:800;overflow-wrap:anywhere}
+  .desp-med #despMedExtra:empty{display:none}
   .desp-med .desp-tx #despMedTroca{background:rgba(0,0,0,.24);border-radius:8px;padding:6px 9px;margin-bottom:8px;font-weight:700}
   .desp-bt{display:flex;gap:8px;flex:none}
   .desp-bt .btn{flex:1 1 0;min-width:0;height:56px;padding:6px 8px;font-size:16px;line-height:1.2;white-space:normal}
@@ -42518,22 +42521,53 @@ return { criar };
     im.onload=function(){ var e=document.getElementById('despMedFoto'); if(e && despMedNaTela===sk){ e.textContent=''; e.appendChild(im); } };
     im.src=foto;
   }
-  // O TAMANHO (6.132, AC17): o texto rola por dentro e os botões ficam sempre à vista, no mesmo lugar quando o texto troca (a altura
-  // é medida ao abrir, com uma folga). Com o celular trancado, o alarme fica com menos da metade da tela, e o campo da senha e o
-  // «Entrar» vêm logo abaixo dele, também com o teclado aberto.
-  var __medMedida='';
+  // O TAMANHO (6.132, AC17): os botões ficam sempre à vista, no mesmo lugar quando o texto troca; o texto que não couber rola por
+  // dentro. Volta 2 (QA132-02): a altura do texto já nasce com o lugar do que ele pode VIRAR (o T1 que vira T2 às 08:30, o T3 que
+  // atrasa, o T5), e com o lugar, abaixo dos botões, do que se soma ao caso (T9, T10, T11). Antes, o que crescia ficava escondido
+  // na rolagem: trancado, a plantonista lia só «Dê o remédio agora». Com o celular trancado, o cartaz vai até onde deixa livres o
+  // campo da senha e o «Entrar»; com o teclado aberto (menos de 480 px à vista), a conta é com o que está na tela agora.
+  var __medMedida='', MED_LUGAR_DA_SENHA=8;
   function medAlarmeMedir(){
     var el=document.getElementById('despMed'), ls=document.getElementById('lockScreen'); if(!el) return;
     var aberto=!!despMedNaTela && el.style.display!=='none', tranc=!!(aberto && ls && ls.style.display==='flex');
     if(ls && ls.classList){ if(ls.classList.contains('com-alarme')!==tranc){ if(tranc) ls.classList.add('com-alarme'); else ls.classList.remove('com-alarme'); } if(!tranc && ls.style.paddingTop) ls.style.paddingTop=''; }
     if(!aberto){ __medMedida=''; return; }
     var tx=el.querySelector('.desp-tx'); if(!tx || !tx.getBoundingClientRect) return;
-    var vh=Math.round((window.visualViewport && window.visualViewport.height)||window.innerHeight||640), topo=Math.max(0, Math.round(el.getBoundingClientRect().top)), medida=[despMedNaTela, tranc, vh, topo, window.innerWidth].join('|');
-    if(medida===__medMedida) return;
-    __medMedida=medida; tx.style.height='auto';
-    var resto=el.offsetHeight-tx.offsetHeight, max=Math.max(60, Math.floor(vh*(tranc ? 0.45 : 0.92))-topo-resto);
-    tx.style.height=Math.min(tx.scrollHeight+(tranc ? 0 : 44), max)+'px';
-    if(tranc){ if(vh<480) ls.classList.add('baixa'); else ls.classList.remove('baixa'); ls.style.paddingTop=(topo+el.offsetHeight+(vh<480 ? 4 : 8))+'px'; }
+    var vh=Math.round((window.visualViewport && window.visualViewport.height)||window.innerHeight||640), topo=Math.max(0, Math.round(el.getBoundingClientRect().top)), baixa=tranc && vh<480;
+    if(tranc && ls.classList.contains('baixa')!==baixa){ if(baixa) ls.classList.add('baixa'); else ls.classList.remove('baixa'); }
+    var tex=function(id){ var e=document.getElementById(id); return (e && e.textContent)||''; };
+    var medida=[despMedNaTela, despMedAtualDia, tranc, vh, topo, window.innerWidth, baixa ? tex('despMedExtra')+'|'+tex('lockErr') : ''].join('|'), i=document.getElementById('despMedInstr');
+    // a instrução que mesmo assim passou do lugar dela: mede de novo (o cartaz cresce, se houver tela)
+    var cortada=!!(i && !tx.scrollTop && i.getBoundingClientRect().bottom>tx.getBoundingClientRect().bottom+1);
+    if(medida!==__medMedida || cortada){ __medMedida=medida; medAlarmeAltura(el, tx, tranc ? ls : null, vh-topo, baixa); }
+    if(tranc) ls.style.paddingTop=(topo+el.offsetHeight+(baixa ? 4 : MED_LUGAR_DA_SENHA))+'px';
+  }
+  // A altura do texto, medida com os textos de verdade na tela: cada um é posto, medido e trocado de volta antes de o celular desenhar.
+  function medAlarmeAltura(el, tx, ls, cabe, baixa){
+    var g=function(id){ return document.getElementById(id); }, instr=g('despMedInstr'), atr=g('despMedAtraso'), troca=g('despMedTroca'), ex=g('despMedExtra'), err=ls ? g('lockErr') : null;
+    var antes=[instr, atr, troca, ex, err].map(function(e){ return e ? e.textContent : ''; }), por=function(e, t){ if(e && e.textContent!==t) e.textContent=t; };
+    try{
+      tx.style.height='auto'; por(ex, '');
+      var resto=el.offsetHeight-tx.offsetHeight, quer=tx.scrollHeight, soma=function(t){ por(ex, t); return el.offsetHeight-tx.offsetHeight-resto; };
+      // embaixo dos botões: o que está lá agora (teclado aberto) ou o maior do que pode aparecer
+      var x1=baixa ? soma(antes[3]) : soma(MED_TX_SEM_LER), x2=baixa ? x1 : soma(MED_TX_OUTRA_SENHA+' '+MED_TX_SEM_LER), max;
+      por(ex, '');
+      if(ls){
+        // a senha: do alto da caixa ao pé do «Entrar». O T12 (com a senha errada antes) e o T9/T10 nunca estão juntos na tela
+        var cx=ls.querySelector('.lock-box'), bt=ls.querySelector('.lock-btn'), senha=function(t){ por(err, t); return bt.getBoundingClientRect().bottom-cx.getBoundingClientRect().top+(baixa ? 8 : 2*MED_LUGAR_DA_SENHA); };
+        max=baixa ? cabe-resto-x1-senha(antes[4])
+          : cabe-resto-Math.max(x2+senha(''), x1+senha('Senha incorreta. Tente de novo. Digite sua senha para registrar: '+medDoseNome(despMedAtual, despMedAtualDia)+'.'));
+      }else max=Math.floor(cabe*0.98)-resto-x2;
+      var vem=medAvisoNaTela() ? '' : medTextoQueVem(); if(vem){ por(instr, vem); por(atr, ' — há 11 h 59 min'); quer=Math.max(quer, tx.scrollHeight); }
+      if(antes[2]) quer+=44;   // «volta depois deste» que vira «já foi dado por … às …»
+      por(instr, antes[0]); por(atr, antes[1]);
+    }finally{ [instr, atr, troca, ex, err].forEach(function(e, k){ por(e, antes[k]); }); }
+    tx.style.height=Math.max(Math.min(quer, max), baixa ? 24 : 96)+'px';
+  }
+  // O que a instrução da dose de hoje vai dizer quando ela atrasar (T2, ou o T3 atrasado), com o alarme na tela.
+  function medTextoQueVem(){
+    var it=despMedAtual, dia=despMedAtualDia, ts=it ? medDoseTsNoDia(dia, it.horario) : null; if(ts===null || dia!==zHojeISO()) return '';
+    return medDespTextos(it, dia, Math.max(Date.now(), ts+MED_ATRASADA_MIN*60000)).instr;
   }
   function medAlarmeNoAlto(){ try{ var tx=document.querySelector('#despMed .desp-tx'); if(tx) tx.scrollTop=0; }catch(e){} /* silencioso de propósito: enfeite de tela (rolagem) */ }
   try{
@@ -42577,14 +42611,14 @@ return { criar };
     var _quemE=[_dq.raca, _dq.tutor ? ('Tutor: '+_dq.tutor) : ''].filter(Boolean).join(' · ');
     el.innerHTML='<div class="desp-in"><div class="desp-tx"><span id="despMedTroca"></span><span id="despMedFoto">'+escAttr(_dq.ini)+'</span><strong>'+escAttr(it.hospNome||'')+'</strong> toma <strong>'+escAttr(it.nome||'')+'</strong>'+(qtd?' — '+escAttr(qtd):'')+' às <strong id="despMedQuando">'+escAttr(_tx.quando)+'</strong><span id="despMedAtraso">'+escAttr(_tx.atraso)+'</span>'
       +'<span id="despMedQuem">'+escAttr(_quemE)+'</span>'
-      +'<span id="despMedInstr">'+escAttr(_tx.instr)+'</span><span id="despMedExtra"></span>'
+      +'<span id="despMedInstr">'+escAttr(_tx.instr)+'</span>'
       +(_loc?'<span style="display:block;background:rgba(255,255,255,.22);border-radius:8px;padding:6px 9px;margin-top:5px;font-weight:800;font-size:15px">📍 Onde aplicar: '+escAttr(_loc)+'</span>':'')
       +((it.obs||'').trim()?'<span style="display:block;margin-top:4px;font-weight:700">▸ '+escAttr(it.obs)+'</span>':'')
       +'</div>'
       +'<div class="desp-bt">'
       +'<button class="btn" id="despMedB1" style="background:#fff;color:var(--crm-critico);font-weight:800" onclick="confirmarDoseDespertador()">Dei o remédio</button>'
       +'<button class="btn" id="despMedB2" style="background:var(--z-blue);color:var(--z-cream);font-weight:800" onclick="despMedSegundoBotao()">'+(despMedNaoDar ? MED_NAO_VOU_DAR_TX : 'ADIAR 5 min')+'</button>'
-      +'</div></div>';
+      +'</div><span id="despMedExtra"></span></div>';
     el.style.display='block';
     try{ medAlarmeLinhas(); }catch(e){} /* silencioso de propósito: a linha da troca e o tamanho se acertam na próxima batida */
     bipMedLoopStart();
@@ -42601,8 +42635,9 @@ return { criar };
       var av=document.getElementById('despMedSemSom');
       if(medSomMudo()){
         if(!av){
-          var tx=el.querySelector('.desp-tx');
-          if(tx) tx.insertAdjacentHTML('beforeend','<span id="despMedSemSom" style="display:block;background:#fff;color:var(--crm-critico);border-radius:8px;padding:6px 9px;margin-top:6px;font-weight:800">SEM SOM NESTE APARELHO: toque na tela para o alarme tocar.</span>');
+          var tx=el.querySelector('.desp-in');   // 6.132, volta 2: abaixo dos botões, onde aparece inteiro também com o celular trancado
+          if(tx) tx.insertAdjacentHTML('beforeend','<span id="despMedSemSom">SEM SOM NESTE APARELHO: toque na tela para o alarme tocar.</span>');
+          medAlarmeMedir();
         }
       }else if(av){
         // Não some (QA da 6.32): sumir entre o toque e o clique fazia o botão "Dei o remédio" pular,
@@ -42630,6 +42665,7 @@ return { criar };
       medExtraPor('tx','');
       var e=document.getElementById('lockErr');
       if(e) e.textContent=medToqueTexto();
+      medAlarmeMedir();
       var i=document.getElementById('lockPwd'); if(i){ try{ i.focus(); }catch(x){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ }
       setTimeout(function(){ try{ medToqueConferir(); }catch(x){} /* silencioso de propósito: a batida de 30 s confere de novo */ }, MED_TOQUE_MS+100);
       return;
