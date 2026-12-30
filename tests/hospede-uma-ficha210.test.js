@@ -905,7 +905,7 @@ prova('F20', 'F20 (a Y15 do QA e as que faltavam): a cópia da aba Hóspedes nã
 });
 
 // ================================================================== volta 5 do QA (30/12/2026): F21 a F26
-const NOMESZ = ['D12', 'D21', 'V12', 'V21', 'T123', 'T132', 'T312', 'T213', 'Dtroca', 'Dcerta', 'Doutra', 'Chega', 'Chegavazia', 'Chegamexida', 'Avisa', 'Semaviso', 'Esvazia', 'Corrigeaviso', 'Corrigechega', 'Depois', 'Respondida', 'Abaexc', 'Abavale', 'Mcrbanco', 'Mcrcai', 'Duasboas', 'Escondida', 'Depoisdata', 'Corrigida9', 'Ditaantes', 'Jafalou'];
+const NOMESZ = ['D12', 'D21', 'V12', 'V21', 'T123', 'T132', 'T312', 'T213', 'Dtroca', 'Dcerta', 'Doutra', 'Chega', 'Chegavazia', 'Chegamexida', 'Avisa', 'Semaviso', 'Esvazia', 'Corrigeaviso', 'Corrigechega', 'Depois', 'Respondida', 'Abaexc', 'Abavale', 'Mcrbanco', 'Mcrcai', 'Duasboas', 'Escondida', 'Depoisdata', 'Corrigida9', 'Ditaantes', 'Jafalou', 'Pergunta'];
 const VAZIASZ = ['V12', 'V21', 'T132', 'T213', 'Chegavazia', 'Abaexc', 'Duasboas', 'Corrigida9', 'Ditaantes'];
 function casaVolta5() {
   const cadastro = {}, s = {}; NOMESZ.forEach((x) => { cadastro[KC(x)] = VAZIASZ.includes(x) ? { obs: 'fica' } : { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; });
@@ -965,6 +965,10 @@ prova('F22-chega', 'F22: o cadastro chega com o check-in aberto e a comida sem t
   // mudou em outro aparelho, com esta tela aberta e sem toque: a de lá aparece; mexida a comida DEPOIS disso, a pessoa já viu, e a ficha acompanha
   await nascer(page, 'Avisa'); await naOutraTela(page, 'Avisa', deOutro(55, 'T14:00:30'), true); assert.strictEqual(await planoNaTela(page), '55/55/55'); await comer(page, { jantar: 21 }); assert.match(await faixa(page), ANTES);
   await salvar(page); const f = await ficha(page, 'Avisa'); assert.deepStrictEqual([g(f), g(f.anterior)], ['55/55/21', '55/55/55'], await cartaz(page));
+  // a ficha muda com a pergunta do Salvar aberta: a tela fica com a comida que a pergunta mostrou e que é a gravada
+  await nascer(page, 'Pergunta'); await avaliar(page, () => { window.__z0 = zEscolha; zEscolha = function (tt, l, b) { if (/^A comida veio da /.test(tt)) window.__sim = b[0].fn; else window.__z0.apply(null, arguments); }; ciSalvar(); });
+  await naOutraTela(page, 'Pergunta', deOutro(55, 'T14:00:30'), true); await avaliar(page, () => { zEscolha = window.__z0; window.__sim(); }); for (let i = 0; i < 40 && !(await avaliar(page, () => window.__alertas.length > 0 && window.__banco.pendentes() === 0)); i++) { await esperar(60); await page.clock.fastForward(1000); }
+  await avaliar(page, () => _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias'))))); assert.deepStrictEqual([await planoNaTela(page), g((await estadia(page, await doUltimo(page, 'Pergunta'))).ficha.alim), await vazia(page, 'Pergunta')], ['50/50/50', '50/50/50', '55/55/55'], await cartaz(page));
 });
 prova('F22-mexida', 'F22 (a Q10 do QA): a tela nasceu da hospedagem antiga (77), a pessoa mudou o jantar e só então o cadastro chegou — a comida dela fica, a faixa diz que a ficha diz outra coisa, e nem o 1º nem o 2º Salvar trocam a ficha; com «Mudou», troca e guarda o de antes', async () => {
   const { page } = await casaZ(); const x = 'Chegamexida', dela = await ficha(page, x);

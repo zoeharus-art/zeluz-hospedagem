@@ -84776,11 +84776,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // PURA (F22): a ficha ainda diz o que a tela mostrou? Se a tela não sabia, só a ficha vazia conta: não há o que trocar.
   function ciFichaAindaDiz(vista, plano){ return (vista&&vista.plano)?hospMesmoPlano(vista.plano, plano):!plano; }
   // O ouvinte do cadastro chama: a ficha do FILHOt aberto chegou, ou mudou em outro aparelho. Sem nada tocado na comida, a sugestão se refaz com o que a
-  // ficha diz agora. Com a comida já mexida, respondida ou salva, a tela fica como está e a faixa diz que a ficha é outra.
+  // ficha diz agora. Com a comida já mexida, respondida ou no Salvar, a tela fica como está e a faixa diz que a ficha é outra.
   function ciFichaChegou(){
     if(typeof ciPelAtual==='undefined' || !ciPelAtual || !ciHosp || (CI_FICHA_VISTA && ciFichaAindaDiz(CI_FICHA_VISTA, ciPlanoDaFicha(ciPelAtual)))) return;
     var sr=CI_ALIM_SEM_RACAO, c=CI_ALIM_CONF, de=CI_ALIM_CONF_DE;
-    if(CI_ALIM_REFAZER && !ciAlimMexida() && !(c && !de) && !ciSalvoAgora && !__ciSalvando){
+    if(CI_ALIM_REFAZER && !ciAlimMexida() && !(c && !de)){
       CI_ALIM_REFAZER(); CI_ALIM_SEM_RACAO=sr; CI_ALIM_CONF=c; CI_ALIM_CONF_DE=de; CI_ALIM_BASE=ciAlimImpressao(); ciCalcRacao();
     }
     ciAlimConfRender();
@@ -88040,6 +88040,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     try{ fonte=ciFichaFonteTela(); }catch(e){ fonte=null; } /* silencioso de propósito: sem a cópia, o PDF sai da tela, como antes */
     var pedido=(CI_SALVAR_PEDIDO[P.key]||0)+1; CI_SALVAR_PEDIDO[P.key]=pedido;
     if(ciCorrigindoId) P.correcao={motivo:'', quem:'', diff:ciDiffCorrecao(window.__ciAntes||{}, d, P.meds)};
+    CI_ALIM_REFAZER=null;   // 6.130 (F22): a comida que vai ser gravada é a deste toque; a ficha que chegar daqui em diante não troca a da tela
     return Object.assign(P, { pedido:pedido, hosp:Object.assign({}, ciHosp), pel:ciPelAtual, tela:CI_TELA, fonte:fonte,
       modo:(ciCorrigindoId?'corrigir':(ciEditandoId?'acrescentar':'novo')), estadiaId:(ciCorrigindoId||ciEditandoId||null),
       spaAbriu:CI_SPA_ABRIU, spaTela:Object.assign({}, f.spa), saidaSalva:CI_SAIDA_SALVA, ehPern:ciEhPernoite(), bilhete:PERN_CI_PENDENTE, pertTirar:ciPertATirar(), pertDe:CI_PERT_Q_DE, pertTela:ciPertLista(d.pertences).slice(),
