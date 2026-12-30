@@ -69,7 +69,7 @@ const ADIAR = 'ADIAR 5 min', NAO_VOU = 'Entendi — não vou dar', ENTENDI = 'En
 // ================================================================== V — as regras puras (vm, sem navegador)
 const PURAS = ['zHojeISO', 'magDoseId', 'medHoraHHMM', 'medMinutosDe', 'minutosAte', 'medDoseValendo', 'medDoseTsNoDia', 'medOntemTeto', 'medAtrasoTexto', 'medDiaAnterior', 'medDiaSeguinte', 'medRotuloDia',
   'medLogDaBatida', 'medUmaPorVez', 'medHoraTs', 'medTxHoras', 'medTxDuasDoses', 'medTxJaDada', 'medTxSemRegistro', 'medGrupoDaDose', 'medFilaEscolher', 'medDespTextos', 'medTardiaMarcar', 'medTardiaDoLog', 'medTardiaPerto', 'medTardiaAviso',
-  'medRegistradaPerto', 'medNaoDarFeito'];
+  'medRegistradaPerto', 'medNaoDarFeito', 'medCausa'];
 let V = null;
 function mundoV(troca) {
   if (V && !troca) return V;
@@ -567,7 +567,7 @@ prova('B5', 'AC7: o ADIAR na atrasada volta em 5 minutos com o atraso atualizado
   await page.clock.setSystemTime(as('19:55', HOJE, 5)); await page.evaluate(() => { window.__lat = 0; checarDespertadorMed(); }); await assentar(page); v = await ver(page); assert.strictEqual(v.sk, BIA + '__apo_1_16-00', 'não cede enquanto grava');
   await passa(page, 9000); assert.deepStrictEqual(await gravadas(page), [HOJE + '/' + BIA + '/apo_1_16-00 Ana Plantão Teste']);
   // o de ontem não cede
-  await cena(page, as('23:58', ONTEM), { agenda: { [BIA]: APO(['23:50']), [THOR]: { oto_1: med('Otomax Teste', ['00:20']) } }, log: logDe(THOR, { 'oto_1_00-20': R('oto_1', '00:20', '00:21', {}, ONTEM) }, ONTEM) }); await bate(page);
+  await cena(page, as('23:58', ONTEM), { agenda: { [BIA]: APO(['23:50']), [THOR]: { oto_1: med('Otomax Teste', ['00:20']) } }, log: logDe(THOR, { 'oto_1_00-20': R('oto_1', '00:20', '00:21', {}, ONTEM) }, ONTEM) }); await bate(page); v = await ver(page); assert.deepStrictEqual([v.sk, v.dia], [BIA + '__apo_1_23-50', ONTEM], 'aberto antes da virada');
   await page.clock.setSystemTime(as('00:16')); await page.evaluate(() => { selectedDate = new Date(); DIA_TELA_AUTO = zHojeISO(); carregarAgendaMedTodos(); }); await assentar(page); await assentar(page); await bate(page, as('00:16', HOJE, 30));
   v = await ver(page); assert.deepStrictEqual([v.sk, v.dia], [BIA + '__apo_1_23-50', ONTEM]);
 });
@@ -829,7 +829,9 @@ prova('F3', 'QA132-01 de madrugada: a das 00:30 dada às 03:50, a das 04:30 resp
   await desfazer(page, BIA, 'apo_1_00-30'); await bate(page, as('04:28')); let v = await ver(page); assert.deepStrictEqual([v.sk, v.som, /^Dê só uma dose: a das 04:30\./.test(v.instr)], [BIA + '__apo_1_04-30', true, true]);
   await cena(page, as('00:25', HOJE, 5), { agenda: { [BIA]: APO(['00:30', '08:30', '16:30']) }, log: { [ONTEM]: { [BIA]: { 'apo_1_16-30': R('apo_1', '16:30', '23:50', { pelo_alarme: true }, ONTEM) } } } }); await bate(page);
   v = await ver(page); assert.strictEqual(v.instr, T5_ONTEM('16:30', '23:50')); await tocar(page, 'despMedB2'); await bate(page, as('00:26')); assert.strictEqual((await ver(page)).aberto, false);
-  await desfazer(page, BIA, 'apo_1_16-30', ONTEM); await passa(page, 16000); await bate(page, as('01:05')); v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.som], [BIA + '__apo_1_00-30', T2, true]);
+  // o ouvinte caiu (o acesso caiu): a resposta que depende do registro de ontem volta a ouvir
+  await page.evaluate(() => medOntemFichaDesligar()); await passa(page, 16000); assert.strictEqual(await page.evaluate((d) => __banco.ouvintesEm('auaulandia/medicacao-log/' + d), ONTEM), 1);
+  await desfazer(page, BIA, 'apo_1_16-30', ONTEM); await passa(page, 1000); await bate(page, as('01:05')); v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.som], [BIA + '__apo_1_00-30', T2, true]);
 });
 
 prova('F4', 'QA132-03 e QA132-05 (MQ4): a dose de ONTEM dada pelo alarme de outro aparelho, depois que este já leu o registro de ontem, avisa na de hoje — de madrugada, de manhã e a qualquer hora, também com o alarme já aberto; desfeita, a ordem de dar volta; o ouvinte é um por ficha e o do dia anterior é desligado', async () => {
@@ -843,6 +845,9 @@ prova('F4', 'QA132-03 e QA132-05 (MQ4): a dose de ONTEM dada pelo alarme de outr
   await cena(page, as('07:55', HOJE, 5), { agenda: { [BIA]: APO(['08:00', '20:00']) } }); await bate(page); assert.strictEqual((await ver(page)).instr, T1);
   await outroDeu(page, BIA, 'apo_1_20-00', R('apo_1', '20:00', '07:56', { pelo_alarme: true }), ONTEM); await bate(page, as('07:56', HOJE, 30)); let v = await ver(page); assert.deepStrictEqual([v.instr, v.b2], [T5_ONTEM('20:00', '07:56'), NAO_VOU]);
   await desfazer(page, BIA, 'apo_1_20-00', ONTEM); await bate(page, as('07:57')); v = await ver(page); assert.deepStrictEqual([v.instr, v.b2, v.som], [T1, ADIAR, true]);
+  // a de ontem dada NESTE aparelho e desfeita antes de outra leitura: a marca sai, e o alarme não cita uma dose que ninguém deu
+  await page.evaluate(() => { const it = MED_AGENDA_TODOS.find((x) => x.horario === '20:00'); fecharDespertadorMed(); mostrarDespertadorMed(it, 'apo_1_20-00', '2026-12-29'); }); await tocar(page, 'despMedB1'); await bate(page, as('07:57', HOJE, 20)); assert.ok(/ de ontem deste remédio foi dada às 07:57/.test((await ver(page)).instr));
+  await desfazer(page, BIA, 'apo_1_20-00', ONTEM); await bate(page, as('07:57', HOJE, 40)); assert.strictEqual((await ver(page)).instr, T1);
   // pela ficha, a de ontem não avisa (fora do escopo, como antes)
   await outroDeu(page, BIA, 'apo_1_20-00', R('apo_1', '20:00', '07:57'), ONTEM); await bate(page, as('07:58')); assert.strictEqual((await ver(page)).instr, T1);
   const ouve = (d) => page.evaluate((x) => __banco.ouvintesEm('auaulandia/medicacao-log/' + x), d);
