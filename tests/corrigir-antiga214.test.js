@@ -742,9 +742,10 @@ for (const c of Object.keys(FOI)) for (const r of ['nua', 'feita']) prova('V4-ja
   await poe(page, 'auaulandia/estadias/-N1', Object.assign(await estadia(page, '-N1'), FOI[c])); const ag = JSON.stringify(await ler(page, NO)), v = await soORecado(page, 'Sim');
   salvou(v); naoDiz(v, /om estas datas/); assert.deepStrictEqual([(await estadia(page, '-A1')).entrada, JSON.stringify(await ler(page, NO)) === ag], [HOJE, true]);
 });
-prova('V4-marca', 'a pergunta que voltou por causa das datas não passa para a hospedagem aberta depois: o ✎ Corrigir da de agora, terminada em outro aparelho, é recusado como sempre', async () => {
+for (const porta of ['busca', 'botao']) prova('V4-marca-' + porta, 'a pergunta que voltou por causa das datas não passa para a hospedagem aberta depois (' + porta + '): o ✎ Corrigir da de agora, terminada em outro aparelho, é recusado como sempre', async () => {
   const page = await abrir(casa({ '-A1': reservaNua('Não', AMANHA), '-N1': SAIU() })); await corrigir(page, P.bidu, '-A1'); await perguntou(page, { e: HOJE });
-  await corrigir(page, P.bidu, '-N1'); await poe(page, 'auaulandia/estadias/-N1/status', 'finalizada'); const antes = await tudoIgual(page), v = await soORecado(page, 'Não');
+  if (porta === 'busca') await corrigir(page, P.bidu, '-N1'); else { await av(page, () => { ciCorrigirExistente('-N1'); }); await vai(page, 4); }   // o botão «✎ Corrigir informação errada» abre sem buscar o FILHOt de novo
+  await poe(page, 'auaulandia/estadias/-N1/status', 'finalizada'); const antes = await tudoIgual(page), v = await soORecado(page, 'Não');
   assert.strictEqual(await tudoIgual(page), antes, JSON.stringify(v)); diz(v, T.acabou);
 });
 
