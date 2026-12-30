@@ -11,7 +11,7 @@
 //   PROVAS=V node tests/alarme-uma-dose213.test.js        (as puras, 1 segundo)
 //   PROVAS=A node tests/alarme-uma-dose213.test.js        (A já dado e fechado · B a dose da hora e a fila · C a senha · D de quem é e o
 //                                                          tamanho · E outro aparelho, a virada e o recarregar · F e G volta 2 · H volta 3: o toque
-//                                                          sem registro · W os caminhos do QA — uma parte por vez)
+//                                                          sem registro; H10 a H13 volta 4 · W os caminhos do QA — uma parte por vez)
 //   APP213=/outro/index.html node tests/…                 (a mesma prova em outra cópia: o master, um mutante)
 //   FUSO=UTC (o fuso do aparelho; por padrão, o do TZ, e sem TZ, America/Sao_Paulo)
 
@@ -75,8 +75,8 @@ const ADIAR = 'ADIAR 5 min', NAO_VOU = 'Entendi — não vou dar', ENTENDI = 'En
 const PURAS = ['zHojeISO', 'magDoseId', 'medHoraHHMM', 'medMinutosDe', 'minutosAte', 'medDoseValendo', 'medDoseTsNoDia', 'medOntemTeto', 'medAtrasoTexto', 'medDiaAnterior', 'medDiaSeguinte', 'medRotuloDia',
   'medLogDaBatida', 'medUmaPorVez', 'medHoraTs', 'medTxHoras', 'medTxDuasDoses', 'medTxJaDada', 'medTxSemRegistro', 'medGrupoDaDose', 'medFilaEscolher', 'medDespTextos', 'medTardiaMarcar', 'medTardiaDoLog', 'medTardiaPerto', 'medTardiaAviso',
   'medRegistradaPerto', 'medNaoDarFeito', 'medCausa'];
-// as da volta 3 (não existem na versão de antes: lá a prova falha pelo que o alarme diz, e não por falta da função)
-const TOCOU = ['medTocouLer', 'medTocouGuardar', 'medTocouMarcar', 'medTocouTirar', 'medTocouRever', 'medTocouDaDose', 'medTocouTarde', 'medTxTocou'].filter((n) => new RegExp('\\n  function ' + n + '\\(').test(html));
+// as da volta 3, e a medLogPorConfirmar da volta 4 (não existem na versão de antes: lá a prova falha pelo que o alarme diz, e não por falta da função)
+const TOCOU = ['medTocouLer', 'medTocouGuardar', 'medTocouMarcar', 'medTocouTirar', 'medTocouRever', 'medTocouDaDose', 'medTocouTarde', 'medTxTocou', 'medLogPorConfirmar'].filter((n) => new RegExp('\\n  function ' + n + '\\(').test(html));
 let V = null;
 function mundoV(troca) {
   if (V && !troca) return V;
@@ -84,7 +84,7 @@ function mundoV(troca) {
   vm.createContext(ctx);
   const src = [
     'var __agora=0; var __RD=Date; function relogio(ms){ __agora=ms; } Date=function(){ var a=Array.prototype.slice.call(arguments); if(!a.length) return new __RD(__agora); return new (Function.prototype.bind.apply(__RD,[null].concat(a)))(); }; Date.now=function(){ return __agora; }; Date.prototype=__RD.prototype;',
-    'var MED_AGENDA_TODOS=[], despMedSnooze={}, despMedSnoozePend={}, despMedOntemPend={}, __medGravando=null, __ls={}, localStorage={getItem:function(k){ return k in __ls ? __ls[k] : null; }, setItem:function(k,v){ __ls[k]=String(v); }};',
+    'var MED_AGENDA_TODOS=[], despMedSnooze={}, despMedSnoozePend={}, despMedOntemPend={}, __medGravando=null, __medProvisorias={}, __ls={}, localStorage={getItem:function(k){ return k in __ls ? __ls[k] : null; }, setItem:function(k,v){ __ls[k]=String(v); }};',
     linhaDe(/\n  const DESP_ANTES_MIN=5;/).replace('const', 'var'),
     linhaDe(/\n  var MED_GESTAO=[^\n]*/), linhaDe(/\n  var MED_ATRASADA_MIN=[^\n]*/), linhaDe(/\n  var MED_ONTEM_TETO_MS=[^\n]*/), linhaDe(/\n  var MED_ONTEM_BEIRA_MS=[^\n]*/),
     linhaDe(/\n  var MED_TX_PASSOU=[^\n]*\n[^\n]*/), linhaDe(/\n  var __medTardia=\{\}[^\n]*/), linhaDe(/\n  var MED_LOG_BATIDA=[^\n]*/), linhaDe(/\n  var MED_NAO_VOU_DAR_TX=[^\n]*/), TOCOU.length ? linhaDe(/\n  var MED_TOQUES_KEY=[^\n]*/) : 'var __medTocou={};',
@@ -1171,6 +1171,73 @@ for (const [id, w, h] of [['H7', 360, 640], ['H8', 375, 667], ['H9', 1366, 768]]
     }
   });
 }
+
+// ================================================================== H10 a H13 — volta 4 (QA132-16): a mesma dose registrada por outra porta, e essa gravação também por confirmar
+// O «Dei agora» da ficha de verdade, com os dois toques dele, e o alarme tocando por cima (o mesmo registro que a tela Medicação chama).
+const naFicha = async (page, hora) => {
+  await page.evaluate(() => abrirPlantao(hospedes.findIndex((h) => h.nome === 'Bia Teste'))); await assentar(page); await passa(page, 1500);
+  const b = page.locator(`#magHoje button[onclick*="registrarDoseAgendada('apo_1','${hora}'"]`); assert.strictEqual(await b.count(), 1, 'o «Dei agora» da das ' + hora);
+  for (let i = 0; i < 2; i += 1) { await b.evaluate((e) => e.scrollIntoView({ block: 'end', behavior: 'instant' })); await b.tap({ timeout: 4000 }); await assentar(page); }
+};
+// pela tela Medicação (urg29MedRegistrarConfirmado): o mesmo registro, com o dia e sem ser pelo alarme. A ficha do plantão da noite não mostra a das 08:00
+const pelaTela = (page, hora, dia) => page.evaluate(([k, h, d]) => registrarDoseAgendadaGlobal({ key: k, itemId: 'apo_1', nome: 'Apoquel Teste', q: '1', u: 'comprimido', horario: h, hospNome: 'Bia Teste' }, 'apo_1_' + h.replace(':', '-'), d || undefined), [BIA, hora, dia || '']).then(() => assentar(page));
+const perdeNoAlarme = async (page, hora, c) => { await cena(page, as(hora), c); await bate(page); await semInternet(page); await tocar(page, 'despMedB1'); await responde(page, 'cai', 'disconnect'); assert.deepStrictEqual(await toques(page), [1, 1]); await passa(page, 1500); };
+const NOITE = { agenda: { [BIA]: APO(['19:00', '23:00']) } }, T17_N = 'A dose das 19:00 deste remédio foi dada às 21:30, muito perto desta. Fale com a Gestão (Márcia) antes de dar.';
+
+prova('H10', 'QA132-16 (a O5c do QA): com o T17 na tela, a anterior registrada pela ficha ou pela tela Medicação, ainda sem internet — o T17 continua enquanto o banco não confirma e depois que a gravação se perde; confirmada, o toque sai e vale o registro, um só', async () => {
+  const page = await pagina('p');
+  for (const [rot, c, antes, seg, depois, sk, t17, porta] of [['ficha', NOITE, '21:30', '22:55', '22:56', '23-00', T17_N, () => naFicha(page, '19:00')], ['Medicação', DUAS, '19:50', '19:55', '19:56', '20-00', T17('19:50'), () => pelaTela(page, '08:00', HOJE)]]) {
+    for (const modo of ['disconnect', 'permission_denied', 'ok']) {
+      const r = rot + ', ' + modo + ': ', olha = async (q) => { const v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.b2, v.som], [BIA + '__apo_1_' + sk, t17, ADIAR, true], r + q); assert.deepStrictEqual(await toques(page), [1, 1], r + q); };
+      await perdeNoAlarme(page, antes, c); await bate(page, as(seg, HOJE, 5)); await olha('o T17');
+      await semInternet(page); await page.clock.setSystemTime(as(depois)); await porta(); assert.strictEqual(await page.evaluate(() => __fila.length), 1, r + 'a gravação saiu'); await bate(page, as(depois, HOJE, 30)); await olha('por confirmar'); await passa(page, 25000); await bate(page); await olha('ainda por confirmar');
+      if (modo !== 'ok') { await responde(page, 'cai', modo); await olha('perdida, antes da batida'); await bate(page, as(depois.replace(/\d$/, '8'))); await olha('perdida'); assert.deepStrictEqual(await doses(page, BIA), {}); assert.strictEqual(await page.evaluate(() => __alertas.length), 1, r + 'a tela diz que não registrou'); continue; }
+      await responde(page, 'ok'); await bate(page, as(depois.replace(/\d$/, '8'))); const v = await ver(page), d = await doses(page, BIA); assert.deepStrictEqual([v.sk, v.b2, await toques(page), Object.keys(d).length], [BIA + '__apo_1_' + sk, ADIAR, [0, 0], 1], r); assert.ok(/^A das \d\d:00 foi registrada às \d\d:56\. Se foi dada há pouco, fale/.test(v.instr), r + v.instr);
+    }
+  }
+});
+
+prova('H11', 'QA132-16 (a O5a do QA): a mesma dose, tocada no alarme e depois na ficha, as duas sem internet — o T16 continua com som enquanto a da ficha está por confirmar e depois que ela se perde; o toque no alarme não diz «já foi registrada»; confirmada, o alarme fecha e não volta', async () => {
+  const page = await pagina('p'), t16 = async (q, hora) => { const v = await ver(page); assert.deepStrictEqual([v.aberto, v.instr, v.som, v.b2, v.dei], [true, T16(hora || '08:02'), true, ADIAR, true], q); assert.deepStrictEqual(await toques(page), [1, 1], q); };
+  for (const modo of ['disconnect', 'permission_denied', 'ok']) {
+    await perdeNoAlarme(page, '08:02', DUAS); await semInternet(page); await page.clock.setSystemTime(as('08:03')); await naFicha(page, '08:00'); assert.strictEqual(await page.evaluate(() => __fila.length), 1, 'a gravação da ficha saiu');
+    await bate(page, as('08:03', HOJE, 30)); await t16(modo + ': por confirmar'); await tocar(page, 'despMedB2'); await bate(page, as('08:09')); await t16(modo + ': voltou do ADIAR');
+    if (modo === 'ok') { await responde(page, 'ok'); await bate(page, as('08:09', HOJE, 30)); await bate(page, as('08:10')); assert.deepStrictEqual([(await ver(page)).som, await toques(page), (await doses(page, BIA))['apo_1_08-00'].quem], [false, [0, 0], 'Ana Plantão Teste']); continue; }
+    await responde(page, 'cai', modo); await bate(page, as('08:10')); await t16(modo + ': perdida'); await bate(page, as('08:40')); await t16(modo + ': 30 minutos depois'); assert.deepStrictEqual(await doses(page, BIA), {});
+    await passa(page, 1500); await tocar(page, 'despMedB1'); assert.deepStrictEqual([Object.keys(await doses(page, BIA)), await toques(page)], [['apo_1_08-00'], [0, 0]], 'um toque novo registra');
+  }
+  // a ficha por confirmar e, só então, o toque no alarme da mesma dose: nada está registrado, e o toque fica
+  await cena(page, as('08:02'), DUAS); await bate(page); await semInternet(page); await pelaTela(page, '08:00'); await tocar(page, 'despMedB1'); let v = await ver(page);
+  assert.deepStrictEqual([v.extra, v.som, await toques(page), await page.evaluate(() => __cartazes.filter((x) => /JÁ FOI/.test(x)).length)], [T9, true, [1, 1], 0]); await bate(page); await t16('a ficha primeiro'); await responde(page, 'cai', 'disconnect'); await bate(page, as('08:03')); await t16('a ficha primeiro, perdida');
+});
+
+prova('H12', 'QA132-16 (a O5b do QA): o app recarregado com a gravação da ficha por confirmar — ela se perde, o T16 e o T17 continuam, e nada é gravado sozinho', async () => {
+  const page = await pagina('r'), reabre = async (quando, c) => { await page.reload(); await montar(page, CASA); await cena(page, quando, Object.assign({ recarregado: true }, c)); await bate(page); };
+  await perdeNoAlarme(page, '08:02', DUAS); await semInternet(page); await naFicha(page, '08:00'); await bate(page, as('08:03')); await reabre(as('08:04'), DUAS);
+  let v = await ver(page); assert.deepStrictEqual([v.instr, v.som, v.b2, await toques(page)], [T16('08:02'), true, ADIAR, [1, 1]]);
+  await perdeNoAlarme(page, '21:30', NOITE); await bate(page, as('22:55', HOJE, 5)); await semInternet(page); await page.clock.setSystemTime(as('22:56')); await naFicha(page, '19:00'); await bate(page, as('22:56', HOJE, 30)); await reabre(as('22:57'), NOITE);
+  v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.som, v.b2, await toques(page)], [BIA + '__apo_1_23-00', T17_N, true, ADIAR, [1, 1]]);
+  assert.deepStrictEqual(await page.evaluate(() => __banco.log.gravacoes.filter((g) => /medicacao-log/.test(g.path)).length), 0, 'nenhuma gravação sozinha');
+});
+
+prova('H13', 'QA132-16, os cruzamentos: a ficha encontra a gravação do alarme por confirmar (T17, e nunca o T5 com «Entendi»); o toque antigo com a ficha tarde por confirmar mostra o T14, e não manda dar; sem toque no alarme, a ficha continua como antes; na virada, a de ontem confirmada pela ficha tira o toque', async () => {
+  const page = await pagina('p'); await cena(page, as('19:50'), DUAS); await bate(page); await semInternet(page); await tocar(page, 'despMedB1'); await passa(page, 21000);
+  await page.clock.setSystemTime(as('19:52')); await pelaTela(page, '08:00'); for (const s of [5, 35]) { await bate(page, as('19:55', HOJE, s)); const v = await ver(page); assert.deepStrictEqual([v.instr, v.b2, v.som, await toques(page)], [T17('19:50'), ADIAR, true, [1, 1]], 'a do alarme por confirmar'); }
+  await responde(page, 'cai', 'disconnect'); await bate(page, as('19:56')); let v = await ver(page); assert.deepStrictEqual([v.instr, v.b2], [T17('19:50'), ADIAR], 'perdida');
+  // tocada às 08:05 (longe da seguinte) e registrada pela ficha às 19:50, ainda por confirmar
+  await perdeNoAlarme(page, '08:05', DUAS); await page.clock.setSystemTime(as('19:50')); await semInternet(page); await pelaTela(page, '08:00'); await bate(page, as('19:55', HOJE, 5)); v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.b2, await toques(page)], [BIA + '__apo_1_20-00', T14, ADIAR, [1, 1]]);
+  await responde(page, 'ok'); await bate(page, as('19:56')); assert.deepStrictEqual([(await ver(page)).instr, await toques(page)], [T14, [0, 0]]);
+  // sem toque no alarme: por confirmar, o T14; perdida, o T3 (limite aceito na story), e nenhum toque é criado
+  await cena(page, as('19:50'), DUAS); await semInternet(page); await pelaTela(page, '08:00'); await bate(page, as('19:55', HOJE, 5)); assert.deepStrictEqual([(await ver(page)).instr, await toques(page)], [T14, [0, 0]]); await responde(page, 'cai', 'disconnect'); await bate(page, as('19:56')); assert.deepStrictEqual([(await ver(page)).instr, await toques(page)], [T3, [0, 0]]);
+  // a mesma dose, só pela ficha e por confirmar: o alarme dela não manda dar de novo logo depois do «Dei agora»
+  await cena(page, as('08:02'), SO8); await bate(page); await semInternet(page); await pelaTela(page, '08:00'); for (const s of [30, 58]) { await bate(page, as('08:02', HOJE, s)); v = await ver(page); assert.ok(!v.som && v.instr !== T1, 'por confirmar, sem toque: ' + JSON.stringify([v.som, v.instr])); }
+  // confirmada, a gravação deixa de estar por confirmar
+  await responde(page, 'ok'); assert.deepStrictEqual(await page.evaluate(() => Object.keys(__medProvisorias)), [], 'nada por confirmar');
+  // na virada: a das 16:30 de ontem, tocada às 23:50 e perdida, registrada às 00:26 no dia dela
+  const Q8 = { agenda: { [BIA]: APO(['00:30', '08:30', '16:30']) } }, toqueDeOntem = () => page.evaluate(([k, ts]) => medTocouMarcar({ key: k, itemId: 'apo_1', horario: '16:30' }, 'apo_1_16-30', '2026-12-29', { ts, quem: 'Ana Plantão Teste' }), [BIA, as('23:50', ONTEM)]);
+  await cena(page, as('00:24'), Q8); await toqueDeOntem(); await bate(page, as('00:25', HOJE, 5)); await semInternet(page); await page.clock.setSystemTime(as('00:26')); await pelaTela(page, '16:30', ONTEM); await bate(page, as('00:26', HOJE, 30)); v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.b2, await toques(page)], [BIA + '__apo_1_00-30', T5_ONTEM('16:30', '23:50'), ADIAR, [1, 1]], 'a de ontem por confirmar');
+  await responde(page, 'ok'); await bate(page, as('00:27')); assert.deepStrictEqual([await toques(page), Object.keys(await doses(page, BIA, ONTEM))], [[0, 0], ['apo_1_16-30']], 'a de ontem confirmada');
+});
 
 // ================================================================== W — os caminhos do QA (volta 2, QA132-13): pegam os defeitos RQ1, RQ4 e RQ5
 prova('W11', 'três sem registro, a das 20:00 dada em outro aparelho: as DUAS anteriores avisam (T4), uma de cada vez', async () => {

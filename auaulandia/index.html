@@ -25040,9 +25040,11 @@ return { criar };
       // 6.58 (AC1.8): a dose ANULADA é registrada de novo; a anulação (o registro inteiro de antes) fica
       // guardada dentro da dose nova, em `anteriores` — nunca é sobrescrita.
       _regGravado=(atual && atual.anulada)?Object.assign({}, reg, {anteriores:medDoseAnteriores(atual)}):reg;
+      if(!op) medProvisoriaPor(_diaLog, it.key, doseId, reg.ts);   // 6.132, volta 4 (QA132-16): fora do alarme, a gravação por confirmar também não tira o «Dei o remédio» lembrado
       return _regGravado;
     }).then(function(res){
       const jaTinha=res&&res.snapshot?res.snapshot.val():null;
+      if(!op){ medProvisoriaTirar(_diaLog, it.key, doseId, reg.ts); if(res && res.committed) medTocouTirar(_diaLog+'|'+it.key+'|'+doseId); }   // confirmada pelo banco: vale o registro
       // 6.132: pelo alarme, sem registro de ninguém no nó (gravação recusada), ou só com o deste aparelho que o banco ainda não
       // confirmou: nada foi registrado agora. O alarme diz, e o som volta; não é «já foi registrada».
       if(op && !(res && res.committed) && (!jaTinha || medProvisoriaMinha(_diaLog, it.key, doseId, jaTinha))){ op.falhou(); return; }
@@ -25131,6 +25133,7 @@ return { criar };
       }
       if(typeof carregarMedAtrasadaGestora==='function') carregarMedAtrasadaGestora(); // dose registrada: some do alerta da Gestora sozinho
     }).catch(function(e){
+      if(!op) medProvisoriaTirar(_diaLog, it.key, doseId, reg.ts);   // perdida: o toque do alarme continua lembrado
       if(op){ _logFalhaGrav('dose pelo alarme '+doseId, e); op.falhou(); return; }   // 6.132: o alarme diz que não registrou, e o som volta
       alert('Erro ao registrar a dose: '+e.message);
     });
@@ -25153,7 +25156,8 @@ return { criar };
         // Assinada depois do teto em outro aparelho, quando este tentou pelo ALARME da mesma dose: a próxima dose do
         // mesmo remédio avisa (6.47, 2ª rodada). Pela ficha, não (4ª rodada, QA3-B: só o alarme marca).
         // 6.132: só se foi o ALARME de lá que registrou (`pelo_alarme`); a registrada pela ficha tem o aviso dela (T14).
-        try{ if(jaTinha && jaTinha.pelo_alarme && jaTinha.ts) medTardiaMarcar(it, doseId, _diaLog, jaTinha.ts); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
+        // A deste aparelho que o banco ainda não confirmou não marca (volta 4): o aviso dela é o do toque (T17), sem o «Entendi».
+        try{ if(jaTinha && jaTinha.pelo_alarme && jaTinha.ts && !medProvisoriaMinha(_diaLog, it.key, doseId, jaTinha)) medTardiaMarcar(it, doseId, _diaLog, jaTinha.ts); }catch(e){} /* silencioso de propósito: sem a marca, a próxima dose abre com o texto de sempre */
         if(currentHosp && medAgendaKey(currentHosp)===it.key && jaTinha && dataKeyAtual()===_diaLog){ MED_AGENDA_LOG[doseId]=jaTinha; }
         try{ renderMedAgendaHoje(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
         _fecharSeDaDose();
@@ -34968,7 +34972,7 @@ return { criar };
     if(tarde) out.atraso=' — '+medAtrasoTexto(agora-ts);
     if(u.anterior && !u.esperando){ out.instr=medTxJaDada(it.horario, u.seguinte); out.naoDar=true; out.caso='T4'; out.por=medCausa({dia:dia, key:it.key, doseId:u.seguinte.doseId, ts:u.seguinte.reg.ts}); return out; }
     var tardia=medTardiaAviso(it, dia, agora), tocadas=medTocouTarde(it), tocou=tardia ? '' : medTardiaAviso(it, dia, agora, tocadas);
-    var perto=(tardia || tocou) ? null : medRegistradaPerto(it, dia, log), antes=u.antes;
+    var perto=(tardia || tocou) ? null : (medRegistradaPerto(it, dia, log)||medRegistradaPerto(it, dia, medLogPorConfirmar(dia))), antes=u.antes;
     if(tardia){ out.instr=tardia; out.naoDar=true; out.caso='T5'; out.por=medCausa(medTardiaPerto(it, dia)); }
     else if(tocou){   // o texto do T5, sem o «Entendi»: sem registro no banco, nenhuma resposta cala a dose
       var _tc=medTardiaPerto(it, dia, tocadas); out.instr=tocou; out.caso='T17';
@@ -34976,7 +34980,7 @@ return { criar };
     }
     else if(perto){
       out.instr='A das '+perto.horario+' foi registrada às '+medHoraTs(perto.reg.ts)+'. Se foi dada há pouco, fale com '+MED_GESTAO_MARCIA+' antes de dar esta. Se foi dada na hora certa, dê esta agora.';
-      out.caso='T14';
+      out.caso='T14'; antes=antes.filter(function(x){ return x.doseId!==perto.doseId; });   // a por confirmar não é «sem registro»
     }
     if((tardia || tocou || perto) && antes.length){ out.instr+=medTxSemRegistro(antes); out.citadas=antes; }
     if(tardia || tocou || perto) return out;
@@ -35269,8 +35273,9 @@ return { criar };
   // tinha saído quando a internet caiu é recusada pela biblioteca do banco («disconnect») e não volta sozinha. O toque fica
   // lembrado desde que a gravação começa (medAlarmeRegistrar), também neste aparelho (localStorage: o app recarregado perde a
   // gravação), e SÓ AVISA: T17 na dose seguinte que está perto, T16 na mesma dose. Não conta como dose dada, não para o som, não
-  // tira a dose da fila e nunca é gravado de novo sozinho. Sai quando a dose dele aparece registrada, por qualquer porta
-  // (medTardiaDoLog), ou quando o dia dele é anterior a ontem; a gravação que falhou NÃO o tira.
+  // tira a dose da fila e nunca é gravado de novo sozinho. Sai quando o banco CONFIRMA a dose dele, por qualquer porta (o alarme, a
+  // ficha, a tela Medicação ou outro aparelho: medTardiaDoLog), ou quando o dia dele é anterior a ontem; a gravação que falhou, ou
+  // que ainda está por confirmar, NÃO o tira (volta 4, QA132-16).
   //   __medTocou: {'dia|ficha|dose': {dia, key, itemId, doseId, horario, ts, quem}}; um toque novo na mesma dose substitui o anterior.
   var MED_TOQUES_KEY='zeluz_med_toques', __medTocou=medTocouLer();
   function medTocouLer(){
@@ -42398,7 +42403,8 @@ return { criar };
   //   __medToque: o «Dei o remédio» tocado com o celular trancado, guardado até a senha (MED_TOQUE_MS).
   //   __medGravando: o «Dei o remédio» que ainda não terminou (falta o nome, ou a resposta do banco).
   //   __medProvisorias: as gravações deste aparelho que o banco ainda não confirmou (o registro em memória já as mostra), pelo
-  //     `ts` de cada toque (`tss`): sem internet, o segundo toque encontra o primeiro na fila, e não «outra pessoa já deu».
+  //     `ts` de cada toque (`tss`): sem internet, o segundo toque encontra o primeiro na fila, e não «outra pessoa já deu». Desde a
+  //     volta 4, também as da ficha e da tela Medicação.
   var __medAviso=null, __medTroca=null, __medTrocaEm=0, __medDedoEm=0, __medExtra=null, __medToque=null, __medGravando=null, __medProvisorias={}, __medSumiu=null, __medLendoDesde=0;
   var MED_TOQUE_MS=60*1000, MED_GRAVAR_MS=20*1000, MED_AVISO_MIN_MS=20*1000;
   var MED_TX_NAO_GRAVOU='A dose NÃO foi registrada. Se você deu o remédio, toque de novo em «Dei o remédio».',
@@ -42412,13 +42418,23 @@ return { criar };
   function medTelaLivre(){ return !medAlarmeAtivo() && !(medAvisoNaTela() && __medAviso.tipo==='fechou' && Date.now()-__medAviso.em<MED_AVISO_MIN_MS); }
   // A dose gravada por este aparelho que o banco ainda não confirmou não é «já dada»: sem internet, o alarme se calaria por ela.
   function medProvisoriaMinha(dia, key, doseId, reg){ var p=__medProvisorias[dia+'|'+key+'|'+doseId]; return !!(p && reg && p.tss[Number(reg.ts)]); }
+  function medProvisoriaPor(dia, key, doseId, ts){ var k=dia+'|'+key+'|'+doseId, p=__medProvisorias[k]||(__medProvisorias[k]={dia:dia, key:key, doseId:doseId, tss:{}}); p.tss[Number(ts)]=1; }
+  function medProvisoriaTirar(dia, key, doseId, ts){ var k=dia+'|'+key+'|'+doseId, p=__medProvisorias[k]; if(p){ delete p.tss[Number(ts)]; if(!Object.keys(p.tss).length) delete __medProvisorias[k]; } }
+  // Só a dose com o toque do alarme lembrado (a gravação do alarme sempre tem). Sem ele, a da ficha por confirmar conta como
+  // registrada neste aparelho, como sempre: a seguinte abre com o T14.
   function medLogSemProvisorias(log, dia){
     log=log||{}; var out=log;
     Object.keys(__medProvisorias).forEach(function(k){
-      var p=__medProvisorias[k], r=(log[p.key]||{})[p.doseId]; if(p.dia!==dia || !r || !p.tss[Number(r.ts)]) return;
+      var p=__medProvisorias[k], r=(log[p.key]||{})[p.doseId]; if(p.dia!==dia || !r || !p.tss[Number(r.ts)] || !__medTocou[k]) return;
       if(out===log) out=Object.assign({}, log);
       out[p.key]=Object.assign({}, out[p.key]); delete out[p.key][p.doseId];
     });
+    return out;
+  }
+  // As que estão por confirmar, no formato do registro do dia: a da ficha, tarde e perto da seguinte, continua no T14 (medDespTextos).
+  function medLogPorConfirmar(dia){
+    var out={};
+    Object.keys(__medProvisorias).forEach(function(k){ var p=__medProvisorias[k]; if(p.dia===dia) (out[p.key]||(out[p.key]={}))[p.doseId]={ts:Math.max.apply(null, Object.keys(p.tss).map(Number))}; });
     return out;
   }
   function medLogDaBatidaGuardar(lido, dia){
@@ -42783,7 +42799,7 @@ return { criar };
       prazo(MED_GRAVAR_MS);   // sem resposta do banco: o som volta. A gravação continua na fila e, confirmada, vira «Já dado»
       // O dia em que o alarme abriu (6.47, crítica C1), não o da tela agora.
       registrarDoseAgendadaGlobal(it, doseId, dia, {pelo_alarme:true,
-        gravando:function(reg){ meu=Number(reg.ts); medTocouMarcar(it, doseId, dia, reg); var p=__medProvisorias[chave]||(__medProvisorias[chave]={dia:dia, key:it.key, doseId:doseId, tss:{}}); p.tss[meu]=1; },
+        gravando:function(reg){ meu=Number(reg.ts); medTocouMarcar(it, doseId, dia, reg); medProvisoriaPor(dia, it.key, doseId, meu); },
         ok:function(reg){
           delete __medProvisorias[chave]; medTocouTirar(chave);
           var tarde=(__medGravando!==g); if(!tarde) __medGravando=null;
@@ -42793,7 +42809,7 @@ return { criar };
         },
         jaFeita:function(){ delete __medProvisorias[chave]; medTocouTirar(chave); if(__medGravando===g) __medGravando=null; },
         // o toque continua lembrado (medTocouMarcar): alguém disse que deu
-        falhou:function(){ var p=__medProvisorias[chave]; if(p){ delete p.tss[meu]; if(!Object.keys(p.tss).length) delete __medProvisorias[chave]; } falhou(); }});
+        falhou:function(){ medProvisoriaTirar(dia, it.key, doseId, meu); falhou(); }});
     };
     if(!op.posto && medNomeDoTurno()){ gravar(); return; }
     // Falta o nome de uma pessoa (login de posto): pergunta e registra em seguida. Cancelou, ou demorou mais que o toque vale: nada.
