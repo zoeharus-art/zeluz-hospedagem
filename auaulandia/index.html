@@ -85001,6 +85001,24 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(P.correcao) P.correcao.diff=(P.correcao.diff||[]).filter(function(t){ return !/^Medicação (REMOVIDA|NOVA|em uso):/.test(t); });
     return 'fora';
   }
+  // QA6135V1-01: a hospedagem que ainda não passou pelo check-in (aba Hóspedes, pernoite da Recepção) e é salva sem a pergunta do remédio
+  // CONTINUA sem check-in: a resposta que ela traz é cópia da última vez, e na chegada a pergunta tem de voltar, com o alarme aguardando. Por isso
+  // nada do que medEstadiaPassouCheckin lê é gravado: o histórico vai para `correcoesSemCheckin`, quem assinou vai dentro dele, e a comida que
+  // mudou entra em `alteracoes`, como no «Mudar comida e remédio» (é de lá que a data da comida sai). `up`: o que o Salvar ia gravar.
+  function ciUpSemCheckin(up, antes, quem, motivo){
+    var h=up.correcoes, assinou={}, de=mcrComidaDe({ficha:antes.ficha}), para=mcrComidaDe({ficha:up.ficha});
+    delete up.correcoes; delete up.checkinFeito; up._ultimaEdicao=null;
+    ['assinatura', 'assinado_por', 'entregaSemTutor'].forEach(function(k){ if(k in up){ assinou[k]=up[k]; delete up[k]; } });
+    if(h){ up.correcoesSemCheckin=h; if(Object.keys(assinou).length) h[h.length-1].assinou=assinou; }
+    if(ciPlanoChave(de)!==ciPlanoChave(para)) up['alteracoes/'+mcrNovoId('a')]=mcrLimpo({quando:Date.now(), quem:quem, motivo:motivo, via:'checkin',
+      frases:['Alimentação: '+ciAlimDiff((antes.ficha||{}).alim, (up.ficha||{}).alim).join('; ')], comida:{antes:mcrComidaRastro(de), depois:mcrComidaRastro(para), ficha:!ciComidaSoDestaVez(antes)}});
+    return up;
+  }
+  // PURA: o histórico inteiro da hospedagem, do mais velho para o mais novo: o de antes do check-in e o de depois.
+  function ciHistoricoDe(e){
+    var L=function(v){ return Array.isArray(v)?v:[]; }, a=L(e&&e.correcoes), b=L(e&&e.correcoesSemCheckin);
+    return b.length?b.concat(a).sort(function(x, y){ return (Number((x||{}).quando)||0)-(Number((y||{}).quando)||0); }):a;
+  }
   // Todo «não salvou» fica registrado com o motivo (a recusa e a desistência). P: o pacote do Salvar, quando a tela pode já ser de outro.
   function ciNaoSalvou(porque, P){
     var h=(P&&P.hosp)||ciHosp||{};
@@ -87655,7 +87673,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // A lista das correções da estadia (correcoes), da mais nova para a mais antiga, fechada, com o antes → depois e
   // «Começar a correção por esta versão». origem: 'checkin' (o quadro do Check-in) ou 'hosp' (o cartaz da 6.53).
   function ciCorrecoesHTML(e, origem, id){
-    var C=Array.isArray(e&&e.correcoes)?e.correcoes:[];
+    var C=ciHistoricoDe(e);
     if(!C.length) return '';
     var fn=(origem==='hosp')?'hospCorrigirPelaVersao':'ciCorrigirPelaVersao';
     var itens=C.map(function(c, i){ return {c:c||{}, i:i}; }).reverse().map(function(x){
@@ -87684,7 +87702,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var tela=CI_TELA;
     var s=await DB.ref('auaulandia/estadias/'+id).once('value'), e=(s&&s.val&&s.val())||{};
     if(tela!==CI_TELA) return null;   // 6.131 (item 5)
-    var c=(Array.isArray(e.correcoes)?e.correcoes:[])[idx];
+    var c=ciHistoricoDe(e)[idx];
     if(!c || !c.antes){ zAlertao('NÃO ACHEI ESTA VERSÃO', ['A correção pode ter mudado em outro aparelho. Feche e abra de novo.'], {botao:'Entendi'}); return null; }
     var quando=c.quando?carimboBR(c.quando):'sem data';
     if(ciTelaTemMudanca() && !await zPergunta('Trocar o que está na tela?', ['O que está na tela e não foi salvo será trocado pela versão de '+quando+'. Continuar?'],
@@ -87694,7 +87712,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   }
   // Aplica na tela o «antes» de uma correção (depois que o ✎ Corrigir carregou a estadia de agora). Devolve {motivo, notas}.
   async function ciVersaoAplicar(e, versao){
-    var c=(Array.isArray(e.correcoes)?e.correcoes:[])[versao.idx]||{}, a=c.antes||{}, notas=[];
+    var c=ciHistoricoDe(e)[versao.idx]||{}, a=c.antes||{}, notas=[];
     var est=Object.assign({}, e, {entrada:(a.entrada!==undefined?a.entrada:e.entrada), saida:(a.saida!==undefined?a.saida:e.saida), ficha:(a.ficha||e.ficha||{})});
     delete est.pertences;
     var tela=CI_TELA;
@@ -89421,10 +89439,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(!antes){ ciNaoConferiu(P); return; }   // 6.135: sem saber como ela está no banco, nada é gravado
     if(P.hosp && modo!=='novo' && !ciEstadiaEhDe(antes, H)){ ciEstadiaDeOutro(P); return; }   // 6.131 (item 1): a última barreira
     // 6.135: a hospedagem que não é a de agora é salva sem tocar no remédio (nem no dela, nem no de hoje)
-    if(modo==='novo' && P.medFora){ __ciTravar(false); CI_GRAVANDO=null; ciNaoSalvou('o check-in novo ainda não tem a resposta do remédio', P); if(_mesma()) ciMedPerguntar(); else zAlertao('ABRA O CHECK-IN DE NOVO', [ciTelaFicou(P)], {botao:'Entendi'}); return; }
+    if(modo==='novo' && P.medFora){ __ciTravar(false); CI_GRAVANDO=null; if(st && _mesma()) st.textContent=''; ciNaoSalvou('o check-in novo ainda não tem a resposta do remédio', P); if(_mesma()) ciMedPerguntar(); else zAlertao('ABRA O CHECK-IN DE NOVO', [ciTelaFicou(P)], {botao:'Entendi'}); return; }
     const _deAgora=(P.hosp && modo!=='novo')?await ciConferirDeAgora(estadiaId, antes, P):'';
     if(_deAgora==='recusou') return;
-    const _fora=(_deAgora==='fora');
+    const _fora=(_deAgora==='fora'), _semCi=_fora && !medEstadiaPassouCheckin(antes);   // QA6135V1-01: ela continua sem check-in (ciUpSemCheckin)
+    const _hist=_semCi?antes.correcoesSemCheckin:antes.correcoes;
     ciManterGravado(P, antes);   // 6.131 (item 8)
     banhoSaidaNaGravacao(modo, dados, antes, (P.spaAbriu!==undefined)?P.spaAbriu:CI_SPA_ABRIU);   // 6.52: o banho de saída do banco fica se a tela não o mudou (M1); a hora leva o dia (BS3)
     const ops=[]; let ref=null, novosItens=[];
@@ -89517,7 +89536,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         ops.push(DB.ref('auaulandia/estadias/'+estadiaId+'/conferencia').update({ ultima_solucao:_sol }));
       }
       // A estadia só é regravada DEPOIS da pergunta "quem recebeu" (QA42).
-      const hist=Array.isArray(antes.correcoes)?antes.correcoes.slice():[];
+      const hist=Array.isArray(_hist)?_hist.slice():[];
       hist.push({ quando:Date.now(), quem:(P.correcao&&P.correcao.quem)||quemSou(),
                   motivo:(P.correcao&&P.correcao.motivo)||'', mudou:((P.correcao&&P.correcao.diff)||[]).concat(ciMedFrasesDaRegua(P)),
                   antes:{ ficha:antes.ficha||{}, medicacao:antes.medicacao||[], pertences:antes.pertences||[], entrada:antes.entrada||'', saida:antes.saida||'' } });   // 6.66 (AC4.2): os pertences de antes, sempre
@@ -89541,6 +89560,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // SUBSTITUIR troca também quem assinou e a assinatura: a tela exigiu as novas (QA42 F3).
       if(P.substituir){ _upCorr.assinatura=P.sig||null; _upCorr.assinado_por=assinado||null; _upCorr.entregaSemTutor=!!P.semTutor; _upCorr.quemDeixou=(P.quemDeixou||null); }
       if(_fora){ delete _upCorr.medicacao; delete _upCorr.gate_conferido; }   // 6.135
+      if(_semCi) ciUpSemCheckin(_upCorr, antes, _upCorr._ultimaEdicao.quem, (P.correcao&&P.correcao.motivo)||'');
       ops.push(ref.update(_upCorr));
       // A agenda de medicação é reescrita do zero: se um remédio saiu, o alarme dele
       // precisa sumir junto — senão o despertador continua tocando por um remédio que
@@ -89645,8 +89665,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       const _daTela=!!P.janela && P.pertDe===estadiaId;
       P.fichaMudou=_daTela?ciFichaMudou(antes, dados, P.alimSem):[];
       if(P.fichaMudou.length) _reg.push(['A ficha mudou ao acrescentar no check-in', P.fichaMudou.join('; ')]);
-      if(_reg.length) ops.push(ref.update({correcoes:ciAcrescentarRegistro(antes, _reg)}));
-      ops.push(ref.update(Object.assign(_fora?{}:{medicacao:medAntes.concat(medNovas), gate_conferido:P.temMed||!!antes.gate_conferido}, {   // 6.135: com `_fora`, o remédio dela fica como está
+      if(_reg.length) ops.push(ref.update({[_semCi?'correcoesSemCheckin':'correcoes']:ciAcrescentarRegistro(Object.assign({}, antes, {correcoes:_hist}), _reg)}));
+      const _upAcr=Object.assign(_fora?{}:{medicacao:medAntes.concat(medNovas), gate_conferido:P.temMed||!!antes.gate_conferido}, {   // 6.135: com `_fora`, o remédio dela fica como está
         entrada:dados.entrada, saida:dados.saida, ficha:dados.ficha,
         pertences:pertFinal,
         // Acrescentar SOMA e nunca tira: o "sem ração" já registrado continua valendo se
@@ -89655,7 +89675,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         _ts:Date.now(), _ultimaEdicao:{quem:quemSou(), ts:Date.now(), acrescentou:novosItens},
         // 6.128 (QA6128v3-02): o carimbo próprio do formulário (o «Mudar comida e remédio» regrava o `_ultimaEdicao` inteiro)
         checkinFeito:{ts:Date.now(), quem:quemSou(), via:'acrescentar'}
-      })));
+      });
+      ops.push(ref.update(_semCi?ciUpSemCheckin(_upAcr, antes, quemSou(), 'A comida mudou ao acrescentar no check-in'):_upAcr));
       if(novosItens.length){
         ops.push(DB.ref('auaulandia/estadias/'+estadiaId+'/conferencia').update({
           concluida:false, reaberta_em:Date.now(), reaberta_por:quemSou(),
