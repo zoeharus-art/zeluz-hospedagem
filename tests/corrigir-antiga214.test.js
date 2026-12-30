@@ -580,6 +580,84 @@ prova('V2-corrente', 'o remédio de agora com a troca de horário por datas: exc
   }
 });
 
+// ================================================================== V3 — as datas que vão ser gravadas também contam (QA6135V2-01)
+// A hospedagem do remédio saiu ontem, sem baixa, e ainda toca. Mudar as datas de OUTRA, de modo que ela passe a valer hoje, faz o alarme
+// passar a olhar para ela: sem a resposta do remédio, nada é gravado, e a pergunta aparece.
+const SAIU = (o) => N(Object.assign({ entrada: '2026-12-15', saida: '2026-12-19', criado_ts: ms('2026-12-15T10:00:00'), _ts: ms('2026-12-15T10:00:00') }, o || {}));
+const FEITA = (o) => A(Object.assign({}, RESERVA, { ficha: { medEmUso: 'Não', obsGeral: 'x', alim: alim('70') }, medicacao: [] }, o || {}));
+const AMANHA = { entrada: '2026-12-21', saida: '2026-12-25' };
+const DATAS = { 'reserva-nua': [() => reservaNua('Não', AMANHA), { e: '2026-12-20' }], 'reserva-feita': [() => FEITA(AMANHA), { e: '2026-12-20' }], 'vencida-esticada': [() => A(VENCIDA), { s: '2026-12-24' }] };
+const poeDatas = (page, d) => av(page, (x) => { if (x.e) document.getElementById('ciEntrada').value = x.e; if (x.s !== undefined) document.getElementById('ciSaida').value = x.s; ciCalcDias(); }, d);
+const PASSA = 'Com estas datas, esta passa a ser a hospedagem de agora de Bidu Teste. Nada foi salvo. Responda se ele está em uso de alguma medicação e toque em Salvar de novo.';
+const CALARIA = 'Com estas datas, o remédio de hoje de Bidu Teste deixaria de tocar. Nada foi salvo. Confira as datas. Se elas estão certas, acerte antes a saída da hospedagem de agora.';
+const hojeNaFila = async (page) => (await filaDoAlarme(page)).filter((x) => /_bb\|/.test(x));
+const tudoIgual = async (page) => JSON.stringify([await estadiasDe(page), await ler(page, NO)]);
+// salva só com as datas mudadas; a tela tem de recusar, perguntar do remédio e não gravar nada
+async function perguntou(page, d) {
+  const antes = await tudoIgual(page); await poeDatas(page, d); const v = await soORecado(page, 'Sim');
+  assert.strictEqual(await tudoIgual(page), antes, 'nada foi gravado: ' + JSON.stringify(v)); diz(v, PASSA); assert.deepStrictEqual(await hojeNaFila(page), daVez); await fecha(page);
+  assert.deepStrictEqual([await visivel(page, 'ciMedEmUso'), await visivel(page, 'ciMedFora'), await av(page, () => segVal('ciMedEmUso') || '')], [true, false, ''], 'a pergunta aparece, sem resposta');
+  assert.ok((await quemFalta(page)).includes(FALTA_MED), await quemFalta(page)); assert.strictEqual((await tela(page)).preso, false);
+}
+for (const c of Object.keys(DATAS)) for (const modo of ['corrigir', 'acrescentar']) prova('V3-' + c + '-ontem-' + modo, 'as datas de outra hospedagem (' + c + ') mudadas para valer hoje, com a do remédio de saída ontem: a tela pergunta do remédio antes de gravar; com «Sim» e «Confirmado», ele continua tocando, uma vez só', async () => {
+  const page = await abrir(casa({ '-A1': DATAS[c][0](), '-N1': SAIU() })); assert.deepStrictEqual(await filaDoAlarme(page), daVez, 'antes');
+  await abreModo[modo](page, P.bidu, '-A1'); assert.strictEqual(await visivel(page, 'ciMedEmUso'), false); await perguntou(page, DATAS[c][1]);
+  const v = await soORecado(page, 'Sim'), a = await estadia(page, '-A1'); assert.ok(v.some((x) => /^✅|VAI FALTAR/.test(x)), JSON.stringify(v));
+  assert.deepStrictEqual([a.entrada, a.saida, a.ficha.medEmUso, a.medicacao.map((m) => m.nome).includes('Remédio Teste Hoje'), await passou(page, '-A1')], [DATAS[c][1].e || '2026-12-10', DATAS[c][1].s || '2026-12-25', 'Sim', true, true]);
+  assert.deepStrictEqual(await hojeNaFila(page), daVez, 'o remédio de hoje, uma vez só'); naoDiz(v, /não mudou|não foi gravado/);
+});
+for (const c of Object.keys(DATAS)) prova('V3-' + c + '-hoje', 'a mesma mudança de datas, com a do remédio ainda na casa hoje: o remédio de hoje continua tocando', async () => {
+  const page = await abrir(casa({ '-A1': DATAS[c][0](), '-N1': N(c === 'vencida-esticada' ? {} : { entrada: '2026-12-15', saida: HOJE }) })); await corrigir(page, P.bidu, '-A1');
+  if (c !== 'vencida-esticada') await perguntou(page, DATAS[c][1]); else await poeDatas(page, DATAS[c][1]);
+  const v = await soORecado(page, 'Sim'), a = await estadia(page, '-A1'); assert.deepStrictEqual([a.entrada, a.saida], [DATAS[c][1].e || '2026-12-10', DATAS[c][1].s || '2026-12-25'], JSON.stringify(v)); assert.deepStrictEqual(await hojeNaFila(page), daVez);
+});
+prova('V3-nao', 'perguntada, a pessoa diz «Não»: a resposta vale, e o remédio fica como «já não toma mais»', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não', AMANHA), '-N1': SAIU() })); await corrigir(page, P.bidu, '-A1'); await perguntou(page, { e: HOJE });
+  await soORecado(page, 'Não'); assert.ok((await ler(page, NO)).itens[NOVO].paradoEm); assert.strictEqual((await estadia(page, '-A1')).entrada, HOJE);
+});
+prova('V3-desfaz', 'perguntada, a pessoa volta as datas como estavam: salva o resto, o remédio não é tocado, e o aviso final conta', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não', AMANHA), '-N1': SAIU() })), f = await foto(page); await corrigir(page, P.bidu, '-A1'); await perguntou(page, { e: HOJE });
+  await poeDatas(page, { e: '2026-12-21' }); const v = await soORecado(page, 'Não'), a = await estadia(page, '-A1');
+  assert.deepStrictEqual([a.entrada, a.ficha.obsGeral, a.ficha.medEmUso, await passou(page, '-A1')], ['2026-12-21', 'Recado corrigido Teste', 'Não', false], JSON.stringify(v)); await intacto(page, f); diz(v, T.janela);
+});
+prova('V3-outra-chegou', 'perguntada, e outro aparelho faz o check-in de hoje antes do Salvar: o remédio desse check-in não é tocado', async () => {
+  const page = await abrir(casa({ '-A1': A(VENCIDA), '-N1': SAIU() })); await corrigir(page, P.bidu, '-A1'); await perguntou(page, { s: '2026-12-24' });
+  await poe(page, 'auaulandia/estadias/-N2', N({ medicacao: [linha('Remédio Teste Hoje', '20:00', NOVO)] })); const ag = JSON.stringify(await ler(page, NO)), n2 = JSON.stringify(await estadia(page, '-N2'));
+  await soORecado(page, 'Não'); assert.deepStrictEqual([JSON.stringify(await ler(page, NO)), JSON.stringify(await estadia(page, '-N2'))], [ag, n2]); assert.deepStrictEqual(await hojeNaFila(page), daVez);
+});
+for (const botao of ['✎ SUBSTITUIR', '✅ ACRESCENTAR']) prova('V3-janela-' + (/SUB/.test(botao) ? 'substituir' : 'acrescentar'), 'o check-in feito inteiro na tela, com «Sim» e a entrada de ontem, e na janela a reserva de amanhã: a resposta já está na tela, vale, e o remédio continua tocando', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não', AMANHA), '-N1': SAIU() })); await abreFilhot(page, P.bidu); await preenche(page, { med: 'Sim', pert: 'Mochila Teste', saida: '2026-12-25', conf: 'igual' }); await poeDatas(page, { e: '2026-12-19' });
+  const c = await ateAJanela(page); assert.ok(!/menos o remédio/.test(c), c); const v = await pelaJanela(page, botao), a = await estadia(page, '-A1');
+  assert.deepStrictEqual([a.entrada, a.saida, a.ficha.medEmUso, (a.medicacao || []).map((m) => m.nome)], ['2026-12-19', '2026-12-25', 'Sim', ['Remédio Teste Hoje']], JSON.stringify(v)); naoDiz(v, /não foi gravado/);
+  assert.deepStrictEqual(await hojeNaFila(page), daVez);
+});
+// as datas não a fazem valer hoje, mas a põem à frente da de agora na conta do alarme: não há o que perguntar aqui, e nada é gravado
+for (const [nome, estadias, d] of [['terminada', () => ({ '-A1': A(), '-N1': SAIU() }), { e: '2026-12-16', s: '2026-12-18' }], ['vencida', () => ({ '-A1': A(VENCIDA), '-N1': SAIU() }), { e: '2026-12-16', s: '2026-12-18' }]]) prova('V3-calaria-' + nome, 'a hospedagem ' + nome + ' com datas que a põem à frente da de agora, que saiu ontem: nada é gravado, e a tela diz o caminho', async () => {
+  const page = await abrir(casa(estadias())); await corrigir(page, P.bidu, '-A1'); const antes = await tudoIgual(page); await poeDatas(page, d); const v = await soORecado(page, 'Sim');
+  assert.strictEqual(await tudoIgual(page), antes, JSON.stringify(v)); diz(v, CALARIA); assert.deepStrictEqual(await hojeNaFila(page), daVez); assert.strictEqual(await visivel(page, 'ciMedFora'), true);
+});
+prova('V3-livre', 'as datas que não mexem com hoje são salvas sem pergunta: a reserva empurrada, a terminada acertada e a de agora esticada', async () => {
+  for (const [id, a, d, espera] of [['-A1', reservaNua('Não', AMANHA), { e: '2026-12-22', s: '2026-12-26' }, ['2026-12-22', '2026-12-26']], ['-A1', A(), { e: '2026-11-15', s: '2026-11-21' }, ['2026-11-15', '2026-11-21']], ['-N1', reservaNua('Não', AMANHA), { s: '2026-12-22' }, ['2026-12-15', '2026-12-22']]]) {
+    const page = await abrir(casa({ '-A1': a, '-N1': SAIU() })); await corrigir(page, P.bidu, id); await poeDatas(page, d); const v = await soORecado(page, 'Sim'), e = await estadia(page, id);
+    assert.deepStrictEqual([e.entrada, e.saida], espera, JSON.stringify(v)); assert.deepStrictEqual(await hojeNaFila(page), daVez); naoDiz(v, /Com estas datas/);
+  }
+});
+prova('V3-banco', 'datas mudadas e as hospedagens dele sem leitura: nada é gravado; com a leitura de volta, a pergunta aparece', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não', AMANHA), '-N1': SAIU() })); await corrigir(page, P.bidu, '-A1'); const antes = await tudoIgual(page); await poeDatas(page, { e: HOJE });
+  await av(page, () => { window.__lidas = ciEstadiasLidas; ciEstadiasLidas = () => Promise.resolve(null); }); const v = await soORecado(page, 'Sim');
+  assert.strictEqual(await tudoIgual(page), antes); diz(v, T.semBanco); await fecha(page); await av(page, () => { ciEstadiasLidas = window.__lidas; }); await perguntou(page, { e: HOJE });
+});
+prova('V3-cartaz', 'quando a pergunta volta, o quadro vermelho deixa de dizer «menos o remédio»; e a marca não passa para outra hospedagem aberta depois', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não', AMANHA), '-N1': SAIU() })); await corrigir(page, P.bidu, '-A1'); assert.ok(/menos o remédio/.test((await tela(page)).quadro)); await perguntou(page, { e: HOJE });
+  assert.ok(!/menos o remédio/.test((await tela(page)).quadro) && /inclusive a medicação e a alimentação/.test((await tela(page)).quadro), (await tela(page)).quadro);
+  await corrigir(page, P.bidu, '-A1'); assert.deepStrictEqual([await visivel(page, 'ciMedFora'), await visivel(page, 'ciMedEmUso')], [true, false]); await perguntou(page, { e: HOJE });
+});
+// o achado baixo V2-02: a 2ª correção antes da chegada não apaga o histórico da 1ª
+prova('V3-historico', 'reserva sem check-in corrigida duas vezes antes da chegada: as duas correções ficam no histórico', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não'), '-N1': N() })); for (const t of ['Primeiro recado', 'Segundo recado']) { await corrigir(page, P.bidu, '-A1'); await soORecado(page, 'Não', t); await fecha(page); }
+  const h = (await estadia(page, '-A1')).correcoesSemCheckin; assert.strictEqual(h.length, 2); assert.deepStrictEqual(h.map((x) => x.antes.ficha.obsGeral), ['Cópia da vez passada', 'Primeiro recado']);
+});
+
 // ================================================================== rodar
 (async () => {
   let ok = 0, falhou = 0, pulou = 0; const nomes = [];
