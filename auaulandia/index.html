@@ -84752,7 +84752,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciCopiaDaExcluida(x, dele){
     var pl=mcrComidaDe(x), ch=ciPlanoChave(pl);
     if(!(x.origem==='aba-hospedes' || x.origem==='pernoite-recepcao') || ciComidaData(x) || !ciPlanoTemComida(pl)) return false;
-    return Object.keys(dele||{}).some(function(k){ var e=dele[k]; return ciEstadiaFora(e) && ciPlanoChave(mcrComidaDe(e))===ch; });
+    // F24: a excluída pode ter sido corrigida depois da cópia: vale também a comida que ela tinha antes de cada correção.
+    return Object.keys(dele||{}).some(function(k){ var e=dele[k]; return ciEstadiaFora(e) && [e].concat((Array.isArray(e.correcoes)?e.correcoes:[]).map(function(c){ return (c||{}).antes; }))
+      .some(function(v){ return ciPlanoChave(mcrComidaDe(v))===ch; }); });
   }
   // PURA: a hospedagem já tinha acabado quando a ficha foi confirmada pela última vez? Então a ficha é mais nova que ela.
   function ciEstadiaAcabouAntes(e, tsFicha){
