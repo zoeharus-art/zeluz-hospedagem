@@ -494,6 +494,89 @@ prova('REGUA', 'a hospedagem de agora: a tabela dos casos, com a virada do dia',
   for (const [nome, t, id, certo, hoje] of casos) assert.strictEqual(await r(id, t, hoje), certo, nome);
 });
 
+// ================================================================== V2 — a correção que não perguntou do remédio não vale como check-in (QA6135V1-01)
+// A reserva lançada pela aba Hóspedes não passou pelo check-in: a ficha dela é cópia da última vez, com o «Sim» ou o «Não» de lá, que ninguém deu.
+const CONTINUO = { [ANT]: med('Remédio Teste Antigo', '08:00', { dataInicio: '2026-11-16' }), [NOVO]: med('Remédio Teste Hoje', '20:00', { continuo: false, dataFim: '2026-12-23' }) };
+const reservaNua = (r, o) => { const e = A(Object.assign({}, RESERVA, { origem: 'aba-hospedes', medicacao: [], ficha: { medEmUso: r, obsGeral: 'Cópia da vez passada', alim: alim('70') } }, o || {})); ['assinatura', 'assinado_por', 'gate_conferido'].forEach((k) => delete e[k]); return e; };
+const passou = (page, id) => av(page, (x) => medEstadiaPassouCheckin(window.__banco.ler('auaulandia/estadias/' + x)), id);
+// o dia da chegada, com o banco como ficou: a outra terminou; o que o alarme diz da reserva, e a fila dele
+async function chegada(page, itens) {
+  const e = await estadiasDe(page); if (e['-N1']) Object.assign(e['-N1'], { status: 'finalizada', checkout: { ts: ms('2026-12-23T12:00:00') } });
+  const p2 = await abrir(casa(e, itens || CONTINUO, { agora: '2027-01-05T07:30:00' }));
+  const c = await av(p2, (x) => { const r = medEstadiaDoFilhot({ nome: x.p.n, tutor: x.p.tutor }, x.k, window.__banco.ler('auaulandia/estadias'), true, '2027-01-05'); return r.modo + ':' + (r.motivo || ''); }, { p: P.bidu, k: K(P.bidu) });
+  assert.deepStrictEqual([c, await filaDoAlarme(p2)], ['aguardando:sem-checkin', []], 'o alarme no dia da chegada'); return p2;
+}
+const FALTA_MED = 'ele está em uso de alguma medicação';
+const quemFalta = (page) => av(page, () => ciFaltandoBloqueios().map((x) => x.t).join(' | '));
+const abreModo = { corrigir, acrescentar };
+
+for (const copia of ['Não', 'Sim']) for (const chega of ['corrigir', 'acrescentar']) {
+  prova('V2-chegada-' + (copia === 'Sim' ? 'sim' : 'nao') + '-' + chega, 'reserva sem check-in com «' + copia + '» copiado, corrigido só o recado antes: na chegada o alarme continua aguardando, «' + chega + '» pergunta do remédio sem resposta pronta e só salva com ela', async () => {
+    const page = await abrir(casa({ '-A1': reservaNua(copia), '-N1': N() }, CONTINUO)), ag = JSON.stringify(await ler(page, NO));
+    await corrigir(page, P.bidu, '-A1'); const v = await soORecado(page, copia), a = await estadia(page, '-A1');
+    assert.deepStrictEqual([a.ficha.obsGeral, a.ficha.medEmUso, await passou(page, '-A1')], ['Recado corrigido Teste', copia, false], JSON.stringify(v)); assert.strictEqual(JSON.stringify(await ler(page, NO)), ag);
+    const p2 = await chegada(page); await abreModo[chega](p2, P.bidu, '-A1');
+    assert.deepStrictEqual([await visivel(p2, 'ciMedEmUso'), await av(p2, () => segVal('ciMedEmUso') || '')], [true, ''], 'a pergunta volta, sem resposta');
+    await preenche(p2, { med: null, pert: 'Mochila Teste' }); await recado(p2, 'Recado da chegada Teste'); assert.ok((await quemFalta(p2)).includes(FALTA_MED), await quemFalta(p2));
+    const antes = JSON.stringify(await estadia(p2, '-A1')), t = await (async () => { await salvar(p2); return ateOFim(p2); })();
+    assert.ok(!t.some((c) => /^✅/.test(c)), 'salvou sem a resposta: ' + JSON.stringify(t)); assert.strictEqual(JSON.stringify(await estadia(p2, '-A1')), antes); await fecha(p2);
+    await preenche(p2, { med: 'Não', pert: null }); await salvar(p2); const w = await ateOFim(p2), d = await estadia(p2, '-A1');
+    assert.deepStrictEqual([await passou(p2, '-A1'), d.ficha.medEmUso, d.ficha.obsGeral], [true, 'Não', 'Recado da chegada Teste'], JSON.stringify(w)); assert.deepStrictEqual(await filaDoAlarme(p2), []);
+  });
+}
+// as outras portas da mesma tela: o Acrescentar, e o segundo Salvar, que passa pela janela «já está hospedado»
+for (const porta of ['acrescentar', 'janela-acrescentar', 'janela-substituir']) prova('V2-porta-' + porta, 'reserva sem check-in, mexida antes da chegada por «' + porta + '»: o que mudou é salvo, e ela continua sem check-in', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não'), '-N1': N() }, CONTINUO)), ag = JSON.stringify(await ler(page, NO));
+  if (porta === 'acrescentar') { await acrescentar(page, P.bidu, '-A1'); await preenche(page, { med: null, pert: 'Manta Teste' }); await salvar(page); const v = await ateOFim(page); assert.ok(v.some((c) => /^✅/.test(c)), JSON.stringify(v)); }
+  else {
+    await corrigir(page, P.bidu, '-A1'); await soORecado(page, 'Não'); await fecha(page); await preenche(page, { med: null, pert: 'Manta Teste' });
+    const v = await pelaJanela(page, porta === 'janela-substituir' ? '✎ SUBSTITUIR' : '✅ ACRESCENTAR'); assert.ok(v.some((c) => /^✅/.test(c)), JSON.stringify(v));
+  }
+  const a = await estadia(page, '-A1'); assert.ok(a.pertences.some((p) => /Manta Teste/.test(p.nome)), JSON.stringify(a.pertences));
+  assert.deepStrictEqual([await passou(page, '-A1'), a.ficha.medEmUso, JSON.stringify(await ler(page, NO)) === ag], [false, 'Não', true]);
+  if (porta === 'janela-substituir') { const h = a.correcoesSemCheckin, u = h[h.length - 1]; assert.deepStrictEqual([u.assinou.entregaSemTutor, !!u.antes.pertences], [true, true], 'quem entregou fica no histórico'); }
+  await chegada(page);
+});
+prova('V2-colada', 'reserva sem check-in que começa no dia em que a de agora sai, corrigida antes: nesse dia, a de agora continua a de agora, e o «Não» nela vale', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não', { entrada: '2026-12-23', saida: '2026-12-27' }), '-N1': N() })); await corrigir(page, P.bidu, '-A1'); await soORecado(page, 'Não');
+  const e = await estadiasDe(page); assert.strictEqual(e['-A1'].ficha.obsGeral, 'Recado corrigido Teste');
+  const p2 = await abrir(casa(e, null, { agora: '2026-12-23T09:00:00' })); await corrigir(p2, P.bidu, '-N1');
+  assert.deepStrictEqual([await visivel(p2, 'ciMedEmUso'), await visivel(p2, 'ciMedFora')], [true, false]); const v = await soORecado(p2, 'Não'); assert.ok((await ler(p2, NO)).itens[NOVO].paradoEm, JSON.stringify(v));
+});
+prova('V2-historico', 'o que mudou antes da chegada fica no histórico, junto com o de depois, do mais novo para o mais velho, e dá para voltar a ele', async () => {
+  const page = await abrir(casa({ '-A1': reservaNua('Não'), '-N1': N() }, CONTINUO)); await corrigir(page, P.bidu, '-A1'); await soORecado(page, 'Não');
+  const p2 = await chegada(page); await corrigir(p2, P.bidu, '-A1'); await preenche(p2, { med: 'Não', pert: null }); await recado(p2, 'Recado da chegada Teste'); await salvar(p2); await ateOFim(p2); await fecha(p2);
+  const t = await av(p2, () => { const d = document.createElement('div'); d.innerHTML = ciCorrecoesHTML(window.__banco.ler('auaulandia/estadias/-A1'), 'checkin', '-A1'); return d.textContent; });
+  assert.ok(t.includes('Correções deste check-in (2)') && t.indexOf('"Recado corrigido Teste" → "Recado da chegada Teste"') > 0 && t.indexOf('"Recado corrigido Teste" → "Recado da chegada Teste"') < t.indexOf('"Cópia da vez passada" → "Recado corrigido Teste"'), t);
+  await av(p2, () => { ciCorrigirPelaVersao('-A1', 0); }); await vai(p2, 5); assert.strictEqual(await av(p2, () => val('ciObsGeral')), 'Cópia da vez passada');
+});
+prova('V2-comida', 'a comida corrigida na reserva sem check-in continua valendo como comida dita hoje; o recado sozinho, não', async () => {
+  for (const muda of [false, true]) {
+    const page = await abrir(casa({ '-A1': reservaNua('Não'), '-N1': N() })); await corrigir(page, P.bidu, '-A1');
+    if (muda) await preenche(page, { med: null, pert: null, comida: '90', conf: 'mudou' });
+    await soORecado(page, 'Não'); const a = await estadia(page, '-A1');
+    assert.deepStrictEqual([a.ficha.alim.refs.fixas.cafe.racao, await av(page, (e) => ciComidaData(e) > 0, a), await passou(page, '-A1')], [muda ? '90' : '70', muda, false]);
+  }
+});
+prova('V2-recusa', 'recusado o 2º check-in sem a resposta do remédio: a linha de aviso não fica em «Salvando»', async () => {
+  const page = await abrir(casa({ '-A1': A(RESERVA), '-N1': N() })); await corrigir(page, P.bidu, '-A1'); await soORecado(page, 'Não'); await fecha(page);
+  await preenche(page, { med: null, pert: 'Manta Teste' }); await ateAJanela(page); await toca(page, 'Criar mesmo assim', 8); const t = await tela(page);
+  assert.ok(!/Salvando/.test(t.status), t.status); assert.strictEqual(t.preso, false); assert.strictEqual(Object.keys(await estadiasDe(page)).length, 2);
+});
+prova('V2-seguinte', 'da hospedagem antiga de um para o check-in de outro: a marca não passa, e o remédio do outro é perguntado', async () => {
+  const page = await abrir(casa()); await corrigir(page, P.bidu, '-A1'); assert.ok(await visivel(page, 'ciMedFora')); await abreFilhot(page, P.tico);
+  assert.deepStrictEqual([await visivel(page, 'ciMedFora'), await visivel(page, 'ciMedEmUso')], [false, true]);
+});
+prova('V2-corrente', 'o remédio de agora com a troca de horário por datas: excluir ou trocar a antiga não mexe em nenhum elo', async () => {
+  const V = 'ci_' + ms('2026-12-10T10:00:00') + '_xx', T = 'mcr_t_' + V + '_20261220';
+  for (const q of ['excluir', 'trocar']) {
+    const page = await abrir(casa({ '-A1': A(Object.assign({}, VENCIDA, { medicacao: [linha('Remédio Teste Hoje', '20:00', V)] })), '-N1': N({ medicacao: [linha('Remédio Teste Hoje', '21:00', T)] }) },
+      { [V]: med('Remédio Teste Hoje', '20:00', { dataInicio: '2026-12-10', continuo: false, dataFim: '2026-12-19', trocadoPor: T }), [T]: med('Remédio Teste Hoje', '21:00', { continuacaoDe: V }) })), a = JSON.stringify((await ler(page, NO)).itens);
+    await (q === 'excluir' ? abreExcluir : abreTroca)(page, '-A1'); const r = await grava(page, q); assert.ok(r.ok, r.erro);
+    assert.strictEqual(JSON.stringify((await ler(page, NO)).itens), a, q); assert.deepStrictEqual(await filaDoAlarme(page), [K(P.bidu) + '|' + T + '|21:00']);
+  }
+});
+
 // ================================================================== rodar
 (async () => {
   let ok = 0, falhou = 0, pulou = 0; const nomes = [];
