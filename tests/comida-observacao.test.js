@@ -944,7 +944,9 @@ const estilos = (html) => (semScripts(html).match(/<style\b[^>]*>[\s\S]*?<\/styl
 // 6.130 (volta 1, 29/12/2026): sai também ciCorrigirExistente (a leitura atrasada do pré-preenchimento trocava a comida da estadia em
 // correção); confere a mesma prova, em F7. E mcrAbrirEstadia (hospedagem no nome de outro não oferece «Guardar também na ficha»); em F1.
 // 6.130 (volta 2, 29/12/2026): sai também mcrDepoisDeSalvar (ao guardar na ficha, guarda junto o plano de antes, como o check-in); em F10.
-const NAO_MUDA = ['alimDoHospede', 'alimMarcaDoCard', 'alimSemRacaoHTML', 'abrirPlantao', 'renderCfFichaCompleta', 'ciFichaPdfBlob', 'ciColetarFicha', 'ciPlanoDaTela', 'ciDiffCorrecao', 'extraDoHosp', 'dashAutoCalcular', 'gradeAlmocoDados', 'almObsLimpa', 'avisoAlmoco2', 'empMensagem', 'tgAvisar', 'mcrEstadoInicial', 'mcrTemMudanca', 'mcrValidar', 'mcrConferirAntes', 'mcrFpEstadia', 'mcrGravar', 'mcrConferirHTML', 'mcrSalvoHTML', 'mcrSetComidaTx', 'alimDerivados', 'mcrAplicarCaminhos', 'mcrPdfApendice', 'podePapel', 'mcrComidaTudoHTML', 'mcrFecharPergunta'];
+// 6.135 (30/12/2026): saem, de propósito, ciColetarFicha e ciDiffCorrecao (na hospedagem que não é a de agora, o remédio não é lido da tela nem
+// conta como correção; a comida delas não mudou); confere tests/corrigir-antiga214.test.js.
+const NAO_MUDA = ['alimDoHospede', 'alimMarcaDoCard', 'alimSemRacaoHTML', 'abrirPlantao', 'renderCfFichaCompleta', 'ciFichaPdfBlob', 'ciPlanoDaTela', 'extraDoHosp', 'dashAutoCalcular', 'gradeAlmocoDados', 'almObsLimpa', 'avisoAlmoco2', 'empMensagem', 'tgAvisar', 'mcrEstadoInicial', 'mcrTemMudanca', 'mcrValidar', 'mcrConferirAntes', 'mcrFpEstadia', 'mcrGravar', 'mcrConferirHTML', 'mcrSalvoHTML', 'mcrSetComidaTx', 'alimDerivados', 'mcrAplicarCaminhos', 'mcrPdfApendice', 'podePapel', 'mcrComidaTudoHTML', 'mcrFecharPergunta'];
 prova('R', 'AC9.1 — o texto das tags <style> do index.html é idêntico ao da base (nenhuma regra nova); a faixa usa só classes que já existem', () => {
   igual(h16(estilos(ARQ.html)), h16(estilos(arqBase().html)));
   const css = estilos(ARQ.html);
