@@ -1258,6 +1258,15 @@ prova('W13', 'a leitura da ficha de ontem de um FILHOt não derruba a resposta d
   assert.strictEqual(v1.length, 2, JSON.stringify(v1));
 });
 
+prova('W14', 'QA132-18 (a X1 do QA): a hospedagem excluída é de OUTRO FILHOt, ou de um xará com outro tutor, com e sem ficha — o alarme da Bia continua tocando', async () => {
+  const page = await pagina('p'), exc = { status: 'cancelada', exclusao: { x1: { ts: as('08:02'), por: 'Márcia Teste' } } };
+  for (const [rot, o] of [['Thor, com ficha', { nome: 'Thor Teste', tutor: 'Carlos Teste', refKey: THOR }], ['xará, com ficha', { nome: 'Bia Teste', tutor: 'Zeca Teste', refKey: K('Bia Teste', 'Zeca Teste') }], ['xará, sem ficha', { nome: 'Bia Teste', tutor: 'Zeca Teste', refKey: null }], ['Thor, sem ficha', { nome: 'Thor Teste', tutor: 'Carlos Teste', refKey: null }]]) {
+    await cena(page, as('08:02'), SO8); await bate(page); assert.strictEqual((await ver(page)).instr, T1, rot);
+    await page.evaluate((x) => { window.__h = hospedes; hospedes = []; const b = EST_TODAS.e0; Object.keys(EST_TODAS).forEach((k) => delete EST_TODAS[k]); EST_TODAS.z = Object.assign({}, b, x); carregarAgendaMedTodos(); }, Object.assign({}, exc, o)); await assentar(page); await assentar(page);
+    for (const h of ['08:03', '08:04', '08:05']) await bate(page, as(h)); const v = await ver(page); await page.evaluate(() => { hospedes = window.__h; }); assert.deepStrictEqual([v.aberto, v.som, v.instr], [true, true, T1], rot);
+  }
+});
+
 // ================================================================== rodar
 (async () => {
   let ok = 0, falhou = 0, pulou = 0; const nomes = [];
