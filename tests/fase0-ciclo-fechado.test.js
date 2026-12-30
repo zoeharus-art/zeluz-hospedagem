@@ -8873,7 +8873,7 @@ provaAsync('6.47 (4ª rodada) o aviso da dose tardia só vem do «Dei o remédio
     relogio647(T647(8, 3, 35)); await DEI_ALARME647();
     igual(await abre(T647(8, 3, 35, 30)), ['q_02-30', 'A dose das 22:30 de ontem deste remédio foi dada às 03:35, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', NAO_DAR647]);
     // S11: sem resposta, o mesmo alarme continua avisando (pela dose, não pela hora em que é desenhado)
-    relogio647(T647(8, 6, 20)); run('checarDespertadorMed();'); assert.ok(/^A dose anterior deste remédio/.test(run('__els.despMedInstr.textContent')), run('__els.despMedInstr.textContent'));
+    relogio647(T647(8, 6, 20)); run('checarDespertadorMed();'); assert.ok(/^A dose das 22:30 de ontem deste remédio foi dada às 03:35/.test(run('__els.despMedInstr.textContent')), run('__els.despMedInstr.textContent'));
     run('despMedSegundoBotao();');
     igual(await abre(T647(8, 6, 25)), ['q_06-30', 'Dê só uma dose: a das 06:30. A das 02:30 ficou sem registro. Não dê as duas. Fale com a Gestão (Márcia) sobre a das 02:30.', 'ADIAR 5 min'], '3R-E2: antes, «não dê» também na das 06:30 (6.132: cita a das 02:30, respondida com «Entendi»)');
     run(SOLTAG647 + SOLTA647);
