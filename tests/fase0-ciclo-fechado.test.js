@@ -7291,7 +7291,8 @@ prova('6.32 alarme mudo: a faixa "SEM SOM NESTE APARELHO" aparece e some quando 
   run(`__bk632s={ge:document.getElementById, ac:despMedAC, dn:despMedNaTela, st:setTimeout, bl:bipMedLoopStart};
     __html632=[]; __semSom=null;
     __tx632={insertAdjacentHTML:function(w,h){ __html632.push(w+'|'+h); __semSom={textContent:'SEM SOM', style:{}, remove:function(){ __semSom=null; __html632.push('removeu'); }}; }};
-    __desp632={style:{}, innerHTML:'', querySelector:function(q){ return q==='.desp-tx'?__tx632:null; }};
+    // Story 6.132 (volta 2, QA132-02): a faixa fica abaixo dos botões (.desp-in), onde aparece inteira também com o celular trancado
+    __desp632={style:{}, innerHTML:'', querySelector:function(q){ return q==='.desp-in'?__tx632:null; }};
     document.getElementById=function(id){ return id==='despMed'?__desp632:(id==='despMedSemSom'?__semSom:null); };`);
   try {
     run("despMedNaTela='bia__x_02-00'; despMedAC={state:'suspended'};");
@@ -8115,13 +8116,15 @@ provaAsync('6.47 (2ª rodada) o adiado de outro dia, com a tela em hoje: já dad
     prep(); run(`checarDespertadorMed(); selectedDate=new __RD647(${T647(9, 10)});`); await volta647();
     igual([run('__lidos.length'), run('__mo')], [1, []], 'a tela foi para outra data no meio: nada abre');
     run(SOLTAG647 + SOLTA647);
-    // o adiado de HOJE segue a régua de hoje (não passa por aqui). Story 6.132 (AC8): de madrugada, a dose de hoje que abre lê uma
-    // vez a ficha DELA no registro de ontem, para saber se a de ontem foi dada tarde pelo alarme de outro aparelho
+    // o adiado de HOJE segue a régua de hoje (não passa por aqui). Story 6.132 (AC8; volta 2, QA132-03): a dose de hoje
+    // que abre passa a OUVIR a ficha DELA no registro de ontem (nenhuma leitura avulsa), para saber se a de ontem foi dada tarde
+    // pelo alarme de outro aparelho, a qualquer hora
     prep(`MED_AGENDA_TODOS=[{key:'bia__ana', itemId:'x', horario:'00:15', nome:'Apoquel', hospNome:'Bia'}];
       despMedSnooze={'bia__ana__x_00-15': ${T647(8, 0, 25)}}; despMedSnoozePend={'bia__ana__x_00-15': ${T647(8, 0, 25)}};
       despMedSnoozeDia={'bia__ana__x_00-15':'${HOJE647}'}; despMedSnoozeIt={'bia__ana__x_00-15':MED_AGENDA_TODOS[0]};`);
     run('checarDespertadorMed();'); await volta647();
-    igual([run('__mo'), run('__lidos'), run('despMedAtualDia')], [['bia__ana__x_00-15'], ['auaulandia/medicacao-log/' + ONTEM647 + '/bia__ana'], HOJE647]);
+    igual([run('__mo'), run('__lidos'), run('Object.keys(__medOntemOuve)'), run('despMedAtualDia')], [['bia__ana__x_00-15'], [], ['auaulandia/medicacao-log/' + ONTEM647 + '/bia__ana'], HOJE647]);
+    run('medOntemFichaDesligar();'); igual(run('Object.keys(__medOntemOuve)'), []);
   } finally { run(SOLTAG647 + SOLTA647); }
 });
 provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" a cada batida; passado o teto, não manda dar (sem gravar nada) e continua até alguém responder; a próxima dose do mesmo remédio, logo depois, avisa (SONDA S3)', async () => {
@@ -8816,8 +8819,9 @@ provaAsync('6.47 (3ª rodada) o alarme na tela acerta o atraso e a instrução n
   } finally { run('document.hidden=false;' + SOLTAG647 + SOLTA647); }
 });
 // «Dei o remédio» de verdade no alarme (a transação e a marca) e o registro por dia que a conferência lê.
+// Story 6.132 (volta 2): o registro de mentira leva `pelo_alarme`, como o app grava; sem ele, a leitura seguinte entende que a dose do alarme foi desfeita.
 const DEI_ALARME647 = async () => { const d = run('despMedAtualDia'), k = run('despMedAtual.key'), id = run('despMedAtualDoseId'); run('confirmarDoseDespertador();'); await volta647();
-  run(`__logs['${d}']=__logs['${d}']||{}; __logs['${d}']['${k}']=__logs['${d}']['${k}']||{}; __logs['${d}']['${k}']['${id}']={quem:'Ana Souza', ts:Date.now()}; fecharDespertadorMed();`); };
+  run(`__logs['${d}']=__logs['${d}']||{}; __logs['${d}']['${k}']=__logs['${d}']['${k}']||{}; __logs['${d}']['${k}']['${id}']={quem:'Ana Souza', ts:Date.now(), pelo_alarme:true}; fecharDespertadorMed();`); };
 provaAsync('6.47 (4ª rodada) o aviso da dose tardia só vem do «Dei o remédio» do alarme (o registro de outro aparelho em memória, o que a conferência e o adiado leem e o «Dei agora» da ficha não marcam); vale só para a PRÓXIMA dose e cita a dose certa; a dose de HOJE dada tarde também avisa a próxima (QA3-B, QA3-B3, 3R-E, 3R-E2, achado médio do caçador)', async () => {
   const ARMA = (ag) => { run(ARMA647); relogio647(T647(8, 0, 0, 5)); run(GRAVA647); run(LOGDIA647); run(DOM647B); run(MOREAL647); run(BANCODIA647); run(`MED_AGENDA_TODOS=[${ag}];`); };
   const abre = async (t) => { relogio647(t); run('__mo=[]; zDiaTelaAvancar(); checarDespertadorMed();'); await volta647(); return run('despMedNaTela') ? [run('despMedNaTela').split('__')[2], run('__els.despMedInstr.textContent'), BT2_647()] : null; };

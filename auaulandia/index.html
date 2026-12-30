@@ -35080,6 +35080,7 @@ return { criar };
     [['despMedQuando', t.quando], ['despMedAtraso', t.atraso], ['despMedInstr', t.instr]].forEach(function(x){
       var e=document.getElementById(x[0]); if(e && e.textContent!==x[1]) e.textContent=x[1];
     });
+    try{ medAlarmeMedir(); }catch(e){} /* silencioso de propósito: o tamanho se acerta na próxima batida */
     if(!!t.naoDar!==despMedNaoDar){
       try{
         var b=document.getElementById('despMedB2'), tx=t.naoDar ? MED_NAO_VOU_DAR_TX : 'ADIAR 5 min';
@@ -42522,8 +42523,8 @@ return { criar };
     im.src=foto;
   }
   // O TAMANHO (6.132, AC17): os botões ficam sempre à vista, no mesmo lugar quando o texto troca; o texto que não couber rola por
-  // dentro. Volta 2 (QA132-02): a altura do texto já nasce com o lugar do que ele pode VIRAR (o T1 que vira T2 às 08:30, o T3 que
-  // atrasa, o T5), e com o lugar, abaixo dos botões, do que se soma ao caso (T9, T10, T11). Antes, o que crescia ficava escondido
+  // dentro. Volta 2 (QA132-02): a altura do texto já nasce com o lugar do que ele vai VIRAR (o T1 que vira T2 às 08:30, o T3 que
+  // atrasa; o que não tem hora, como o T5, faz o cartaz crescer na hora), e com o lugar, abaixo dos botões, do que se soma ao caso (T9, T10, T11). Antes, o que crescia ficava escondido
   // na rolagem: trancado, a plantonista lia só «Dê o remédio agora». Com o celular trancado, o cartaz vai até onde deixa livres o
   // campo da senha e o «Entrar»; com o teclado aberto (menos de 480 px à vista), a conta é com o que está na tela agora.
   var __medMedida='', MED_LUGAR_DA_SENHA=8;

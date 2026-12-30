@@ -710,7 +710,7 @@ prova('D1', 'AC14: foto, nome, raça e tutor certos com dois xarás; sem ficha q
 });
 
 const LONGO = 'Maximiliano Bartolomeu Teste';
-for (const [id, w, h] of [['D2', 360, 640], ['D3', 375, 667]]) {
+for (const [id, w, h] of [['D2', 360, 640], ['D3', 375, 667], ['D4', 320, 568]]) {   // D4: o menor celular (volta 2)
   prova(id, `AC17: a ${w} px, com o maior dos textos, os botões visíveis, com 44 px ou mais e 16 px, sem sair do lugar quando o texto troca; trancado, o campo e o «Entrar» livres, também com o teclado aberto`, async () => {
     const S = { pets: [P(LONGO, 'Fernanda Cavalcanti de Albuquerque Teste', 'Spitz Alemão'), P('Thor Teste', 'Carlos Teste', 'SRD')] }, page = await pagina('t' + w, S, { width: w, height: h }), KL = K(LONGO, 'Fernanda Cavalcanti de Albuquerque Teste');
     const obs = 'Dar junto com a comida, escondido no patê, e conferir se engoliu; se cuspir, avisar a Gestão antes de repetir e anotar no diário';
@@ -876,7 +876,10 @@ prova('F7', 'QA132-08: o único hóspede da casa sai com o alarme tocando — a 
   const page = await pagina('p'); await cena(page, as('08:02'), { agenda: { [BIA]: APO(['08:00']) } }); await bate(page);
   await page.evaluate(() => { window.__h = hospedes; hospedes = []; carregarAgendaMedTodos(); }); await assentar(page); await assentar(page); for (const h of ['08:03', '08:04']) await bate(page, as(h));
   let v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T1], 'a lista pode estar montando');
-  await page.evaluate(() => { EST_TODAS.e0 = Object.assign({}, EST_TODAS.e0, { status: 'finalizada', saida: '2026-12-30', checkout: { ts: Date.now() } }); carregarAgendaMedTodos(); }); await assentar(page); await assentar(page); for (const h of ['08:05', '08:06', '08:07']) await bate(page, as(h));
+  // sem estadia nenhuma lida que o cubra, e a lista vazia: também não é prova de que saiu
+  await page.evaluate(() => { window.__e = EST_TODAS.e0; delete EST_TODAS.e0; carregarAgendaMedTodos(); }); await assentar(page); await assentar(page); for (const h of ['08:04', '08:05', '08:06']) await bate(page, as(h, HOJE, 30));
+  v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T1], 'a lista vazia sem estadia lida'); await page.evaluate(() => { EST_TODAS.e0 = window.__e; });
+  await page.evaluate(() => { EST_TODAS.e0 = Object.assign({}, EST_TODAS.e0, { status: 'finalizada', saida: '2026-12-30', checkout: { ts: Date.now() } }); carregarAgendaMedTodos(); }); await assentar(page); await assentar(page); for (const h of ['08:07', '08:08', '08:09']) await bate(page, as(h));
   v = await ver(page); await page.evaluate(() => { hospedes = window.__h; }); assert.deepStrictEqual([v.som, v.instr], [false, 'Este alarme fechou: Apoquel Teste de Bia Teste, das 08:00. Já foi para casa. Nada foi registrado.']);
 });
 
@@ -890,13 +893,14 @@ const aVista = (page, id) => page.evaluate((i) => {
 const ESPERA_TODO = async (page, ids, rot) => { for (const i of ids) assert.strictEqual(await aVista(page, i), 100, rot + ': ' + i + ' inteiro à vista'); };
 const botoes = (page) => page.evaluate(() => ['despMedB1', 'despMedB2'].map((i) => { const r = document.getElementById(i).getBoundingClientRect(); return [r.left, r.top, r.width, r.height].map(Math.round).join(); }).join(' '));
 const senhaLivre = (page) => page.evaluate(() => [document.getElementById('lockPwd'), document.querySelector('.lock-btn')].every((e) => { const r = e.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2) === e; }));
-for (const [id, w, h] of [['G1', 360, 640], ['G2', 375, 667], ['G3', 1366, 768]]) {
+for (const [id, w, h] of [['G1', 360, 640], ['G2', 375, 667], ['G3', 1366, 768], ['G4', 320, 568]]) {
   prova(id, `AC11, AC13, AC17 a ${w} px: o T9, o T10, o T11 e os dois juntos, e o T1 que vira T2 e T3 atrasado, inteiros à vista, trancado e destrancado, sem os botões saírem do lugar`, async () => {
     const page = await pagina('g' + w, { pets: [P('Bia Teste', 'Ana Teste', 'Spitz Alemão'), P('Thor Teste', 'Carlos Teste', 'SRD')] }, { width: w, height: h });
     for (const tr of [false, true]) {
       const s = w + (tr ? ' trancado ' : ' aberto '), fim = async () => { await page.evaluate(() => { __medConectado = true; __banco.falharEscrita([]); }); };
       const abre = async (hora, hs) => { await fim(); await cena(page, as(hora), { agenda: { [BIA]: APO(hs || ['08:00']) } }); await bate(page); if (tr) await trancar(page); await passa(page, 1600); return botoes(page); };
-      const confere = async (rot, antes, tx) => { await passa(page, 100); const v = await ver(page); assert.strictEqual(v.extra, tx, s + rot); await ESPERA_TODO(page, tx ? ['despMedInstr', 'despMedExtra'] : ['despMedInstr'], s + rot); assert.strictEqual(await botoes(page), antes, s + rot + ': os botões no lugar'); if (tr && await page.evaluate(() => _appTrancado)) assert.ok(await senhaLivre(page), s + rot + ': a senha livre'); };
+      const confere = async (rot, antes, tx) => { await passa(page, 100); const v = await ver(page); assert.strictEqual(v.extra, tx, s + rot); // a 320 × 568, trancado, o T3 atrasado (6 linhas) não cabe com a senha: o fim dele rola, e o começo («dê só uma dose») e o aviso ficam à vista
+        const rola = w === 320 && tr && /T3/.test(rot); if (rola) assert.ok(await aVista(page, 'despMedInstr') >= 50, s + rot + ': o começo da instrução à vista'); await ESPERA_TODO(page, ['despMedInstr', 'despMedExtra'].filter((x) => (x === 'despMedInstr' ? !rola : tx)), s + rot); assert.strictEqual(await botoes(page), antes, s + rot + ': os botões no lugar'); if (tr && await page.evaluate(() => _appTrancado)) assert.ok(await senhaLivre(page), s + rot + ': a senha livre'); };
       const semGravar = async () => { if (tr) { await tocar(page, 'despMedB1'); await passa(page, 61500); } else { await page.evaluate(() => __banco.falharEscrita(['auaulandia/medicacao-log'])); await tocar(page, 'despMedB1'); } };
       for (const [hora, hs, caso] of [['08:02', null, 'T1'], ['11:10', null, 'T2'], ['20:31', ['08:00', '20:00'], 'T3 atrasado']]) {
         let b = await abre(hora, hs); await semGravar(); await confere(caso + ' + T9', b, T9);
@@ -905,6 +909,9 @@ for (const [id, w, h] of [['G1', 360, 640], ['G2', 375, 667], ['G3', 1366, 768]]
       }
       await fim(); let b = await abre('08:28'); await bate(page, as('08:31')); assert.strictEqual((await ver(page)).instr, T2); await confere('T1 vira T2', b, '');
       b = await abre('20:28', ['08:00', '20:00']); assert.strictEqual((await ver(page)).instr, T3); await bate(page, as('20:31')); assert.strictEqual((await ver(page)).instr, T3_ATR); await confere('T3 vira T3 atrasado', b, '');
+      // o T5 que chega com o alarme já aberto (a de ontem, dada por outro aparelho) não tem hora marcada: o cartaz cresce, e a instrução aparece inteira
+      await abre('08:02', ['08:00', '20:00']); await outroDeu(page, BIA, 'apo_1_20-00', R('apo_1', '20:00', '08:02', { pelo_alarme: true }), ONTEM); await passa(page, 100);
+      const v5 = await ver(page); assert.ok(/ de ontem deste remédio foi dada às 08:02/.test(v5.instr), v5.instr); await ESPERA_TODO(page, ['despMedInstr', 'despMedB1', 'despMedB2'], s + 'T1 vira T5'); if (tr) assert.ok(await senhaLivre(page), s + 'T1 vira T5: a senha livre');
       if (tr) { await abre('08:02'); await tocar(page, 'despMedB1'); await senha(page, '3333'); b = await botoes(page); await confere('T10 depois da senha da Gestão', b, T10); }
       // o teclado aberto: o que se soma à vista, e a senha livre
       if (tr && w < 1000) {
