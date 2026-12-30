@@ -683,7 +683,7 @@ prova('F11', 'F11 (decisão, Dev Notes 4): ficha atrasada e check-in com outra c
 
 // ================================================================== volta 3 do QA (29/12/2026): F14, F15, Z1 e C1
 // Toda hospedagem daqui foi criada em 27/12 às 9h. O plano de «antiga versão» diz quem e quando, mas não por qual hospedagem.
-const CRIADA = ms('2026-12-27T09:00:00'), NOMESX = ['Engano', 'Enganov', 'Enganosem', 'Enganoleg', 'Enganomao', 'Enganofalha', 'Dupla1', 'Dupla2', 'Reabre', 'Reabrev', 'Reabremao', 'Reabrenova', 'Neto', 'Netob', 'Outrahosp', 'Outrahospb', 'Velhover', 'Velhoverb', 'Folga', 'Folgab', 'Foradela', 'Foradelab', 'Lata', 'Latab'];
+const CRIADA = ms('2026-12-27T09:00:00'), NOMESX = ['Engano', 'Enganov', 'Enganosem', 'Enganoleg', 'Enganomao', 'Enganofalha', 'Dupla1', 'Dupla2', 'Reabre', 'Reabrev', 'Reabremao', 'Reabrenova', 'Neto', 'Netob', 'Outrahosp', 'Outrahospb', 'Velhover', 'Velhoverb', 'Folga', 'Folgab', 'Foradela', 'Foradelab', 'Lata', 'Latab', 'Semmarca'];
 function casaVolta3() {
   const cadastro = {}, s = {}; NOMESX.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; }); ['Enganov', 'Reabrev'].forEach((x) => { cadastro[KC(x)] = {}; });
   const E = (x, q, o) => almDe(est(N(x), T0(x), Object.assign({ criado_ts: CRIADA }, o || {})), plano(q, q, q)), daVersaoAntiga = (x, ts, o) => { cadastro[KC(x)].alim_plano = Object.assign(plano(80, 50, 50), { conf: Object.assign({ estado: 'mudou', quem: 'Recepção Teste', ts }, o || {}) }); };
@@ -692,6 +692,7 @@ function casaVolta3() {
   s.fo = E('Folga', 80); daVersaoAntiga('Folga', CRIADA - 5 * 3600000); s.fd = E('Foradela', 80); daVersaoAntiga('Foradela', CRIADA - 7 * 3600000);
   s.oh1 = E('Outrahosp', 50); s.oh2 = E('Outrahosp', 80, { entrada: '2026-12-28', criado_ts: CRIADA + 3600000 }); daVersaoAntiga('Outrahosp', CRIADA + 3700000, { estado: 'confirmado', estadia: 'oh2' }); delete cadastro[KC('Outrahospb')].alim_plano;
   ['Lata', 'Latab'].forEach((x, i) => { s['la' + i] = E(x, 0); s['la' + i].alimentacao = { sem_racao: true, quem: 'Recepção Teste', ts: CRIADA }; s['la' + i].ficha.alim = plano({ extra: '1 lata da casa' }, { extra: '1 lata da casa' }, { extra: '1 lata da casa' }); });
+  s.sm = E('Semmarca', 50);   // uma hospedagem só, sem a marca (C1)
   return { peludinhos: NOMESX.map((x) => ({ n: N(x), tutor: T0(x), raca: 'SRD', dias: [] })), cadastro, estadias: s, banco: {}, papel: 'gestao', planilha: [] };
 }
 const casaX = () => pagina('volta3', '14:00:00', casaVolta3());
@@ -810,7 +811,8 @@ prova('C1', 'C1: «Não trouxe ração» ligado — em «Mudar comida e remédio
   await abre('la0'); let t = await tela(); assert.strictEqual(t[0], false, 'vem desligado'); assert.match(t[1], PORQUE); await gravar();
   assert.deepStrictEqual([(await estadia(page, 'la0')).ficha.alim.refs.fixas.cafe.extra, g(await ficha(page, 'Lata'))], ['2 latas da casa', '50/50/50'], 'a hospedagem muda, a ficha não');
   await abre('la1'); await avaliar(page, () => mcrToggleFicha()); t = await tela(); assert.strictEqual(t[0], true, 'um toque liga'); assert.ok(!PORQUE.test(t[1])); await gravar(); assert.strictEqual((await ficha(page, 'Latab')).refs.fixas.cafe.extra, '2 latas da casa');
-  await abre('oh2'); t = await tela(); assert.strictEqual(t[0], true, 'sem a marca, ligado como sempre'); assert.ok(!PORQUE.test(t[1])); await avaliar(page, () => mcrToggleSemRacao()); t = await tela(); assert.strictEqual(t[0], false, 'ligar a marca aqui também desliga'); assert.match(t[1], PORQUE);
+  // um FILHOt com UMA hospedagem ativa: o Outrahosp tem duas até a F14-dupla trocar uma de ficha, e com duas a mudança não abre (é o certo)
+  await abre('sm'); t = await tela(); assert.strictEqual(t[0], true, 'sem a marca, ligado como sempre'); assert.ok(!PORQUE.test(t[1])); await avaliar(page, () => mcrToggleSemRacao()); t = await tela(); assert.strictEqual(t[0], false, 'ligar a marca aqui também desliga'); assert.match(t[1], PORQUE);
   await avaliar(page, () => mcrToggleSemRacao()); assert.strictEqual((await tela())[0], true, 'marcou sem querer e desmarcou: volta como estava'); await avaliar(page, () => mcrFechar());
 });
 
