@@ -921,9 +921,11 @@ prova('C', 'AC13.1 — os valores gravados e as classes seguem sem acento: marca
   assert.ok(c.indexOf('class="alm-btn nao on"') >= 0, 'o botão');
   assert.ok(!/marcarAlmoco\([^)]*'não'\)/.test(r.grid), 'nenhum valor com acento');
 });
-prova('C', 'AC13.2 — nada fora de renderAlmoco muda de texto: hash por função igual à base em renderGenerico, avisoAlmoco2, empLista, empMensagem, iniciarAlmoco, encerrarAlmoco, marcarAlmoco, marcarAlmoco2; ATIVIDADES_DEFAULT byte a byte', () => {
+prova('C', 'AC13.2 — nada fora de renderAlmoco muda de texto: hash por função igual à base em avisoAlmoco2 e empMensagem; ATIVIDADES_DEFAULT byte a byte', () => {
   const SBx = base();
-  ['renderGenerico', 'avisoAlmoco2', 'empLista', 'empMensagem', 'iniciarAlmoco', 'encerrarAlmoco', 'marcarAlmoco', 'marcarAlmoco2'].forEach((f) => igual(h16(semSelo(S.run('String(' + f + ')'))), h16(SBx.run('String(' + f + ')')), f));
+  // 6.130 (29/12/2026): renderGenerico, empLista, iniciarAlmoco, encerrarAlmoco, marcarAlmoco e marcarAlmoco2 passam a ler e a limpar também
+  // a chave antiga do hóspede, de propósito; quem confere é tests/hospede-uma-ficha210.test.js (AC3, AC4 e AC6).
+  ['avisoAlmoco2', 'empMensagem'].forEach((f) => igual(h16(semSelo(S.run('String(' + f + ')'))), h16(SBx.run('String(' + f + ')')), f));
   igual(S.run('JSON.stringify(ATIVIDADES_DEFAULT)'), SBx.run('JSON.stringify(ATIVIDADES_DEFAULT)'));
 });
 prova('C', 'AC13.3 — as linhas que a Fase 0 confere por texto em renderAlmoco ficam como estão', () => {
@@ -937,7 +939,12 @@ const semScripts = (html) => html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi,
 const estilos = (html) => (semScripts(html).match(/<style\b[^>]*>[\s\S]*?<\/style>/gi) || []).join('\n');
 // 6.127 (17/12/2026): jantaSlotRender muda numa linha, de propósito (no SEM RAÇÃO com check-in, a observação da comida é instrução,
 // «Observação da alimentação: …», nunca «NÃO PODE: …»); quem confere o resto dela é tests/plantao-seguranca206.test.js (L2).
-const NAO_MUDA = ['alimDoHospede', 'alimMarcaDoCard', 'alimSemRacaoHTML', 'abrirPlantao', 'renderCfFichaCompleta', 'ciFichaPdfBlob', 'ciColetarFicha', 'ciPlanoDaTela', 'ciPlanoGravarNaFicha', 'ciCorrigirExistente', 'ciDiffCorrecao', 'extraDoHosp', 'dashAutoCalcular', 'gradeAlmocoDados', 'almObsLimpa', 'renderGenerico', 'avisoAlmoco2', 'empMensagem', 'tgAvisar', 'avisarGrupoComida', 'marcarAlmoco', 'marcarAlmoco2', 'iniciarAlmoco', 'encerrarAlmoco', 'mcrEstadoInicial', 'mcrTemMudanca', 'mcrValidar', 'mcrConferirAntes', 'mcrFpEstadia', 'mcrGravar', 'mcrDepoisDeSalvar', 'mcrConferirHTML', 'mcrSalvoHTML', 'mcrSetComidaTx', 'alimDerivados', 'mcrAplicarCaminhos', 'mcrPdfApendice', 'podePapel', 'mcrComidaTudoHTML', 'mcrFecharPergunta', 'mcrAbrirEstadia'];
+// 6.130 (29/12/2026): saem da lista, de propósito, ciPlanoGravarNaFicha (recebe o FILHOt fixado no Salvar) e renderGenerico, avisarGrupoComida,
+// marcarAlmoco, marcarAlmoco2, iniciarAlmoco e encerrarAlmoco (a chave antiga do hóspede); confere tests/hospede-uma-ficha210.test.js.
+// 6.130 (volta 1, 29/12/2026): sai também ciCorrigirExistente (a leitura atrasada do pré-preenchimento trocava a comida da estadia em
+// correção); confere a mesma prova, em F7. E mcrAbrirEstadia (hospedagem no nome de outro não oferece «Guardar também na ficha»); em F1.
+// 6.130 (volta 2, 29/12/2026): sai também mcrDepoisDeSalvar (ao guardar na ficha, guarda junto o plano de antes, como o check-in); em F10.
+const NAO_MUDA = ['alimDoHospede', 'alimMarcaDoCard', 'alimSemRacaoHTML', 'abrirPlantao', 'renderCfFichaCompleta', 'ciFichaPdfBlob', 'ciColetarFicha', 'ciPlanoDaTela', 'ciDiffCorrecao', 'extraDoHosp', 'dashAutoCalcular', 'gradeAlmocoDados', 'almObsLimpa', 'avisoAlmoco2', 'empMensagem', 'tgAvisar', 'mcrEstadoInicial', 'mcrTemMudanca', 'mcrValidar', 'mcrConferirAntes', 'mcrFpEstadia', 'mcrGravar', 'mcrConferirHTML', 'mcrSalvoHTML', 'mcrSetComidaTx', 'alimDerivados', 'mcrAplicarCaminhos', 'mcrPdfApendice', 'podePapel', 'mcrComidaTudoHTML', 'mcrFecharPergunta'];
 prova('R', 'AC9.1 — o texto das tags <style> do index.html é idêntico ao da base (nenhuma regra nova); a faixa usa só classes que já existem', () => {
   igual(h16(estilos(ARQ.html)), h16(estilos(arqBase().html)));
   const css = estilos(ARQ.html);
@@ -951,12 +958,12 @@ prova('R', 'AC10.1 — o título da faixa aparece UMA vez no arquivo (dentro da 
   igual((ARQ.html.match(/ALIM_OBS_CHECKIN_EM_FAIXA/g) || []).length, 2, 'a declaração e a leitura na função');
   igual((ARQ.html.match(/class="janta-box">Observação/g) || []).length, 1);
 });
-prova('R', 'AC11 — hash por função IGUAL à base nas funções que não podem mudar; cafe-operacional.js e hospedes-atividades.js byte a byte', () => {
+prova('R', 'AC11 — hash por função IGUAL à base nas funções que não podem mudar; cafe-operacional.js byte a byte', () => {
   const SBx = base();
   const dif = NAO_MUDA.filter((f) => h16(semSelo(S.run('String(' + f + ')'))) !== h16(SBx.run('String(' + f + ')')));
   igual(dif, [], 'mudaram');
   igual(h16(ARQ.cafe), h16(arqBase().cafe), 'cafe-operacional.js');
-  igual(h16(ARQ.ativ), h16(arqBase().ativ), 'hospedes-atividades.js');
+  // 6.130 (29/12/2026): hospedes-atividades.js mudou de propósito (a estadia ligada à ficha pela referência); confere tests/hospede-uma-ficha210.test.js.
 });
 prova('R', 'AC14.1 — área protegida: as funções ck*/ckt*/pt* e pendAvisarChegada iguais à base (mesmos nomes, mesmo texto); PERM igual; #v-daycare igual; APP_VERSAO igual', () => {
   const SBx = base();

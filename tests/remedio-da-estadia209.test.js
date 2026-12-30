@@ -265,7 +265,7 @@ const avaliar = (page, fn, arg) => page.evaluate(fn, arg);
 // Os valores são os do master 0bb4786, calculados do mesmo jeito que a guarda 6.61 P30 da Fase 0 (a lista e o #v-daycare) e, a mais,
 // o texto inteiro de cada função ck*/ckt*/pt* (os valores gravados na 6.61 P30 são de uma cópia anterior do master: lá a lista tinha
 // 154 funções; no master de hoje, 156).
-prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto inteiro de cada ck*, ckt* e pt*, pendAvisarChegada e o #v-daycare); nenhuma função nova começa com ck, ckt ou pt; a versão nova 2026-12-29-01 nos 19 lugares', () => {
+prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto inteiro de cada ck*, ckt* e pt*, pendAvisarChegada e o #v-daycare); nenhuma função nova começa com ck, ckt ou pt; a versão nova 2026-12-29-04 nos 20 lugares', () => {
   const ckpt = [...html.matchAll(/\n  (?:async )?function ((?:ck|pt)[A-Za-z0-9_$]*)\(/g)].map((m) => m[1]).sort();
   assert.deepStrictEqual([ckpt.length, sha(ckpt.join(','))], [156, '10a33f6857c1175f'], 'as mesmas funções ck*/pt*');
   // o texto de cada ck*/ckt*/pt*, do «function» até a próxima função do mesmo nível
@@ -275,12 +275,12 @@ prova('L1', 'AC20: a área protegida igual ao master 0bb4786 (a lista e o texto 
   const i = html.indexOf('id="v-daycare"'), j = html.indexOf('id="v-', i + 10);
   assert.strictEqual(sha(html.slice(i, j)), '4c438983ed2b9c0a', 'o #v-daycare igual');
   assert.deepStrictEqual({ p: fun661('pendAvisarChegada'), t: fun661('trocaCarregar'), c: fun661('ckRedesenharDeFora') }, { p: 'fe2bf78d579085f7', t: '3893d62161e06fd6', c: 'c90b931912e9b863' });
-  assert.match(html, /const APP_VERSAO='2026-12-29-01';/);
-  assert.strictEqual(html.split('2026-12-29-01').length - 1, 19);
+  assert.match(html, /const APP_VERSAO='2026-12-29-04';/);
+  assert.strictEqual(html.split('2026-12-29-04').length - 1, 20);   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
 }, false);
 prova('L2', 'AC19 e AC6: o Day Care, o cadastro, o vigia, o alarme na tela, o registro da dose, o estoque e a tabela PERM com o mesmo texto do master (sha)', () => {
   const BASE = { medContinuosDaChave: '6766aae6579502d0', medResumoTexto: '551789abaf2d7564', medLinhaHTML: '68149afb812e8e93', medPreMarcarLanc: 'b27a0b872680ccfd',
-    medDosesDoCheckinDia: 'd6be5cb6a05e045f', medDosesDosLancamentos: '9ea98a595f201f3e', medJuntarDoDia: '802a140db5bd3995', checarDespertadorMed: 'e4e9168382c7d8d8',
+    medDosesDoCheckinDia: 'd6be5cb6a05e045f', medDosesDosLancamentos: '9ea98a595f201f3e', medJuntarDoDia: '802a140db5bd3995', checarDespertadorMed: 'cf7c2b213a8a1591' /* Story 6.132 (AC1, AC7): confere o registro e a agenda com o alarme aberto, a fila por grupos e a vez que cede; no master, 'e4e9168382c7d8d8' */,
     medVigiaGravar: '3d7e70f3ca54a181' /* Fase 0 (6.47, 4ª rodada): só a condição do «parcial» ganha «|| __medAgendaEstSemLer» (o índice das estadias sem ler); no master, '6b4476b3de05cec0' */, coFinalizar: '0c142a2f9c78346a', medVigenteEm: 'ece718f04ea09cff', medAgendaKey: 'd6e836f70f7f3cb4', medCorrenteDe: '35fe31d08cfa3217',
     registrarDoseAgendada: '849e2b40a4ed833a', salvarMedAgenda: '6ff5bc91a3a82215' /* volta 6 (QA6128v5-01): a linha do histórico pela medDiffAcaoDaTela (o período e o local da pomada também contam); na volta 4 (QA6128v3-01), '0355554c3489f42f', só a linha do medDiffAcao com medNormParaDiff nos dois lados; no master, '22d04de1ac504969' */, coletarMedAgendaForm: '1dbfce6b33a52ebd', renderEstoqueResumo: '0bba84486ba04e77',
     descontarEstoquePorDose: '7e81978227126404', tocarEstoqueAcabando: 'f950b6b0ca1cf5e7', ciMedMarcarParou: '26db070792e31d2a' };
