@@ -84934,6 +84934,16 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(outras.length===valem.length) return outras.length?'outra':'';
     return outras.some(function(x){ return medEstadiaPassouCheckin(x.e) && String(x.e.entrada||'')>String(e.entrada||''); })?'outra':'';
   }
+  // PURA (QA6135V2-01): as datas que VÃO ser gravadas também contam. Mudadas, elas podem fazer esta hospedagem tomar o lugar da de agora na
+  // conta do alarme. Devolve 'passa' (com elas, esta é a de agora: o remédio precisa de resposta), 'cala' (ela não passa a valer hoje, mas o
+  // alarme deixa de olhar para a de agora) ou ''.
+  function ciDatasMexem(id, e, datas, todas, h, key, hoje){
+    if(String(e.entrada||'')===String(datas.entrada||'') && String(e.saida||'')===String(datas.saida||'')) return '';
+    var nova=Object.assign({}, e, {entrada:datas.entrada||'', saida:datas.saida||''});
+    if(ciNaoEhDeAgora(id, e, todas, h, hoje)==='outra' && !ciNaoEhDeAgora(id, nova, todas, h, hoje)) return 'passa';
+    var olha=function(x){ var T=Object.assign({}, todas); T[id]=x; return medEstadiaDoFilhot(h, key, T, true, hoje); }, antes=olha(e), depois=olha(nova);
+    return (antes.id && antes.id!==id && depois.id!==antes.id && depois.modo!=='tudo')?'cala':'';
+  }
   // As hospedagens lidas (o retrato vivo), com prazo. null = não deu para ler (a leitura que falha entrega a lista vazia).
   function ciEstadiasLidas(){
     return corrComPrazo(zMapaUma('auaulandia/estadias'), 8000, 'sem resposta em 8 segundos').then(function(m){ return (m && m.ok!==false && Object.keys(m).length)?m:null; });
@@ -84941,8 +84951,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // A marca da tela: a hospedagem aberta não é a de agora, e o remédio dela é só para ler: {motivo, outra, nome, emUso, meds}. Segue a
   // hospedagem da tela: some quando se abre um FILHOt ou outro modo liga. O ciModoDesligar NÃO a apaga: ele roda também depois de salvar, com
   // a mesma tela aberta, e o segundo Salvar gravaria a agenda de hoje.
-  var CI_MED_FORA=null;
+  var CI_MED_FORA=null, CI_MED_PERGUNTEI='';   // CI_MED_PERGUNTEI: o Salvar devolveu a pergunta do remédio a esta tela, por causa das datas; guarda quais valiam hoje
   function ciMedForaMarcar(id, e, todas){
+    CI_MED_PERGUNTEI='';
     var h=ciHosp||{}, hoje=zHojeISO(), motivo=ciNaoEhDeAgora(id, e, todas, h, hoje);
     var outra=motivo?ciValemHoje(todas, h, hoje).filter(function(x){ return x.id!==id; })[0]:null;
     CI_MED_FORA=motivo?{motivo:motivo, outra:(outra||{}).id||'', nome:e.nome||'', emUso:(e.ficha||{}).medEmUso||null, meds:medListaDaEstadia(e)}:null;
@@ -84951,6 +84962,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciMedForaRender(){
     var F=CI_MED_FORA, por=function(id, v){ var el=document.getElementById(id); if(el) el.style.display=v; };
     por('ciMedDeAgora', F?'none':''); por('ciGate', F?'none':''); por('ciMedFora', F?'':'none');
+    var q=document.getElementById('ciCorrigirMed'); if(q) q.textContent=ciCorrigirMedTxt();
     var el=document.getElementById('ciMedFora'); if(!el) return;
     el.innerHTML=!F?'':('<div class="hint" style="font-weight:700;color:var(--z-blue)">'+esc(F.motivo==='terminou'
         ?'Esta hospedagem já terminou. O remédio dela fica como foi registrado, e o remédio de hoje não muda por aqui.'
@@ -84961,6 +84973,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       +(F.outra?'<button type="button" class="btn btn-primary" style="width:100%;min-height:44px;margin-top:10px;white-space:normal" onclick="ciAbrirDeAgora()">Abrir a hospedagem de agora</button>'
         :'<div class="hint" style="margin-top:8px">Para mudar o que ele toma, use a ficha, aba Medicamentos.</div>'));
   }
+  function ciCorrigirMedTxt(){ return CI_MED_FORA?', menos o remédio':' — inclusive a medicação e a alimentação'; }
   // «Abrir a hospedagem de agora»: o ✎ Corrigir dela, na mesma tela. O que não foi salvo é dito antes.
   async function ciAbrirDeAgora(){
     var F=CI_MED_FORA, tela=CI_TELA; if(!F || !F.outra) return;
@@ -84980,20 +84993,41 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciNaoConferiu(P){
     ciRecusarSalvar(P, 'o banco não respondeu para conferir a hospedagem de agora', 'Não consegui conferir se esta é a hospedagem de agora de '+(ciNomeDe(P)||'este FILHOt')+'. Nada foi salvo. Toque em Salvar de novo.');
   }
+  // As datas que o Salvar vai gravar: pela janela, o que a tela de check-in novo deixou em branco fica como está gravado (ciManterGravado).
+  function ciDatasQueVao(P, e){
+    var B=(P.modo==='novo' && P.emBranco)||{}, d=P.dados;
+    return {entrada:(B.entrada && e.entrada)||d.entrada||'', saida:(B.saida?e.saida:d.saida)||''};
+  }
   // A decisão no Salvar, com o que está no banco (`antes`). Devolve 'recusou' (nada é gravado, e o cartaz já disse), 'fora' (salva o resto, sem
   // tocar no remédio) ou '' (é a de agora: segue como sempre). A terminada é reconhecida pela própria leitura dela.
+  // `P.medPerguntei`: a pergunta do remédio voltou à tela por causa das datas (QA6135V2-01), e esta é a resposta.
   async function ciConferirDeAgora(id, antes, P){
-    var todas={}, nome=ciNomeDe(P)||'este FILHOt';
-    if((antes.status||'ativa')==='ativa' && !P.medFora){ todas=await ciEstadiasLidas(); if(!todas){ ciNaoConferiu(P); return 'recusou'; } }
+    var todas={}, nome=ciNomeDe(P)||'este FILHOt', datas=ciDatasQueVao(P, antes), mudou=(String(antes.entrada||'')!==String(datas.entrada||'') || String(antes.saida||'')!==String(datas.saida||''));
+    if(mudou || ((antes.status||'ativa')==='ativa' && !P.medFora)){ todas=await ciEstadiasLidas(); if(!todas){ ciNaoConferiu(P); return 'recusou'; } }
     var motivo=P.medFora?'fora':ciNaoEhDeAgora(id, antes, todas, P.hosp, zHojeISO());
     if(!motivo) return '';
-    if(!P.medFora && !P.janela){   // o ✎ Corrigir ou o Acrescentar abriu como a de agora, e ela deixou de ser
+    var mexem=mudou?ciDatasMexem(id, antes, datas, todas, P.hosp, P.key, zHojeISO()):'';
+    var quais=ciValemHoje(todas, P.hosp, zHojeISO()).map(function(x){ return x.id; }).join(' ');   // chegou outra depois da pergunta: a resposta não era sobre ela
+    var respondeu=!P.medFora && (P.janela || (!!P.medPerguntei && (!mudou || P.medPerguntei===quais)));
+    if(mexem==='passa' && respondeu) return '';   // com as datas novas ela é a de agora, e a tela traz a resposta do remédio
+    if(!P.medFora && !respondeu){   // o ✎ Corrigir ou o Acrescentar abriu como a de agora, e ela deixou de ser
       var acabou=(motivo==='terminou');
       ciRecusarSalvar(P, acabou?'a hospedagem terminou com a correção aberta':'ele ganhou outra hospedagem com a correção aberta',
         'Enquanto esta tela estava aberta, '+(acabou?('esta hospedagem de '+nome+' terminou'):(nome+' ganhou outra hospedagem'))+'. Nada foi salvo. Abra o ✎ Corrigir de novo.');
       return 'recusou';
     }
-    P.medForaDito=!!P.janela && (P.temMed || P.medEmUsoNao);   // o que a tela dizia do remédio não entra: o aviso final conta
+    if(mexem==='passa'){   // a tela estava só para ler: a pergunta do remédio volta, e nada é gravado sem ela
+      ciRecusarSalvar(P, 'as datas fazem a hospedagem valer hoje, e falta a resposta do remédio',
+        'Com estas datas, esta passa a ser a hospedagem de agora de '+nome+'. Nada foi salvo. Responda se ele está em uso de alguma medicação e toque em Salvar de novo.');
+      if(ciMesmaTela(P)){ ciMedPerguntar(); CI_MED_PERGUNTEI=quais; }
+      return 'recusou';
+    }
+    if(mexem==='cala'){
+      ciRecusarSalvar(P, 'com as datas novas, o remédio de hoje deixaria de tocar',
+        'Com estas datas, o remédio de hoje de '+nome+' deixaria de tocar. Nada foi salvo. Confira as datas. Se elas estão certas, acerte antes a saída da hospedagem de agora.');
+      return 'recusou';
+    }
+    P.medForaDito=respondeu && (P.temMed || P.medEmUsoNao);   // o que a tela dizia do remédio não entra: o aviso final conta
     Object.keys(P.meds).forEach(function(k){ delete P.meds[k]; });
     P.temMed=false; P.medEmUsoNao=false; P.medCarregados=null;
     P.medParou=[];
@@ -85055,7 +85089,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciEscolher(i){
     const p=PELUDINHOS[i]; if(!p) return;
     ciModoDesligar();   // 6.131 (item 1): o ✎ Corrigir ou o Acrescentar de outro FILHOt não passa para este
-    CI_MED_FORA=null; ciMedForaRender();   // 6.135
+    CI_MED_FORA=null; CI_MED_PERGUNTEI=''; ciMedForaRender();   // 6.135
     ciSalvoAgora=false;   // a partir daqui existe um check-in em andamento que ainda não foi salvo
     ciPelAtual=p;
     // O bilhete com as datas do orçamento (item C) vale só para o FILHOt do atalho. Quem
@@ -87124,7 +87158,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         if(el) el.style.display='block';
         if(el) el.innerHTML='<div style="background:#FDECEA;border:2px solid #B3261E;border-radius:14px;padding:14px 16px;margin-bottom:14px">'
           +'<div style="font-weight:800;font-size:17px;color:#B3261E;margin-bottom:4px">✎ Modo CORRIGIR ligado</div>'
-          +'<div style="font-size:14px;color:#234D67;font-weight:600">O que você mudar aqui <strong>substitui</strong> o que estava no check-in de '+esc(e.nome)+(CI_MED_FORA?', menos o remédio':' — inclusive a medicação e a alimentação')+'. Se quiser, já escreva o motivo aqui embaixo; se não, eu pergunto ao salvar. Eu guardo o antes e o depois e devolvo para a Conferência.</div>'
+          +'<div style="font-size:14px;color:#234D67;font-weight:600">O que você mudar aqui <strong>substitui</strong> o que estava no check-in de '+esc(e.nome)+'<span id="ciCorrigirMed">'+ciCorrigirMedTxt()+'</span>. Se quiser, já escreva o motivo aqui embaixo; se não, eu pergunto ao salvar. Eu guardo o antes e o depois e devolvo para a Conferência.</div>'
           // Os campos ficam AQUI, à vista, desde o começo. Antes eles eram pedidos por janela
           // nativa na hora de salvar — e no tablet essa janela pode ser suprimida, voltando
           // vazia: a correção era cancelada e ninguém entendia por quê.
@@ -89045,7 +89079,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       // "Não trouxe a ração, aí vai ter que pegar comida úmida." Vai para a ESTADIA, não para
       // a ficha: é o que aconteceu HOJE, e a ficha continua dizendo o que ele come de verdade.
       const alimSem=(typeof ciAlimSemRacaoEstadia==='function')?ciAlimSemRacaoEstadia():null;
-      const pacote=Object.assign({ dados:dados, meds:meds, temMed:temMed, semTutor:semTutor, assina:assina, sig:sig, quemDeixou:quemDeixou, key:key, alimSem:alimSem, medLido:ciMedLidoCopia(key), medFora:!!CI_MED_FORA },
+      const pacote=Object.assign({ dados:dados, meds:meds, temMed:temMed, semTutor:semTutor, assina:assina, sig:sig, quemDeixou:quemDeixou, key:key, alimSem:alimSem, medLido:ciMedLidoCopia(key), medFora:!!CI_MED_FORA, medPerguntei:CI_MED_PERGUNTEI },
                      ciMedPacoteCampos());
       return ciPacoteDaTela(pacote);
     };
@@ -89106,7 +89140,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       const saidaAinda=function(vai){ pacote.saidaSalva=null; return ciPerguntaSaida(pacote, vai); };
       ciEstadiaDaTela(pacote).then(function(a){ return a||__ciEstadiaAtivaNoBanco(key, H); }).then(function(a){ return a||ciSalvaHaPouco(key, H); }).then(function(ativa){
         if(!ativa || pacote.medFora) return ativa;   // 6.135: a janela já diz se o remédio desta tela entra
-        return ciEstadiasLidas().then(function(t){ pacote.medForaNaJanela=!!ciNaoEhDeAgora(ativa.id, ativa.e, t, H, zHojeISO()); return ativa; });
+        return ciEstadiasLidas().then(function(t){ pacote.medForaNaJanela=!!ciNaoEhDeAgora(ativa.id, ativa.e, t, H, zHojeISO()) && ciDatasMexem(ativa.id, ativa.e, ciDatasQueVao(pacote, ativa.e), t, H, key, zHojeISO())!=='passa'; return ativa; });
       }).then(function(ativa){
         if(pacote.pertDe && !(ativa && ativa.id===pacote.pertDe) && saidaAinda(denovo)){ __ciTravar(false); return; }
         if(!ativa){ __ciGravar('novo', null, pacote); return; }
