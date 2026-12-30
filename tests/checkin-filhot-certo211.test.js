@@ -117,6 +117,8 @@ async function abrir(S) {
     window.val = (id) => ((document.getElementById(id) || {}).value || '');
     window.cartaz = () => { const b = document.getElementById('zAlertaoBox'); return b ? b.innerText.replace(/\s+/g, ' ').trim() : ''; };
     window.idxDe = (n, t) => PELUDINHOS.findIndex((x) => x.n === n && x.tutor === t);
+    // a ficha como fica no app: a cópia do aparelho e o cadastro (no app, é o ouvinte de `daycare/cadastro` que o atualiza; 6.130, F16)
+    window.naFicha = (p, x) => { const r = setPelExtra(p, x); pelAplicarNoCache(pelKey(p), x); return r; };
   });
   await vai(page, 2);
   return page;
@@ -570,7 +572,7 @@ prova('AC9-modo', 'a última estadia chega depois de ligado o ✎ Corrigir, e de
   let t = await tela(page);
   assert.deepStrictEqual([t.cafe, t.marca], ['44', ''], 'a comida escrita à mão fica');
   // idem com o plano da ficha
-  await av(page, (p) => setPelExtra(PELUDINHOS[idxDe(p.n, p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '', racao: '61', natural: '', extra: '' } }, extras: [] } } }), P.flor);
+  await av(page, (p) => naFicha(PELUDINHOS[idxDe(p.n, p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '', racao: '61', natural: '', extra: '' } }, extras: [] } } }), P.flor);
   await av(page, () => segurar('^auaulandia/estadias\\?'));
   await abreFilhot(page, P.flor, 2);
   await preenche(page, { med: null, comida: '45', pert: null });
@@ -610,7 +612,7 @@ prova('AC10-excluida', 'a última estadia excluída não empresta nada; vale o p
   await abreFilhot(page, P.flor);
   let t = await tela(page);
   assert.deepStrictEqual([t.entrada, t.saida, t.banho, t.cafe, t.marca, t.obs[0], await av(page, () => (ciPertSel || []).length)], [DIA, '', '', '', '', '', 0]);
-  await av(page, (p) => setPelExtra(PELUDINHOS[idxDe(p.n, p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '', racao: '61', natural: '', extra: '' } }, extras: [] } } }), P.flor);
+  await av(page, (p) => naFicha(PELUDINHOS[idxDe(p.n, p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '', racao: '61', natural: '', extra: '' } }, extras: [] } } }), P.flor);
   await abreFilhot(page, P.flor); t = await tela(page);
   assert.deepStrictEqual([t.cafe, t.marca], ['61', 'Plano Teste']);
 });
@@ -876,7 +878,7 @@ const fecha = (page) => av(page, () => { const b = document.getElementById('zAle
 // anota os avisos finais (título e linhas), mesmo que outro cartaz venha por cima logo depois
 const anotaAvisos = (page) => av(page, () => { window.__av = []; const z = zAlertao; zAlertao = function (t, l) { window.__av.push([t].concat(l || []).join(' ')); return z.apply(this, arguments); }; });
 const avisos = (page) => av(page, () => window.__av.join(' || '));
-const planoNaFicha = (page, p, q) => av(page, (x) => setPelExtra(PELUDINHOS[idxDe(x.p.n, x.p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '08:00', racao: x.q, natural: '', extra: '' }, almoco: { on: false, hora: '', racao: '', natural: '', extra: '' }, jantar: { on: true, hora: '18:00', racao: x.q, natural: '', extra: '' } }, extras: [] } } }), { p, q });
+const planoNaFicha = (page, p, q) => av(page, (x) => naFicha(PELUDINHOS[idxDe(x.p.n, x.p.tutor)], { alim_plano: { tipo: 'Ração', unidade: 'gramas', marca: 'Plano Teste', refs: { fixas: { cafe: { on: true, hora: '08:00', racao: x.q, natural: '', extra: '' }, almoco: { on: false, hora: '', racao: '', natural: '', extra: '' }, jantar: { on: true, hora: '18:00', racao: x.q, natural: '', extra: '' } }, extras: [] } } }), { p, q });
 for (const [nome, abre, motivo] of [['corrigir', corrigir, true], ['acrescentar', acrescentar, false]]) {
   prova('Q1-' + nome, 'salvar e, na mesma tela, desmarcar mais um item e salvar de novo: o quadro não diz mais «Modo … ligado», e a janela pergunta «Tirar do check-in?»; «Manter» deixa, «Sim, tirar» tira com o registro', async () => {
     const page = await abrir();

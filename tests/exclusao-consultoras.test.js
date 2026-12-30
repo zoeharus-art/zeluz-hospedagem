@@ -36,6 +36,8 @@ function contexto(registro,aberto,op={}){
     hospAgora:()=>1700000000000,hospQuandoBR:()=> '14/11/2023 às 19:13',hospQuemLogado:()=> 'Consultora em sessão',
     hospDiasDaEstadia:()=>[],hospIsoDe:()=> '2023-11-14',hospHojeISO:()=> '2023-11-14',
     hospLerProvasExcluir:async()=>({agenda:{},logs:{},rels:{}}),hospRastro:async(acao,id,novo,reg)=>{chamadas.rastro.push({acao,id,novo,reg});return {ok:true};},
+    // 6.135: a exclusão relê as hospedagens dele (o remédio da de agora não para); aqui ele não tem outra. Quem prova é tests/corrigir-antiga214.test.js
+    hospLerOutras:async()=>({}),hospProtegidos:()=>({}),hospDiasDeOutra:()=>[],
     hospEstadiaLocal:()=>{},hospGravarSinalAgenda:async()=>{},hospCorrDepois:()=>{},hospCorrRender:()=>{},_logFalhaGrav:()=>{},
     orcCancelarGravar:async()=>{chamadas.cancelouOrcamento++;return {ok:true};},orcJaForaDe:()=>'',orcStatusRotulo:()=>'',
     corrAssinar:(senha,capacidade)=>{chamadas.cap.push(capacidade); if(senha==='consultora-valida'&&capacidade==='assinar-anulacao-hospedagem-engano')return {ok:true,nome:'Consultora Demonstração',papel:'consultora',erro:''}; if(senha==='gestao-valida')return {ok:true,nome:'Gestão Demonstração',papel:'gestao',erro:''}; return {ok:false,nome:'',papel:'',erro:'senha inválida'};},
