@@ -90855,12 +90855,17 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     try{ if(typeof audit==='function') audit('hospedagem-mudanca', M.nome+': '+G.frases.join(' · ')+' — motivo: '+M.motivo, {alvo:M.id, pet:M.nome, quem:M.quem, aid:M.aid}); }catch(e){} /* silencioso de propósito: o audit() tem bolso próprio */
     if(G.fichaPlano && M.mestreRef && typeof setPelExtra==='function'){
       try{
-        ciPlanoGuardarAnterior(G.fichaPlano, ciPlanoDaFicha(M.mestreRef), M.id, hospCriadaEm(M.id, C.est));   // 6.130 (F10): igual ao check-in; sem isto, a troca de ficha devolveria a comida do outro
-        setPelExtra(M.mestreRef, {alim_plano:G.fichaPlano}).then(function(r){
+        // 6.130 (F10, F25): igual ao check-in, o plano «de antes» guardado é o do banco; sem resposta dele em 8 segundos, o deste aparelho
+        var daTela=ciPlanoDaFicha(M.mestreRef);
+        Promise.race([ciPlanoNoBanco(M.mestreRef), new Promise(function(ok){ setTimeout(function(){ ok(daTela); }, 8000); })]).catch(function(){ return daTela; }).then(function(antes){
+          ciPlanoGuardarAnterior(G.fichaPlano, antes, M.id, hospCriadaEm(M.id, C.est));
+          return setPelExtra(M.mestreRef, {alim_plano:G.fichaPlano});
+        }).then(function(r){
           var ok=!!(r&&r.ok); M.fichaGravada=ok;
+          if(ok) try{ pelAplicarNoCache(pelKey(M.mestreRef), {alim_plano:G.fichaPlano}); }catch(e){} /* silencioso de propósito: o ouvinte do cadastro acerta o cache logo depois */
           DB.ref('auaulandia/estadias/'+M.id+'/alteracoes/'+M.aid+'/comida/fichaGravada').set(ok).catch(function(e){ _logFalhaGrav('rastro da ficha (mudar comida)', e); });
           if(!ok && MCR===M){ M.avisosTela=(M.avisosTela||[]).concat(['A ficha de '+M.nome+' NÃO guardou a comida nova (próxima hospedagem). A hospedagem de agora já está certa.']); mcrRender(); }
-        });
+        }).catch(function(e){ _logFalhaGrav('ficha (mudar comida)', e); });
       }catch(e){ _logFalhaGrav('ficha (mudar comida)', e); }
     }
     if(G.tg.length) mcrAvisarPlantao(G.tg, M);
@@ -92064,7 +92069,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       const e=EST_TODAS[id]||{};
       // Só da MESMA ficha (refKey), nunca pelo nome e nunca de estadia excluída (6.53, porta 4
       // da Frida): pelo nome, a cliente nova herdava a comida de outra Frida.
-      const mesmo = !!(p.refKey && e.refKey===p.refKey) && String(e.status||'ativa')!=='cancelada';
+      const mesmo = !!(p.refKey && e.refKey===p.refKey) && !ciEstadiaFora(e);   // 6.130 (F23): nem da excluída que levou baixa por cima
       if(!mesmo || !e.ficha) return;
       if(!fichaAnterior || (e._ts||0)>(fichaAnterior._ts||0)){ fichaAnterior=Object.assign({},e.ficha,{_ts:e._ts||0}); deQuando=e.entrada||''; }
     });
@@ -92372,7 +92377,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     })[0]||'';
   }
   // Não grava nada (6.130, F14): esta hospedagem sai da ficha (trocada ou excluída). O que acontece com «O que ele come»?
-  //   nada     — não há plano, ou ele não veio desta hospedagem (deOutra: veio de outra)
+  //   nada     — não há plano, ou ele não veio desta hospedagem (deOutra: veio de outra, que continua valendo ou diz outra comida)
   //   outra    — veio desta, mas outra hospedagem dele diz a mesma comida: a ficha está em dia
   //   devolver — volta a ser o de antes (guardado pelo ciPlanoGuardarAnterior)
   //   esvaziar — antes estava vazio
@@ -92381,9 +92386,12 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     o=o||{}; var ap=(o.ficha||{}).alim_plano, id=String(o.id||''), e=o.e||{};
     if(!ap || typeof ap!=='object' || !id) return {caso:'nada'};
     var c=ap.conf||{}, a=ap.anterior, de=String(c.estadia||''), criada=hospCriadaEm(id, e);
-    if(de && de!==id) return {caso:'nada', deOutra:true};
-    if(!de && (!criada || !(Number(c.ts)>=criada-HOSP_JANELA_ANTES))) return {caso:'nada'};
     var todas=o.todas||((typeof EST_TODAS!=='undefined'&&EST_TODAS)?EST_TODAS:{}), p=repPelaChave(String(e.refKey||(o.de||{}).refKey||'')), dele=p?ciEstadiasDele(todas, p):{};
+    // F21: a mesma hospedagem lançada em dobro. A que pôs a comida na ficha já saiu dela (excluída, ou trocada de ficha), e esta diz a mesma comida: agora
+    // é esta que segura o plano, e quando ela também sai, a ficha volta ao de antes.
+    var dona=(de && de!==id)?todas[de]:null, orfa=!!dona && (ciEstadiaFora(dona) || !dele[de]) && ciPlanoChave(mcrComidaDe(e))===ciPlanoChave(ap);
+    if(de && de!==id && !orfa) return {caso:'nada', deOutra:true};
+    if(!de && (!criada || !(Number(c.ts)>=criada-HOSP_JANELA_ANTES))) return {caso:'nada'};
     var k=hospComidaEmOutra(id, e, ap, dele); if(k) return {caso:'outra', outra:String((dele[k]||{}).entrada||'')};
     if(!de) return {caso:'conferir'};   // gravado pela versão de antes, sem dizer por qual hospedagem
     if(!a || !a.refs) return {caso:(String(c.estado||'')==='confirmado')?'esvaziar':'conferir'};
