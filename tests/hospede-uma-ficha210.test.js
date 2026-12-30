@@ -18,6 +18,8 @@
 // As F16 a F20 são da volta 4: no 252e7d5, as quatro F16, a F17 e a F19 falham; a F18 (decisão) e a F20 só cobrem o que já estava certo (guardam os
 // mutantes N1 a N4 do QA).
 // As F21 a F25 são da volta 5: na junção com a 6.131 (1fdf739), as três F21, as cinco F22, a F23, a F24 e a F25 falham.
+// As F27 a F29 são da volta 6: no 80eb992 só a F27 falha; a F27-errado, a F28 (decisão) e as três F29 cobrem o que já estava certo (as F29 guardam os
+// mutantes S2, S3 e S4 do QA).
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -1030,6 +1032,72 @@ prova('F25', 'F25: «Mudar comida e remédio» com a ficha mudada em outro apare
 });
 prova('F26', 'F26 (a Q14 do QA): ficha vazia, duas hospedagens de verdade terminadas (30 e depois 52) e a errada excluída — vem a mais nova das duas', async () => {
   const { page } = await casaZ(); await excluirHosp(page, await (async () => { await lancar(page, 'Duasboas', NOVE); return doUltimo(page, 'Duasboas'); })()); assert.deepStrictEqual([await vazia(page, 'Duasboas'), await nascer(page, 'Duasboas')], ['vazia', '52/52/52']);
+});
+
+// ================================================================== volta 6 do QA (30/12/2026): F27 a F29
+const NOMESQ = ['Semcorrecao', 'Sodatadela', 'Ativaainda', 'Semdobro', 'Comcopia', 'Erradotres', 'Outra12', 'Outra21', 'Retratoum', 'Retratodois', 'Sobra', 'Ficounada', 'Ficouvolta', 'Ficoumuda'];
+function casaVolta6() {
+  const cadastro = {}, s = {}, r = (q) => ({ racao: String(q) }); NOMESQ.forEach((x) => { cadastro[KC(x)] = { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; });
+  cadastro[KC('Retratodois')].alim_plano = Object.assign(plano(65, 65, 65), { conf: CONF('2026-12-10T10:00:00') }); cadastro[KC('Sobra')].alim_plano = Object.assign(plano(r(66), null, r(66), { marca: 'Marca Teste' }), { conf: CONF('2026-12-10T10:00:00') });
+  s['-Q1'] = est(N('Sobra'), T0('Sobra'), { criado_ts: CRIADA, ficha: { medEmUso: 'Não' } });   // hospedagem sem comida gravada
+  ['Ficounada', 'Ficouvolta', 'Ficoumuda'].forEach((x, i) => { cadastro[KC(x)].alim_plano = Object.assign(plano(75, 75, 75), { conf: CONF('2026-12-28T10:00:00') }); s['-Q' + (i + 2)] = almDe(est(N(x), T0(x), { criado_ts: CRIADA }), plano(33, 33, 33)); });
+  return { peludinhos: NOMESQ.map((x) => ({ n: N(x), tutor: T0(x), raca: 'SRD', dias: [] })), cadastro, estadias: s, banco: {}, papel: 'gestao', planilha: [] };
+}
+const casaQ = () => pagina('volta6', '14:00:00', casaVolta6());
+
+prova('F27', 'F27 (a X4 do QA): no FILHOt CERTO, a comida nova (90) lançada em dobro, a primeira excluída, e depois outra hospedagem com a mesma comida lançada e excluída — a ficha fica com a nova enquanto uma hospedagem dele que vale diz a mesma coisa, também quando a que ficou só teve a data corrigida', async () => {
+  const { page } = await casaQ(); const fim = {};
+  for (const x of ['Semcorrecao', 'Sodatadela', 'Ativaainda', 'Semdobro']) {
+    let b = await lancar(page, x, NOVE);
+    if (x !== 'Semdobro') { const a = b; b = await emDobro(page, x); assert.notStrictEqual(a, b, x); await excluirHosp(page, a); }
+    if (x === 'Sodatadela') { await corrigir(page, x, b); await avaliar(page, () => { document.getElementById('ciSaida').value = '2027-01-01'; }); await salvar(page); assert.strictEqual((await estadia(page, b)).saida, '2027-01-01', await cartaz(page)); }
+    if (x !== 'Ativaainda') await naEstadia(page, b, { status: 'finalizada' });
+    const c = await emDobro(page, x); assert.notStrictEqual(c, b, x + ': a nova'); assert.strictEqual(await vazia(page, x), '90/90/90', x + ': antes de sair a nova');
+    const e = await excluirHosp(page, c); fim[x] = [await vazia(page, x), await nascer(page, x), CONTINUA.test(e.antes), e.pend.length];
+  }
+  const certo = ['90/90/90', '90/90/90', true, 0]; assert.deepStrictEqual(fim, { Semcorrecao: certo, Sodatadela: certo, Ativaainda: certo, Semdobro: certo });
+});
+prova('F27-errado', 'F27 e F21: no FILHOt ERRADO, em dobro e com uma cópia da aba Hóspedes no meio — a cópia só repete a comida do outro e não a segura: excluídas as duas, a ficha volta a dizer a dele; com a data de uma corrigida e uma terceira igual, também, depois da última', async () => {
+  const { page } = await casaQ(); const x = 'Comcopia', dela = await ficha(page, x), a = await lancar(page, x, NOVE), b = await emDobro(page, x);
+  await avaliar(page, (i) => { const T = window.__banco, e = T.ler('auaulandia/estadias/' + i); T.poe('auaulandia/estadias/zcopiaQ', { nome: e.nome, tutor: e.tutor, refKey: e.refKey, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-30', saida: '2027-01-02', _ts: Date.now() + 60000, ficha: e.ficha }); _cfIndexarEstadias(JSON.parse(JSON.stringify(T.ler('auaulandia/estadias')))); }, b);
+  await excluirHosp(page, a); assert.strictEqual(await vazia(page, x), '90/90/90', 'a outra ainda vale'); await excluirHosp(page, b); assert.deepStrictEqual(await ficha(page, x), dela);
+  const y = 'Erradotres', antes = await ficha(page, y), v = [], c = [await lancar(page, y, NOVE)]; c.push(await emDobro(page, y)); await excluirHosp(page, c[0]);
+  await corrigir(page, y, c[1]); await avaliar(page, () => { document.getElementById('ciSaida').value = '2027-01-01'; }); await salvar(page); c.push(await emDobro(page, y)); assert.strictEqual(new Set(c).size, 3);
+  for (const i of [2, 1]) { await excluirHosp(page, c[i]); v.push(await ficha(page, y)); } assert.deepStrictEqual([g(v[0]), v[1]], ['90/90/90', antes], 'enquanto uma vale, fica; depois da última, volta');
+});
+prova('F28', 'F28 (decisão, Dev Notes 9; a X2 do QA): em dobro no FILHOt errado, com a segunda corrigida para outra comida — excluídas as duas, em qualquer ordem, a ficha não volta sozinha, e fica aberta a pendência de conferir com a tutora', async () => {
+  const { page } = await casaQ();
+  for (const [x, ordem] of [['Outra12', [0, 1]], ['Outra21', [1, 0]]]) {
+    const ids = [await lancar(page, x, NOVE)]; ids.push(await emDobro(page, x)); await soltar(page); await corrigir(page, x, ids[1]); await comer(page, { jantar: 95 }); await salvar(page); assert.strictEqual(await vazia(page, x), '90/90/95', await cartaz(page));
+    for (const i of ordem) await excluirHosp(page, ids[i]);
+    const p = await avaliar(page, (l) => [].concat(...l.map((i) => hospPendenciasAbertas(EST_TODAS[i]).map((c) => c.texto))), ids);
+    assert.strictEqual(p.length, 1, x + ' (' + await vazia(page, x) + '): ' + JSON.stringify(p)); assert.match(p[0], /«O que ele come» da ficha de \S+ Teste.*confira com a tutora de \S+ Teste e corrija na ficha/);
+  }
+});
+prova('F29-retrato', 'F29 (a Y-S2 do QA): a ficha do 1º responde devagar e a pessoa já abriu o 2º — o que a tela guarda depois de salvar o 1º não entra na do 2º', async () => {
+  const { page } = await casaQ(); await nascer(page, 'Retratoum'); await comer(page, { cafe: 81, jantar: 82 });
+  await avaliar(page, (k) => { window.__ref = DB.ref; window.__presas = []; DB.ref = function (p) { const r = window.__ref.apply(DB, arguments); if (String(p).indexOf('daycare/cadastro/' + k) === 0) ['once', 'set', 'update', 'transaction'].forEach((m) => { const f = r[m]; if (typeof f === 'function') r[m] = function () { const v = f.apply(r, arguments); return new Promise((ok, erro) => { window.__presas.push(() => Promise.resolve(v).then(ok, erro)); }); }; }); return r; }; ciSalvar(); }, KC('Retratoum'));
+  for (let i = 0; i < 30 && !(await avaliar(page, () => window.__presas.length)); i++) await esperar(60);
+  const ver = () => avaliar(page, () => [ciHosp.nome, CI_ALIM_ABERTA && CI_ALIM_ABERTA.e.refKey, CI_FICHA_VISTA && CI_FICHA_VISTA.plano && CI_FICHA_VISTA.plano.refs.fixas.cafe.racao]);
+  await abrirCI(page, 'Retratodois'); const certo = [N('Retratodois'), null, '65']; assert.deepStrictEqual(await ver(), certo, 'antes de o 1º responder'); assert.ok(await avaliar(page, () => window.__presas.length) > 0, 'a ficha do 1º ainda não respondeu');
+  // responde uma de cada vez, até a gravação do 1º acabar
+  for (let i = 0; i < 40 && !(await avaliar(page, () => { const l = window.__presas; window.__presas = []; l.forEach((f) => f()); return !l.length && !__ciSalvando && window.__alertas.length > 0; })); i++) { await esperar(60); if (i > 6) await page.clock.fastForward(1000); }
+  await avaliar(page, () => { DB.ref = window.__ref; }); assert.deepStrictEqual([g(await ficha(page, 'Retratoum')), await vazia(page, 'Retratodois')], ['81/50/82', '65/65/65'], await cartaz(page)); assert.deepStrictEqual(await ver(), certo, 'a tela do 2º continua sendo a do 2º');
+});
+prova('F29-sobra', 'F29 (a Y-S3 do QA): no ✎ Corrigir de uma hospedagem sem comida gravada, a ficha muda em outro aparelho e agora diz menos (sem café e sem marca) — a sugestão se refaz inteira, sem sobra da anterior', async () => {
+  const { page } = await casaQ(); await soltar(page); await corrigir(page, 'Sobra', '-Q1'); const ver = async () => [await planoNaTela(page), await avaliar(page, () => document.getElementById('ciAlimMarca').value)];
+  assert.deepStrictEqual(await ver(), ['66/-/66', 'Marca Teste']); await naOutraTela(page, 'Sobra', Object.assign(plano(null, null, 75), { conf: { estado: 'mudou', quem: 'Outra Recepção Teste', ts: ms(HOJE + 'T14:00:30') } }), true); assert.deepStrictEqual(await ver(), ['-/-/75', '']);
+});
+prova('F29-ficou', 'F29 (a Z-S4 do QA): a comida sugerida (75) não entrou pela janela «já está hospedado» (a da hospedagem, 33, ficou) — a ficha continua em 75 no 1º Salvar, e no 2º sem mudança, ou reescrita igual; só a comida mudada depois, com o aviso na tela, vai para a ficha', async () => {
+  const { page } = await casaQ();
+  for (const [x, id, muda, noFim, avisa] of [['Ficounada', '-Q2', null, '75/75/75', false], ['Ficouvolta', '-Q3', { cafe: 33, jantar: 33 }, '75/75/75', false], ['Ficoumuda', '-Q4', { jantar: 20 }, '33/33/20', true]]) {
+    assert.strictEqual(await nascer(page, x), '75/75/75', x);
+    await avaliar(page, () => { window.__z0 = zEscolha; zEscolha = function (t, l, b) { const y = (b || []).find((z) => /ACRESCENTAR/.test(z.t)); if (y) setTimeout(y.fn, 0); else window.__z0.apply(null, arguments); }; });
+    await salvar(page); await avaliar(page, () => { zEscolha = window.__z0; }); const dela = await ficha(page, x);
+    assert.deepStrictEqual([await planoNaTela(page), g((await estadia(page, id)).ficha.alim), g(dela), dela.conf.ts], ['33/33/33', '33/33/33', '75/75/75', ms('2026-12-28T10:00:00')], x + ' 1º: ' + await cartaz(page));
+    if (muda) await comer(page, muda); assert.strictEqual(ANTES.test(await faixa(page)), avisa, x + ': ' + await faixa(page));
+    await salvarDeNovo(page); assert.deepStrictEqual([g((await estadia(page, id)).ficha.alim), await vazia(page, x)], [avisa ? noFim : '33/33/33', noFim], x + ' 2º: ' + await cartaz(page));
+  }
 });
 
 // ================================================================== o arquivo
