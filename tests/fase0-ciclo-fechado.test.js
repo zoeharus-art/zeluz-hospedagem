@@ -7454,7 +7454,7 @@ prova('6.32 (3ª rodada do QA) o adiado só segura quando o alarme pode voltar; 
     run('checarDespertadorMed();');
     assert.strictEqual(run("despMedSnoozePend['bia__x_23-55']"), undefined, 'fora da agenda: sai do pendente');
     // (6.47, 4ª rodada) e a tela diz: quem adiou está esperando o alarme voltar (antes: sumia em silêncio)
-    igual(run('__al632'), ['ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de um remédio não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a veterinária.']);
+    igual(run('__al632'), ['ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de um remédio não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a Gestão (Márcia).']);
     // com a tela em ontem, a dose dada em outro aparelho também tira o pendente (A9)
     run(`MED_AGENDA_TODOS=[{key:'bia', itemId:'x', horario:'23:55', nome:'Apoquel'}]; despMedSnoozePend={'bia__x_23-55': Date.now()+60000}; despMedSnooze={'bia__x_23-55': Date.now()+60000};
       __log632t={bia:{'x_23-55':{quem:'Ana'}}}; checarDespertadorMed();`);
@@ -7688,21 +7688,23 @@ prova('6.47 P9 (R5) o toque na faixa com a dose de ontem tocando, pendente ou em
     run('aplicarVersaoNova()'); igual(run('__al'), ['SALVE O CHECK-IN ANTES DE ATUALIZAR'], 'QA59 N5: o check-in vem antes'); igual(run('__esc'), []);
   } finally { run(SOLTA647); }
 });
+// Story 6.132 (AC14): a linha da raça e do tutor (#despMedQuem) entra entre o horário e a instrução; vazia sem a ficha.
 prova('6.47 P10 o alarme da dose de ontem diz "de ontem", há quanto tempo, e manda conferir antes de dar (C3, C5); o de hoje fica como era', () => {
   run(ARMA647); relogio647(T647(8, 0, 20));
   run(`mostrarDespertadorMed=__bk647.mo; __bk10={ge:document.getElementById, bl:bipMedLoopStart}; __el={style:{}, innerHTML:''}; document.getElementById=function(id){ return id==='despMed'?__el:null; }; bipMedLoopStart=function(){};`);
   try {
     run(`MED_AGENDA_TODOS=[${BIA647}]; mostrarDespertadorMed(${BIA647}, 'x_23-30', '${ONTEM647}');`);
     const h = run('__el.innerHTML');
-    assert.ok(/ às <strong id="despMedQuando">23:30 de ontem<\/strong><span id="despMedAtraso"> — há 50 min<\/span><span id="despMedInstr">/.test(h), h);
+    assert.ok(/ às <strong id="despMedQuando">23:30 de ontem<\/strong><span id="despMedAtraso"> — há 50 min<\/span><span id="despMedQuem"><\/span><span id="despMedInstr">/.test(h), h);
     assert.ok(/<span id="despMedInstr">Dose de ontem: confira se ninguém deu antes de dar\. Se ninguém deu, dê o remédio agora — este alarme não desaparece sozinho\.<\/span>/.test(h), h);
     assert.ok(!/ainda não foi registrada/.test(h), 'não afirma o que o aparelho não sabe');
     igual(run('despMedAtualDia'), ONTEM647);
     relogio647(T647(8, 2, 20)); run(`mostrarDespertadorMed(${BIA647}, 'x_23-30', '${ONTEM647}');`);
     assert.ok(/23:30 de ontem<\/strong><span id="despMedAtraso"> — há 2 h 50 min<\/span>/.test(run('__el.innerHTML')), run('__el.innerHTML'));
+    relogio647(T647(8, 0, 20));   // (6.132) na hora: 30 minutos depois, o texto é o da atrasada
     run(`selectedDate=new __RD647(${T647(8, 0, 20)}); DIA_TELA_AUTO='${HOJE647}'; mostrarDespertadorMed({key:'bia__ana', itemId:'x', horario:'00:15', nome:'Apoquel', hospNome:'Bia'}, 'x_00-15');`);
     const h2 = run('__el.innerHTML');
-    assert.ok(/às <strong id="despMedQuando">00:15<\/strong><span id="despMedAtraso"><\/span><span id="despMedInstr">Dê o remédio agora — este alarme não desaparece sozinho\.<\/span>/.test(h2), 'o alarme de hoje fica como era: ' + h2);
+    assert.ok(/às <strong id="despMedQuando">00:15<\/strong><span id="despMedAtraso"><\/span><span id="despMedQuem"><\/span><span id="despMedInstr">Dê o remédio agora — este alarme não desaparece sozinho\.<\/span>/.test(h2), 'o alarme de hoje fica como era: ' + h2);
     igual(run('despMedAtualDia'), HOJE647, 'sem o dia, vale o da tela');
     igual([run('medAtrasoTexto(30000)'), run('medAtrasoTexto(3600000)'), run('medAtrasoTexto(50*60000)')], ['há menos de 1 min', 'há 1 h', 'há 50 min']);
     // 2ª rodada: o atraso é um trecho próprio (o redesenho troca), na mesma linha e no mesmo tamanho do horário
@@ -8113,12 +8115,13 @@ provaAsync('6.47 (2ª rodada) o adiado de outro dia, com a tela em hoje: já dad
     prep(); run(`checarDespertadorMed(); selectedDate=new __RD647(${T647(9, 10)});`); await volta647();
     igual([run('__lidos.length'), run('__mo')], [1, []], 'a tela foi para outra data no meio: nada abre');
     run(SOLTAG647 + SOLTA647);
-    // o adiado de HOJE segue a régua de hoje (não passa por aqui: nenhuma leitura a mais)
+    // o adiado de HOJE segue a régua de hoje (não passa por aqui). Story 6.132 (AC8): de madrugada, a dose de hoje que abre lê uma
+    // vez a ficha DELA no registro de ontem, para saber se a de ontem foi dada tarde pelo alarme de outro aparelho
     prep(`MED_AGENDA_TODOS=[{key:'bia__ana', itemId:'x', horario:'00:15', nome:'Apoquel', hospNome:'Bia'}];
       despMedSnooze={'bia__ana__x_00-15': ${T647(8, 0, 25)}}; despMedSnoozePend={'bia__ana__x_00-15': ${T647(8, 0, 25)}};
       despMedSnoozeDia={'bia__ana__x_00-15':'${HOJE647}'}; despMedSnoozeIt={'bia__ana__x_00-15':MED_AGENDA_TODOS[0]};`);
     run('checarDespertadorMed();'); await volta647();
-    igual([run('__mo'), run('__lidos'), run('despMedAtualDia')], [['bia__ana__x_00-15'], [], HOJE647]);
+    igual([run('__mo'), run('__lidos'), run('despMedAtualDia')], [['bia__ana__x_00-15'], ['auaulandia/medicacao-log/' + ONTEM647 + '/bia__ana'], HOJE647]);
   } finally { run(SOLTAG647 + SOLTA647); }
 });
 provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" a cada batida; passado o teto, não manda dar (sem gravar nada) e continua até alguém responder; a próxima dose do mesmo remédio, logo depois, avisa (SONDA S3)', async () => {
@@ -8127,7 +8130,7 @@ provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" 
   const tela = () => run('__despEl.innerHTML.replace(/<[^>]+>/g, "")').replace(/^.*? às /, '').replace(/Dei o remédio.*$/, '');
   const txt = () => run('[__els.despMedQuando.textContent, __els.despMedAtraso.textContent, __els.despMedInstr.textContent]');
   const CONF = 'Dose de ontem: confira se ninguém deu antes de dar. Se ninguém deu, dê o remédio agora — este alarme não desaparece sozinho.';
-  const PASSOU = 'Passou do horário seguro desta dose: não dê sem falar com a veterinária.';
+  const PASSOU = 'Passou do horário seguro desta dose: não dê sem falar com a Gestão (Márcia).';
   try {
     // antibiótico de 4 em 4 h: o teto da dose das 22:30 é 2 h (a metade do intervalo)
     run(`MED_AGENDA_TODOS=[${Q4_647}];`);
@@ -8136,7 +8139,7 @@ provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" 
     relogio647(T647(8, 0, 29, 30)); run('checarDespertadorMed();');
     igual(tela(), '22:30 de ontem — há 1 h 59 min' + CONF, '30 s antes do teto: ainda manda conferir e dar');
     relogio647(T647(8, 0, 29, 31)); run('checarDespertadorMed();');
-    igual(tela(), '22:30 de ontem — há 1 h 59 min' + 'Está no limite do horário seguro desta dose: não dê sem falar com a veterinária.',
+    igual(tela(), '22:30 de ontem — há 1 h 59 min' + 'Está no limite do horário seguro desta dose: não dê sem falar com a Gestão (Márcia).',
       '(3ª rodada, QA647b-6) a menos de 30 s do teto já diz «não dê»: o texto vale até a próxima batida; (4ª rodada, QA3-D) «no limite», e não «Passou», ao lado de «há 1 h 59 min»');
     relogio647(T647(8, 0, 30, 1)); run('checarDespertadorMed();');
     igual(tela(), '22:30 de ontem — há 2 h' + PASSOU, 'passou do teto: não manda dar');
@@ -8157,7 +8160,7 @@ provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" 
     igual(run(`zDiaTelaAvancar(${T647(8, 2, 25, 20)})`), 'avancou');
     run('checarDespertadorMed();'); await volta647();
     igual([run('__mo'), run('despMedAtualDia')], [['rex__ivo__q_02-30'], HOJE647]);
-    igual(tela(), '02:30A dose anterior deste remédio (22:30 de ontem) foi registrada às 02:25, depois do horário seguro: não dê sem falar com a veterinária.',
+    igual(tela(), '02:30A dose das 22:30 de ontem deste remédio foi dada às 02:25, muito perto desta. Fale com a Gestão (Márcia) antes de dar.',
       'antes: «Dê o remédio agora» — duas doses em 5 min');
     // o alarme aberto ANTES da meia-noite (o de hoje, às 22:25) e sem resposta até depois: também acompanha
     run(SOLTAG647 + SOLTA647); run(ARMA647); relogio647(T647(7, 22, 25)); run(GRAVA647); run(BANCO647B); run(DOM647B); run(MOREAL647);
@@ -8166,15 +8169,16 @@ provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" 
     relogio647(T647(8, 0, 31)); run('checarDespertadorMed();');
     igual(tela(), '22:30 de ontem — há 2 h 1 min' + PASSOU, 'depois da meia-noite, é de ontem; passado o teto, não manda dar');
     igual(txt(), ['22:30 de ontem', ' — há 2 h 1 min', PASSOU], 'os três trechos que o redesenho troca');
-    // assinada tarde por OUTRO aparelho (a transação vê quem assinou): a próxima dose também avisa
+    // assinada tarde por OUTRO aparelho (a transação vê quem assinou): a próxima dose também avisa. Story 6.132: só se foi o ALARME
+    // de lá que registrou (`pelo_alarme`); a registrada pela ficha pode ter sido dada na hora (QA3-B)
     run(SOLTAG647 + SOLTA647); run(ARMA647); relogio647(T647(8, 0, 0, 5)); run(GRAVA647); run(BANCO647B); run(DOM647B); run(MOREAL647);
     run(`MED_AGENDA_TODOS=[${Q4_647}];`); igual(run(`zDiaTelaAvancar(${T647(8, 0, 0, 5)})`), 'espera: dose de ontem');
-    run(`__regs['auaulandia/medicacao-log/${ONTEM647}/rex__ivo/q_22-30']={quem:'Rita', ts:${T647(8, 2, 20)}};`);
+    run(`__regs['auaulandia/medicacao-log/${ONTEM647}/rex__ivo/q_22-30']={quem:'Rita', ts:${T647(8, 2, 20)}, pelo_alarme:true};`);
     relogio647(T647(8, 2, 25)); run('confirmarDoseDespertador();'); await volta647();
     igual(run('__al'), ['ESTA DOSE JÁ FOI REGISTRADA']);
     run('__log={}; __mo=[];'); relogio647(T647(8, 2, 25, 20)); igual(run(`zDiaTelaAvancar(${T647(8, 2, 25, 20)})`), 'avancou');
     run('checarDespertadorMed();'); await volta647();
-    igual(tela(), '02:30A dose anterior deste remédio (22:30 de ontem) foi registrada às 02:20, depois do horário seguro: não dê sem falar com a veterinária.');
+    igual(tela(), '02:30A dose das 22:30 de ontem deste remédio foi dada às 02:20, muito perto desta. Fale com a Gestão (Márcia) antes de dar.');
     // a marca (4ª rodada): a dose registrada depois do teto (a de ontem e a de hoje); avisa só a PRÓXIMA dose do mesmo
     // remédio, e só quando ela vem até o teto (o menor entre 3 h e a metade do intervalo) depois do registro
     const K6 = ['22:30', '04:30', '10:30', '16:30'].map((x) => `{key:'k', itemId:'i', horario:'${x}'}`).join(',');   // de 6 em 6 h: teto de 3 h
@@ -8184,7 +8188,7 @@ provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" 
     igual(run(`medTardiaAviso({key:'k',itemId:'i',horario:'22:30'}, '${ONTEM647}', ${T647(8, 1, 32)})`), '', 'a própria dose: não');
     igual(run(`medTardiaAviso({key:'k',itemId:'j',horario:'01:00'}, '${HOJE647}', ${T647(8, 0, 55)})`), '', 'outro remédio: não');
     igual(run(`medTardiaAviso({key:'k',itemId:'i',horario:'04:30'}, '${HOJE647}', ${T647(8, 4, 25)})`),
-      'A dose anterior deste remédio (22:30 de ontem) foi registrada às 01:31, depois do horário seguro: não dê sem falar com a veterinária.', 'a próxima dose (2 h 59 min depois do registro): avisa');
+      'A dose das 22:30 de ontem deste remédio foi dada às 01:31, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', 'a próxima dose (2 h 59 min depois do registro): avisa');
     // (3ª rodada, sonda S11) pela DOSE, não pela hora em que o alarme é desenhado: o alarme da das 04:30 sem resposta continua avisando
     assert.ok(run(`medTardiaAviso({key:'k',itemId:'i',horario:'04:30'}, '${HOJE647}', ${T647(8, 7, 31)})`) !== '', 'o mesmo alarme, 6 h depois do registro: continua avisando');
     igual(run(`medTardiaAviso({key:'k',itemId:'i',horario:'10:30'}, '${HOJE647}', ${T647(8, 10, 25)})`), '', '(4ª rodada, 3R-E) a dose depois da próxima: não (antes: avisava até 3 h depois do registro, citando a dose errada)');
@@ -8198,18 +8202,19 @@ provaAsync('6.47 (2ª rodada) o alarme de ontem acompanha o relógio: o "há X" 
     run('__medTardia={};');
     igual(run(`medTardiaMarcar({key:'k',itemId:'i',horario:'21:00'}, 'i_21-00', '${ONTEM647}', ${T647(8, 19, 30)})`), true);
     igual(run(`medTardiaAviso({key:'k',itemId:'i',horario:'21:00'}, '${HOJE647}', ${T647(8, 20, 55)})`),
-      'A dose anterior deste remédio (21:00 de ontem) foi registrada às 19:30, depois do horário seguro: não dê sem falar com a veterinária.', 'a próxima (a de amanhã da tardia), 1 h 30 min depois');
+      'A dose das 21:00 de ontem deste remédio foi dada às 19:30, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', 'a próxima (a de amanhã da tardia), 1 h 30 min depois');
     // (4ª rodada) a dose de HOJE dada tarde pelo alarme também marca: a próxima do mesmo antibiótico avisa, citando a de hoje —
-    // (5ª rodada, QA4-A e R4-8) só de madrugada (0h às 6h), quando a fila da dose de ontem a atrasa; de dia, o alarme de hoje mandou dar
+    // Story 6.132 (AC8): a qualquer hora do dia. A trava das 6h da 5ª rodada saiu: o aviso não diz mais «depois do horário seguro»,
+    // e duas doses a menos do intervalo seguro são o que a resposta 106 da Adriana manda evitar
     run(`MED_AGENDA_TODOS=[${K6}]; __medTardia={};`);
-    igual(run(`medTardiaMarcar({key:'k',itemId:'i',horario:'04:30'}, 'i_04-30', '${HOJE647}', ${T647(8, 7, 40)})`), false, '(5ª rodada) a de hoje, 3 h 10 min depois, às 07:40: não marca (antes: marcava)');
-    igual(run(`medTardiaAviso({key:'k',itemId:'i',horario:'10:30'}, '${HOJE647}', ${T647(8, 10, 25)})`), '', '(5ª rodada) a das 10:30 manda dar (antes: «não dê»)');
+    igual(run(`medTardiaMarcar({key:'k',itemId:'i',horario:'04:30'}, 'i_04-30', '${HOJE647}', ${T647(8, 7, 40)})`), true, '(6.132) a de hoje, 3 h 10 min depois, às 07:40: marca (na 5ª rodada, não marcava)');
+    igual(run(`medTardiaAviso({key:'k',itemId:'i',horario:'10:30'}, '${HOJE647}', ${T647(8, 10, 25)})`), 'A dose das 04:30 deste remédio foi dada às 07:40, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', '(6.132) a das 10:30, 2 h 50 min depois: avisa');
     const K4 = ['22:30', '02:30', '06:30', '10:30', '14:30', '18:30'].map((x) => `{key:'k', itemId:'i', horario:'${x}'}`).join(',');   // de 4 em 4 h: teto de 2 h
     run(`MED_AGENDA_TODOS=[${K4}]; __medTardia={};`);
-    igual(run(`medTardiaMarcar({key:'k',itemId:'i',horario:'02:30'}, 'i_02-30', '${HOJE647}', ${T647(8, 6, 0)})`), false, '(5ª rodada) às 06:00 já é dia: não marca');
+    igual(run(`medTardiaMarcar({key:'k',itemId:'i',horario:'02:30'}, 'i_02-30', '${HOJE647}', ${T647(8, 6, 0)})`), true, '(6.132) às 06:00 também marca (na 5ª rodada, só até as 6h)');
     igual(run(`medTardiaMarcar({key:'k',itemId:'i',horario:'02:30'}, 'i_02-30', '${HOJE647}', ${T647(8, 5, 59)})`), true, 'de madrugada, a de hoje passada do teto marca');
     igual(run(`medTardiaAviso({key:'k',itemId:'i',horario:'06:30'}, '${HOJE647}', ${T647(8, 6, 25)})`),
-      'A dose anterior deste remédio (02:30 de hoje) foi registrada às 05:59, depois do horário seguro: não dê sem falar com a veterinária.');
+      'A dose das 02:30 deste remédio foi dada às 06:00, muito perto desta. Fale com a Gestão (Márcia) antes de dar.');
     run(`MED_AGENDA_TODOS=[${Q4_647}];`);
     igual(run(`medDespTextos({key:'k',itemId:'i',horario:'21:00'}, '${ONTEM647}', ${T647(8, 1, 32)}).instr`), PASSOU, 'passado o teto, vale o aviso desta dose');
     igual([run(`medRotuloDia('${ONTEM647}', '${HOJE647}')`), run(`medRotuloDia('2026-10-06', '${HOJE647}')`), run("medDiaAnterior('2026-11-01')")], ['de ontem', 'de 06/10', '2026-10-31']);
@@ -8285,8 +8290,11 @@ const LOGDIA647 = `__logs={}; __logs['${ONTEM647}']={}; __logs['${HOJE647}']={};
 const DEU647 = `(function(){ var d=despMedAtualDia, k=despMedAtual.key, id=despMedAtualDoseId; __logs[d]=__logs[d]||{}; __logs[d][k]=__logs[d][k]||{}; __logs[d][k][id]={quem:'Ana'}; fecharDespertadorMed(); })();`;
 const BT2_647 = () => (/<button[^>]* id="despMedB2"[^>]*>([^<]*)<\/button>/.exec(run('__despEl.innerHTML')) || [])[1];
 const NAO_DAR647 = 'Entendi — não vou dar';
-const PASSOU647 = 'Passou do horário seguro desta dose: não dê sem falar com a veterinária.';
-const BEIRA647 = 'Está no limite do horário seguro desta dose: não dê sem falar com a veterinária.';   // 4ª rodada (QA3-D): nos 30 s antes do teto
+// Story 6.132 (respostas 99 e 106 da Adriana): a dúvida vai para a Gestão (a Márcia), e não mais para a veterinária; a dose dada
+// perto demais da seguinte tem o texto dela («A dose das … foi dada às …, muito perto desta»), sem «depois do horário seguro»; e,
+// com um adiado, a faixa diz «responda a ele» (a resposta pode ser não dar). Por isso mudaram os textos das provas da 6.32 e da 6.47.
+const PASSOU647 = 'Passou do horário seguro desta dose: não dê sem falar com a Gestão (Márcia).';
+const BEIRA647 = 'Está no limite do horário seguro desta dose: não dê sem falar com a Gestão (Márcia).';   // 4ª rodada (QA3-D): nos 30 s antes do teto
 const REX_ONTEM_DADOS647 = `rex__ivo:{'q_02-30':{quem:'Ana'}, 'q_06-30':{quem:'Ana'}, 'q_10-30':{quem:'Ana'}, 'q_14-30':{quem:'Ana'}, 'q_18-30':{quem:'Ana'}}`;
 const hhmm647 = (t) => new Date(t).toTimeString().slice(0, 5);
 // 4ª rodada: o banco que responde a leitura do adiado de outro dia pelo registro POR DIA (__logs), como o medLogHoje do LOGDIA647.
@@ -8378,7 +8386,7 @@ provaAsync('6.47 (3ª rodada) «Entendi — não vou dar»: o alarme que diz «n
     igual(run('zDiaOntemSegura()'), false, 'o alarme que diz «não dê» não segura o «Hoje» nem a troca de turno');
     run('__mo=[]; despMedSegundoBotao();');
     igual([run('despMedNaTela'), run('__gr'), run('Object.keys(__medNaoDar)')], [null, [], [ONTEM647 + '|rex__ivo__q_22-30']], 'fecha sem gravar nada (nunca um "não dada", AC12)');
-    igual(run('__aud'), ['med-alarme-nao-vou-dar | fechou sem dar o alarme de Antibiótico de Rex (22:30 de ontem): o alarme dizia para não dar sem falar com a veterinária'], 'o rastro, como o do ADIAR');
+    igual(run('__aud'), ['med-alarme-nao-vou-dar | fechou sem dar o alarme de Antibiótico de Rex (22:30 de ontem): o alarme dizia para não dar sem falar com a Gestão (Márcia)'], 'o rastro, como o do ADIAR');
     for (const t of [T647(8, 0, 31, 30), T647(8, 0, 37)]) { relogio647(t); run('checarDespertadorMed();'); await volta647(); }
     igual([run('__mo'), run('despMedNaTela')], [[], null], 'não volta neste aparelho');
     igual(run(`zDiaTelaAvancar(${T647(8, 0, 37)})`), 'avancou', 'nada mais segura: a tela passa');
@@ -8420,19 +8428,19 @@ prova('6.47 (3ª rodada) a pergunta da faixa não manda dar o que o alarme diz p
     igual(run(`zDiaTelaAvancar(${T647(8, 0, 0, 5)})`), 'espera: dose de ontem');
     relogio647(T647(8, 1, 0)); run('__esc=[]; aplicarVersaoNova();');
     igual(run('__esc.map(function(e){ return e.t; })'), ['HÁ UM REMÉDIO DE ONTEM SEM REGISTRO']);
-    igual(run('__esc[0].l[1]'), PASSOU647 + ' No alarme, toque em «Entendi — não vou dar» (ou em «Dei o remédio», se a veterinária mandar dar); depois, atualize.',
+    igual(run('__esc[0].l[1]'), PASSOU647 + ' No alarme, toque em «Entendi — não vou dar» (ou em «Dei o remédio», se a Gestão (Márcia) mandar dar); depois, atualize.',
       'antes: «Dê o remédio e toque em «Dei o remédio»; depois, atualize.», com o alarme dizendo «não dê»');
     assert.ok(!/Dê o remédio/.test(run('__esc[0].l.join(" ")')));
     // o adiado passado do teto (4ª rodada): ele volta uma vez, já dizendo «não dê» — a pergunta segura a atualização e
     // não manda registrar a dose (na 3ª rodada, atualizava sem perguntar, e o adiado sumia em silêncio)
     run('adiarDoseDespertador(); __esc=[]; __rep=0; aplicarVersaoNova();');
     igual([run('__esc.map(function(e){ return e.t; })'), run('__esc[0].l[1]'), run('__rep')],
-      [['HÁ UM REMÉDIO ADIADO'], 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com a veterinária); depois, atualize.', 0]);
+      [['HÁ UM REMÉDIO ADIADO'], 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com a Gestão (Márcia)); depois, atualize.', 0]);
     // o adiado feito antes do teto que vai voltar depois dele (a folga do ADIAR): a pergunta não manda registrar a dose
     run(SOLTA647); run(ARMA647); relogio647(T647(8, 0, 0, 5));
     run(`MED_AGENDA_TODOS=[${Q4_647}];`); igual(run(`zDiaTelaAvancar(${T647(8, 0, 0, 5)})`), 'espera: dose de ontem');
-    for (const [quando, certo] of [[T647(8, 0, 20), 'Espere o alarme voltar e registre a dose; depois, atualize.'],
-      [T647(8, 0, 28), 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com a veterinária); depois, atualize.']]) {
+    for (const [quando, certo] of [[T647(8, 0, 20), 'Espere o alarme voltar e responda a ele; depois, atualize.'],
+      [T647(8, 0, 28), 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com a Gestão (Márcia)); depois, atualize.']]) {
       relogio647(quando); run('if(!despMedNaTela) checarDespertadorMed(); adiarDoseDespertador(); __esc=[]; __rep=0; aplicarVersaoNova();');
       igual([run('__esc.map(function(e){ return e.t; })'), run('__esc[0].l[1]'), run('__rep')], [['HÁ UM REMÉDIO ADIADO'], certo, 0], hhmm647(quando));
       relogio647(quando + 5 * 60000); run('checarDespertadorMed();');
@@ -8443,12 +8451,12 @@ prova('6.47 (3ª rodada) a pergunta da faixa não manda dar o que o alarme diz p
     run(`MED_AGENDA_TODOS=[${Q4_647}]; despMedSnooze={'rex__ivo__q_22-30': ${T647(8, 0, 20)}}; despMedSnoozePend={'rex__ivo__q_22-30': ${T647(8, 0, 20)}};
       despMedSnoozeDia={'rex__ivo__q_22-30':'${ONTEM647}'}; despMedSnoozeIt={'rex__ivo__q_22-30':MED_AGENDA_TODOS[0]}; __esc=[]; __rep=0; aplicarVersaoNova();`);
     igual([run('__esc.map(function(e){ return e.t; })'), run('__esc[0].l[1]'), run('__rep')],
-      [['HÁ UM REMÉDIO ADIADO'], 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com a veterinária); depois, atualize.', 0], 'o prazo venceu antes do teto, mas o alarme volta depois dele');
+      [['HÁ UM REMÉDIO ADIADO'], 'Espere o alarme voltar e responda a ele (ele vai dizer para não dar sem falar com a Gestão (Márcia)); depois, atualize.', 0], 'o prazo venceu antes do teto, mas o alarme volta depois dele');
     // a dose de ontem da lista que, ao abrir, já diria «não dê» (a beira do teto, 30 s): também não manda dar
     run(SOLTA647); run(ARMA647); relogio647(T647(8, 0, 29, 40));
     run(`MED_AGENDA_TODOS=[${Q4_647}]; despMedOntemPend={'rex__ivo__q_22-30': ${T647(7, 22, 30)}};
       __medOntemConf={dia:'${ONTEM647}', ts:${T647(8, 0, 29, 40)}, vistas:{'rex__ivo__q_22-30':1}}; __esc=[]; aplicarVersaoNova();`);
-    igual(run('__esc[0].l[1]'), BEIRA647 + ' No alarme, toque em «Entendi — não vou dar» (ou em «Dei o remédio», se a veterinária mandar dar); depois, atualize.', '(4ª rodada) o mesmo texto do alarme, também o da beira');
+    igual(run('__esc[0].l[1]'), BEIRA647 + ' No alarme, toque em «Entendi — não vou dar» (ou em «Dei o remédio», se a Gestão (Márcia) mandar dar); depois, atualize.', '(4ª rodada) o mesmo texto do alarme, também o da beira');
     // duas na lista: a pergunta fala da que abre agora (a primeira da fila, a mais antiga)
     const L2140 = "{key:'lua__eva', itemId:'l', horario:'21:40', nome:'Prednisolona', hospNome:'Lua'}";
     for (const [ag, pend, certo] of [[`${BIA647}, ${Q4_647}`, `{'bia__ana__x_23-30':1, 'rex__ivo__q_22-30':1}`, 'passou'], [`${Q4_647}, ${L2140}`, `{'rex__ivo__q_22-30':1, 'lua__eva__l_21-40':1}`, 'dê']]) {
@@ -8633,7 +8641,7 @@ provaAsync('6.47 (4ª rodada) o ADIAR volta pelo menos uma vez depois de vencer:
 });
 provaAsync('6.47 (4ª rodada) só o adiado cujo remédio saiu da agenda é descartado, e a tela diz («ALARME ADIADO QUE NÃO VOLTA»); com a agenda de outro dia, pela metade ou com a parte do Day Care relida para hoje, nada é descartado (QA647b-2 D e D2; nunca em silêncio)', async () => {
   const LUA14 = "{key:'lua__eva', itemId:'z', horario:'14:00', nome:'Prednisolona', hospNome:'Lua'}";
-  const AVISO = (x) => 'ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de ' + x + ' não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a veterinária.';
+  const AVISO = (x) => 'ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de ' + x + ' não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a Gestão (Márcia).';
   try {
     // D: o remédio que saiu da agenda à tarde (a tutora buscou a Lua) — descartado às 14:05, com o aviso; à meia-noite, nas duas ordens dos vigias, nada
     for (const ordem of ['vigia de 15 s antes', 'vigia de 30 s antes']) {
@@ -8836,9 +8844,10 @@ provaAsync('6.47 (4ª rodada) o aviso da dose tardia só vem do «Dei o remédio
     igual([run('__gr'), await abre(T647(8, 8, 55))], [['auaulandia/medicacao-log/' + ONTEM647 + '/rex__ivo/q_21-00'], ['q_09-00', DE, 'ADIAR 5 min']], 'QA3-B3: antes, «não dê»');
     run(SOLTAG647 + SOLTA647);
     // a mesma dose já assinada por outra pessoa às 07:15 (a transação mostra quem): pela ficha, não marca; pelo alarme da MESMA dose, marca
+    // Story 6.132: quem diz é o registro (`pelo_alarme`, o alarme de quem registrou), e não a tela de quem tocou depois
     for (const [rot, dia, marca] of [['pela ficha', '', []], ['pelo alarme', ONTEM647, ['rex__ivo__q']]]) {
       ARMA(['21:00', '09:00'].map((x) => `{key:'rex__ivo', itemId:'q', horario:'${x}', nome:'Antibiótico', hospNome:'Rex'}`).join(','));
-      run(`DB={ref:function(p){ return __dbNulo647(p, {transaction:function(){ return Promise.resolve({committed:false, snapshot:{val:function(){ return {quem:'Rita', ts:${T647(8, 7, 15)}}; }}}); }}); }};`);
+      run(`DB={ref:function(p){ return __dbNulo647(p, {transaction:function(){ return Promise.resolve({committed:false, snapshot:{val:function(){ return {quem:'Rita', ts:${T647(8, 7, 15)}${dia ? ', pelo_alarme:true' : ''}}; }}}); }}); }};`);
       run(`selectedDate=new __RD647(${T647(7, 12, 0)}); DIA_TELA_AUTO='${HOJE647}';`); relogio647(T647(8, 7, 20));   // a ficha de ontem, aberta à mão
       run(`registrarDoseAgendadaGlobal({key:'rex__ivo', itemId:'q', horario:'21:00', nome:'Antibiótico', hospNome:'Rex'}, 'q_21-00'${dia ? `, '${dia}'` : ''});`); await volta647();
       igual(run('Object.keys(__medTardia)'), marca, 'já assinada às 07:15, ' + rot);
@@ -8852,29 +8861,30 @@ provaAsync('6.47 (4ª rodada) o aviso da dose tardia só vem do «Dei o remédio
       run(`__logs['${ONTEM647}']={lua__eva:{${COL.filter((x) => x !== '23:30').map((x) => `'c_${x.replace(':', '-')}':{quem:'Ana'}`).join(',')}}};`);
       igual(run(`zDiaTelaAvancar(${T647(8, 0, 0, 5)})`), 'espera: dose de ontem');
       relogio647(T647(8, 0, 40)); await DEI_ALARME647();
-      igual(await abre(T647(8, 1, 25)), ['c_01-30', 'A dose anterior deste remédio (23:30 de ontem) foi registrada às 00:40, depois do horário seguro: não dê sem falar com a veterinária.', NAO_DAR647]);
+      igual(await abre(T647(8, 1, 25)), ['c_01-30', 'A dose das 23:30 de ontem deste remédio foi dada às 00:40, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', NAO_DAR647]);
       if (resposta === 'Dei') await DEI_ALARME647(); else run('despMedSegundoBotao();');
-      igual(await abre(T647(8, 3, 25)), ['c_03-30', DE, 'ADIAR 5 min'], 'a das 01:30 respondida com ' + resposta + ': a das 03:30 manda dar');
+      // Story 6.132 (AC6): com «Entendi» na das 01:30, ela ficou sem registro — a das 03:30 manda dar só uma e cita a das 01:30
+      igual(await abre(T647(8, 3, 25)), ['c_03-30', resposta === 'Dei' ? DE : 'Dê só uma dose: a das 03:30. A das 01:30 ficou sem registro. Não dê as duas. Fale com a Gestão (Márcia) sobre a das 01:30.', 'ADIAR 5 min'], 'a das 01:30 respondida com ' + resposta + ': a das 03:30 manda dar');
       run(SOLTAG647 + SOLTA647);
     }
     // 3R-E2: de 4 em 4 h, a das 22:30 de ontem dada às 03:35 pelo alarme: a das 02:30 avisa; a das 06:30, 2 h 55 min depois, manda dar
     ARMA(Q4_647); run(`__logs['${ONTEM647}']={${REX_ONTEM_DADOS647}};`);
     igual(run(`zDiaTelaAvancar(${T647(8, 0, 0, 5)})`), 'espera: dose de ontem');
     relogio647(T647(8, 3, 35)); await DEI_ALARME647();
-    igual(await abre(T647(8, 3, 35, 30)), ['q_02-30', 'A dose anterior deste remédio (22:30 de ontem) foi registrada às 03:35, depois do horário seguro: não dê sem falar com a veterinária.', NAO_DAR647]);
+    igual(await abre(T647(8, 3, 35, 30)), ['q_02-30', 'A dose das 22:30 de ontem deste remédio foi dada às 03:35, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', NAO_DAR647]);
     // S11: sem resposta, o mesmo alarme continua avisando (pela dose, não pela hora em que é desenhado)
     relogio647(T647(8, 6, 20)); run('checarDespertadorMed();'); assert.ok(/^A dose anterior deste remédio/.test(run('__els.despMedInstr.textContent')), run('__els.despMedInstr.textContent'));
     run('despMedSegundoBotao();');
-    igual(await abre(T647(8, 6, 25)), ['q_06-30', DE, 'ADIAR 5 min'], '3R-E2: antes, «não dê» também na das 06:30');
+    igual(await abre(T647(8, 6, 25)), ['q_06-30', 'Dê só uma dose: a das 06:30. A das 02:30 ficou sem registro. Não dê as duas. Fale com a Gestão (Márcia) sobre a das 02:30.', 'ADIAR 5 min'], '3R-E2: antes, «não dê» também na das 06:30 (6.132: cita a das 02:30, respondida com «Entendi»)');
     run(SOLTAG647 + SOLTA647);
     // a dose de HOJE dada tarde (achado médio do caçador): o alarme da Bia de ontem fica na tela sem resposta até as 02:30; a das 00:30
     // do Rex (de 4 em 4 h) só abre às 02:30:30 e é dada às 02:31 — a das 04:30 não pode abrir mandando dar (1 h 59 min depois)
     ARMA(`${BIA647}, ${REX4_647}`); run(`__logs['${ONTEM647}']={${REX4_DADAS647}};`);
     igual(run(`zDiaTelaAvancar(${T647(8, 0, 0, 5)})`), 'espera: dose de ontem'); igual(run('despMedNaTela'), 'bia__ana__x_23-30');
     relogio647(T647(8, 2, 30, 15)); run('checarDespertadorMed(); despMedSegundoBotao();');   // «Entendi — não vou dar» (passou do teto)
-    igual(await abre(T647(8, 2, 30, 30)), ['q_00-30', DE, 'ADIAR 5 min'], 'a das 00:30, 2 h atrasada: o alarme de hoje não tem teto (já era assim)');
+    igual(await abre(T647(8, 2, 30, 30)), ['q_00-30', 'Remédio atrasado. Veja se alguém já deu. Se ninguém deu, dê agora. Na dúvida, fale com a Gestão (Márcia).', 'ADIAR 5 min'], 'a das 00:30, 2 h atrasada: o alarme de hoje não tem teto (já era assim; 6.132: com o texto da atrasada)');
     relogio647(T647(8, 2, 31)); await DEI_ALARME647();
-    igual(await abre(T647(8, 4, 25)), ['q_04-30', 'A dose anterior deste remédio (00:30 de hoje) foi registrada às 02:31, depois do horário seguro: não dê sem falar com a veterinária.', NAO_DAR647],
+    igual(await abre(T647(8, 4, 25)), ['q_04-30', 'A dose das 00:30 deste remédio foi dada às 02:31, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', NAO_DAR647],
       'antes: «Dê o remédio agora» — duas doses do antibiótico em 1 h 59 min');
   } finally { run(SOLTAG647 + SOLTA647); }
 });
@@ -9035,6 +9045,8 @@ provaAsync('6.47 (5ª rodada) ADIAR da dose de ontem e registro pela FICHA antes
       'grava em ontem; o alarme do Rex continua, sem o aviso por cima (antes: gravava em hoje e fechava o Rex)');
   } finally { run('if(typeof __bkRmh647!=="undefined") renderMedAgendaHoje=__bkRmh647;'); run(SOLTAG647 + SOLTA647); }
 });
+// Story 6.132 (AC5, AC8; respostas 99 e 106 da Adriana): o que esta prova fixava mudou — a dose de hoje dada tarde pelo alarme, a
+// qualquer hora, avisa a seguinte que fica perto demais. O que continua: a próxima não diz «depois do horário seguro».
 provaAsync('6.47 (5ª rodada) de dia, a dose de HOJE adiada ou deixada na tela e dada pelo alarme depois do horário seguro não faz a próxima dizer «depois do horário seguro»: o próprio alarme mandou dar (QA4-A e R4-8; de madrugada, a 4ª rodada continua)', async () => {
   const REX8 = ['08:00', '12:00', '16:00', '20:00', '00:00', '04:00'].map((x) => `{key:'rex__ivo', itemId:'q', horario:'${x}', nome:'Antibiótico', hospNome:'Rex'}`).join(',');
   const DE = 'Dê o remédio agora — este alarme não desaparece sozinho.';
@@ -9048,12 +9060,12 @@ provaAsync('6.47 (5ª rodada) de dia, a dose de HOJE adiada ou deixada na tela e
         relogio647(t); run('checarDespertadorMed();'); await volta647();
         if (run('despMedNaTela')) { textos[run('__els.despMedInstr.textContent')] = 1; if (/ADIAR/.test(modo) && t < T647(8, 10, 5)) run('despMedSegundoBotao();'); }
       }
-      igual([Object.keys(textos), run('despMedNaTela')], [[DE], 'rex__ivo__q_08-00'], modo + ': o alarme das 08:00 mandou dar o tempo todo');
+      igual([Object.keys(textos), run('despMedNaTela')], [[DE, 'Remédio atrasado. Veja se alguém já deu. Se ninguém deu, dê agora. Na dúvida, fale com a Gestão (Márcia).'], 'rex__ivo__q_08-00'], modo + ': o alarme das 08:00 mandou dar o tempo todo (6.132: das 08:30 em diante, com o texto da atrasada)');
       run('confirmarDoseDespertador();'); await volta647(); await volta647();
-      igual([run('Object.keys(__medTardia)'), NA_LOG5_647(HOJE647, 'rex__ivo', 'q_08-00')], [[], true], modo + ': dada às 10:05 pelo alarme, não marca (antes: marcava)');
+      igual([run('Object.keys(__medTardia)'), NA_LOG5_647(HOJE647, 'rex__ivo', 'q_08-00')], [['rex__ivo__q'], true], modo + ': (6.132) dada às 10:05 pelo alarme, marca (na 5ª rodada, não marcava)');
       relogio647(T647(8, 11, 55)); run('checarDespertadorMed();'); await volta647();
-      igual([run('despMedNaTela'), run('__els.despMedInstr.textContent'), BT2_647()], ['rex__ivo__q_12-00', DE, 'ADIAR 5 min'],
-        modo + ': a das 12:00 manda dar (antes: «A dose anterior deste remédio (08:00 de hoje) foi registrada às 10:05, depois do horário seguro», com «Entendi — não vou dar»)');
+      igual([run('despMedNaTela'), run('__els.despMedInstr.textContent'), BT2_647()], ['rex__ivo__q_12-00', 'A dose das 08:00 deste remédio foi dada às 10:05, muito perto desta. Fale com a Gestão (Márcia) antes de dar.', NAO_DAR647],
+        modo + ': (6.132) a das 12:00, 1 h 55 min depois da das 08:00, avisa sem dizer que ela foi dada fora do horário (na 5ª rodada, mandava dar)');
       run(SOLTAG647 + SOLTA647);
     }
   } finally { run(SOLTAG647 + SOLTA647); }
@@ -9086,7 +9098,7 @@ provaAsync('6.47 (5ª rodada) o remédio SUSPENSO entre o ADIAR e a volta, com a
         if (caso === 'suspenso') {
           igual([voltas, run('Object.keys(despMedSnoozeDia)'), run('__au.filter(function(x){ return /^med-alarme-adiado-descartado/.test(x); }).length')], [[], [], 1],
             'suspenso: não volta (antes: às 00:03, «Dose de ontem: confira se ninguém deu antes de dar. Se ninguém deu, dê o remédio agora»), e fica o rastro');
-          igual(run('__al'), ['ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de Apoquel de Bia (23:50 de ontem) não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a veterinária.']);
+          igual(run('__al'), ['ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de Apoquel de Bia (23:50 de ontem) não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a Gestão (Márcia).']);
         } else {
           igual([voltas, run('__al')], [['bia__ana__x_23-50@00:03:00/' + ONTEM647 + '/Dose de ontem: c'], []], 'término ontem (e outro remédio dela suspenso): volta pelo dia dele (a dose de ontem ainda era devida)');
         }
@@ -9113,7 +9125,7 @@ provaAsync('6.47 (5ª rodada) o aviso do descarte não cobre o alarme de remédi
     igual(run('despMedNaTela'), null);
     run(`__log={rex__ivo:{'q_14-05':{quem:'Ana Souza'}}};`);
     for (const t of [T647(7, 14, 3, 30), T647(7, 14, 4)]) { relogio647(t); run('checarDespertadorMed();'); await volta647(); }
-    igual(run('__al'), ['ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de Prednisolona de Lua (14:00) não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a veterinária.'],
+    igual(run('__al'), ['ALARME ADIADO QUE NÃO VOLTA | O alarme adiado de Prednisolona de Lua (14:00) não toca de novo: o remédio saiu da agenda (suspenso, horário trocado ou o FILHOt foi para casa). Nada foi registrado. Se a dose ainda for necessária, fale com a Gestão (Márcia).'],
       'sem alarme na tela, o aviso aparece, uma vez só');
   } finally { run(SOLTAG647 + SOLTA647); }
 });
@@ -28511,7 +28523,7 @@ provaAsync('6.54 QA A1 (alto) — remédio novo com «Tomar até» antes do prim
     igual([G.novosIds.length, Object.keys(G.up).some((k) => /mcr_n_/.test(k)), G.recusas.length], [0, false, 1], 'a rede: nada do remédio novo é gravado');
     run(`__M.novos[0].horarios=['08:00']; __M.novos[0].vale='hoje';`);
     v = run('mcrValidar(__M, 900)');
-    assert.ok(v.some((f) => /só de hoje com o horário já passado.*fale com a veterinária/.test(f)), v.join(' | '));
+    assert.ok(v.some((f) => /só de hoje com o horário já passado.*fale com a Gestão/.test(f)), v.join(' | ')); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
     run(`__M.novos[0].horarios=['20:00']; __M.novos[0].vale='hoje';`);
     igual(run('mcrValidar(__M, 900)'), []);
     G = run('mcrMontar(__M, __Ci)'); const nid = G.novosIds[0];
@@ -28561,17 +28573,17 @@ provaAsync('6.54 QA A3 (K17) — horário novo perto da última dose antiga (22:
   const IT = { ci_1: Z654Q({ horarios: ['22:00'] }) };
   abre654Q(IT); run(`__M.meds.ci_1={acao:'horario', horarios:['00:30'], vale:'amanha'};`);
   const v = run('mcrValidar(__M, 600)');
-  assert.ok(v.some((f) => /a dose das 22:00 de hoje e a das 00:30 no sábado, 10\/10 ficam a 2 h 30 min uma da outra\. Se a das 22:00 atrasar, não dê depois das 23:15 \(o alarme dela para aí; num celular com o app antigo, ainda pode tocar até 01:00\).*Confirmei com a veterinária/.test(f)), v.join(' | '));
+  assert.ok(v.some((f) => /a dose das 22:00 de hoje e a das 00:30 no sábado, 10\/10 ficam a 2 h 30 min uma da outra\. Se a das 22:00 atrasar, não dê depois das 23:15 \(o alarme dela para aí; num celular com o app antigo, ainda pode tocar até 01:00\).*Confirmei com a Gestão/.test(f)), v.join(' | ')); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
   run(ARMA654); relogio647(T654Q(9, 600));
-  try { assert.ok(/Confirmei com a veterinária/.test(run(`mcrRemedioHTML(__M, 'ci_1')`)), 'o botão de confirmar aparece no «Como fica»'); } finally { run(SOLTA654); }
+  try { assert.ok(/Confirmei com a Gestão/.test(run(`mcrRemedioHTML(__M, 'ci_1')`)), 'o botão de confirmar aparece no «Como fica»'); } finally { run(SOLTA654); }
   ctx654Q(IT, { min: 600 });
-  assert.ok(run('mcrConferirAntes(__M, __Ci)').some((f) => /Confirmei com a veterinária/.test(f)), 'sem a confirmação, a gravação também barra');
+  assert.ok(run('mcrConferirAntes(__M, __Ci)').some((f) => /Confirmei com a Gestão/.test(f)), 'sem a confirmação, a gravação também barra'); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
   run('__M.meds.ci_1.confirmouVet=true;');
   igual([run('mcrValidar(__M, 600)'), run('mcrConferirAntes(__M, __Ci)')], [[], []]);
   const G = run('mcrMontar(__M, __Ci)');
   const al = G.up[P654 + 'alteracoes/aq'].remedios[0];
   igual([al.perto.de, al.perto.para, al.perto.darAte, al.perto.confirmouVet], ['22:00', '00:30', '23:15', true]);
-  assert.ok(/ficam a 2 h 30 min uma da outra: confirmado com a veterinária/.test(G.up[A654 + 'ci_1/historico'].slice(-1)[0].acao), 'o histórico guarda a confirmação');
+  assert.ok(/ficam a 2 h 30 min uma da outra: confirmado com a Gestão/.test(G.up[A654 + 'ci_1/historico'].slice(-1)[0].acao), 'o histórico guarda a confirmação'); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
   assert.ok(G.avisosTela.some((a) => /Avise a plantonista: Zenrelia: na noite da troca.*não dê depois das 23:15/.test(a)), G.avisosTela.join(' | '));
   // o alarme (6.47): a fila de sexta leva o horário do item novo, e a das 22:00 atrasada para às 23:15
   run(ARMA654);
@@ -28592,7 +28604,7 @@ provaAsync('6.54 QA A3 (K17) — horário novo perto da última dose antiga (22:
   ctx.__fm = { ci_1: Z654Q({ horarios: ['00:30'] }) }; ctx.__pv = JSON.parse(JSON.stringify(IT));
   const r = run(`mcrAgendaRegua(__fm, __pv, {}, '${HOJE654}', 600, 'Dra. Teste', 'x', 1)`);
   igual([r.itens.ci_1.horarios, Object.keys(r.novos).length], [['22:00'], 0]);
-  assert.ok(/«Mudar comida e remédio», que pede a confirmação da veterinária/.test(r.frases.join(' ')), r.frases.join(' | '));
+  assert.ok(/«Mudar comida e remédio», que pede a confirmação da Gestão/.test(r.frases.join(' ')), r.frases.join(' | ')); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
 });
 provaAsync('6.54 QA A4 — «Salvar agenda» com a dose e o horário mudados juntos (08:00 dada): hoje às 20:00 o alarme já pede a dose NOVA; a frase e o histórico falam da dose; o estoque herdado conta a dose nova', async () => {
   run(ARMA654);
@@ -29623,7 +29635,7 @@ provaAsync('6.54 QA5 C5-3 b — «Deixar onde está» nos dois: nada da escolha 
     [VETQ5, VETTQ5, NOVQ5].forEach((id) => igual(agA[id], ant[id], id + ' ficou como estava'));
     assert.ok(![VETQ5, VETTQ5, NOVQ5].some((id) => agM8(PARAM8.refKey)[id]), 'nada disso na ficha certa');
     const e = run(`__get653('auaulandia/estadias/${IDM8}')`), tf = e.trocaFicha[Object.keys(e.trocaFicha)[0]];
-    assert.ok(tf.conferir.some((c) => c.tipo === 'remedio-escolha' && /^"Amoxicilina".*ficou na ficha de Palito · Schnauzer · Gabi Teste \(escolha «Deixar onde está»\)\. Se Palito toma esse remédio, ele não toca na ficha certa: confira com a veterinária e, se for, lance na ficha de Palito · Spitz · Bia Nova\.$/.test(c.texto)), JSON.stringify(tf.conferir.map((c) => c.texto)));
+    assert.ok(tf.conferir.some((c) => c.tipo === 'remedio-escolha' && /^"Amoxicilina".*ficou na ficha de Palito · Schnauzer · Gabi Teste \(escolha «Deixar onde está»\)\. Se Palito toma esse remédio, ele não toca na ficha certa: confira com a Gestão e, se for, lance na ficha de Palito · Spitz · Bia Nova\.$/.test(c.texto)), JSON.stringify(tf.conferir.map((c) => c.texto))); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
   } finally { run(SOLTA653); }
 });
 provaAsync('6.54 QA5 C5-3 c — a escolha vale no «Retomar» (a troca pela metade leva o que foi «Levar»); e um remédio lançado na ficha errada DEPOIS de o cartaz abrir trava a gravação (feche e abra de novo para escolher)', async () => {
@@ -31617,7 +31629,10 @@ const LEITURA658 = {
   hospLerDadosDaTroca: 'S6', hospTrocaAplicar: 'S6', hospLerProvasExcluir: 'S6',
   // 6.127 (17/12/2026): a ficha segurada em ontem lê o registro das doses de HOJE (o mesmo retrato do alarme), pelo filtro, para a
   // dose dada em outro aparelho calar o aviso do remédio de hoje (sem dose dupla); a anulada não cala
-  fichaLogHoje: 'filtro' };
+  fichaLogHoje: 'filtro',
+  // 6.132 (29/12/2026): o alarme na tela confere o registro da PRÓPRIA dose (hoje, a memória; outro dia, a ficha) e, na virada e de
+  // madrugada, o de ontem, para saber da dose dada tarde pelo alarme de outro aparelho. Todas pelo filtro: a anulada não conta
+  medAlarmeConferir: 'filtro', medTardiaOntemGarantir: 'filtro', medTardiaOntemDaFicha: 'filtro' };
 prova('6.58 P17 (AC1.5, risco 1) — a varredura: toda leitura de auaulandia/medicacao-log no app está na lista fechada; as de filtro passam pelo filtro; a memória da ficha é desenhada pelo filtro', () => {
   const linhas = extractMainScript(fs.readFileSync(APP, 'utf8')).split('\n'); let fn = '(topo)'; const vistos = {};
   linhas.forEach((l) => {
@@ -31637,7 +31652,7 @@ prova('6.58 P17 (AC1.5, risco 1) — a varredura: toda leitura de auaulandia/med
   const semAnulada = Object.keys(LEITURA658).filter((f) => LEITURA658[f] === 'anulada' && !/\.anulada\b/.test(corpo(f)));
   igual(semAnulada, [], 'diz ler a anulada e não a trata: ' + semAnulada.join(', '));
   ['renderMedAgendaHoje', 'renderRelMedConfirm'].forEach((f) => assert.ok(/medDoseValendo\(/.test(corpo(f)), f + ' desenha a memória pelo filtro'));
-  igual(Object.keys(vistos).length, 25);
+  igual(Object.keys(vistos).length, 28);   // 25 + as 3 da 6.132
 });
 // ---- AC4 — o remédio da agenda ---------------------------------------------------------------------------------------
 const FICHA658 = (extra) => `pelAtual={n:'Biscoito', tutor:'Rita Teste'}; FMED_KEY='${K658}'; FMED_ITENS=medDedupe(__get657('${AG658}/itens')||{}).itens; FMED_CARREGOU=true; FMED_TS_LIDO=__get657('${AG658}/_ts'); ${extra || ''}`;
@@ -32866,7 +32881,7 @@ provaAsync('6.58 P44 (AC4.4, AC4.5; 2ª rodada, MÉDIO-1) — «Voltou a tomar»
     run(`corrToque('continuar', {valores:['1', '08:00, 20:00', 'uso contínuo', 'não']})`);
     const v = J658('CORR_ATUAL.op.volta');
     igual([v[0], v.filter((x) => /^ATENÇÃO/.test(x))], ['a linha nova começa sábado, 10/10 — antes das 06:00 a mudança de horário começa no dia seguinte: de madrugada, o alarme ainda pode tocar a dose de ontem',
-      ['ATENÇÃO: as doses de hoje das 08:00, 20:00 não serão pedidas pelo alarme (a linha nova começa sábado, 10/10): se a veterinária mandar dar hoje, registre como dose avulsa']]);
+      ['ATENÇÃO: as doses de hoje das 08:00, 20:00 não serão pedidas pelo alarme (a linha nova começa sábado, 10/10): se a Gestão mandar dar hoje, registre como dose avulsa']]); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
     [p] = await assina658('s-bia', 'era mesmo do Biscoito, voltou'); igual(p, 'pronto');
     igual(Object.keys(db658(AG658 + '/itens')).filter((k) => /^mcr_t_/.test(k)), ['mcr_t_zen_20261010']);
   } finally { solta658(); }
@@ -33142,7 +33157,7 @@ provaAsync('6.58 P49 (AC4.4; 3ª rodada, R2-MÉDIO-1) — «Voltou a tomar» com
     run(`corrToque('continuar', {valores:['1', '12:00, 21:00', 'uso contínuo', 'não']})`);
     const v = J658('CORR_ATUAL.op.volta');
     igual([v[0], v.filter((x) => /^ATENÇÃO/.test(x))], ['a linha nova começa sábado, 10/10 — a dose das 08:00 de hoje já foi dada: o horário novo vale a partir de sábado, 10/10',
-      ['ATENÇÃO: as doses de hoje das 12:00, 21:00 não serão pedidas pelo alarme (a linha nova começa sábado, 10/10): se a veterinária mandar dar hoje, registre como dose avulsa']]);
+      ['ATENÇÃO: as doses de hoje das 12:00, 21:00 não serão pedidas pelo alarme (a linha nova começa sábado, 10/10): se a Gestão mandar dar hoje, registre como dose avulsa']]); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
     [p] = await assina658('s-bia', 'a veterinária mudou os horários e voltou'); igual(p, 'pronto');
     igual([Object.keys(db658(AG658 + '/itens')).filter((k) => /^mcr_t_/.test(k)), Object.keys(db658(LOG658)).filter((k) => /^mcr_t_/.test(k))], [['mcr_t_zen_20261010'], []], 'a linha nova começa amanhã; nenhuma cópia');
   } finally { solta658(); }
@@ -36015,8 +36030,8 @@ provaAsync('6.62 P19 (AC5.2) — a frase «perto» (K17: duas doses perto demais
     } finally { solta659(); }
   }
   const VET = /Por isso o horário não mudou por aqui \(continua 22:00\): para fazer essa troca, use «Mudar comida e remédio», no Plantão do hóspede, e confirme lá as duas doses perto\./;
-  const HOJE = /Por isso o horário não mudou por aqui \(continua 22:00\): mude pela tela «Mudar comida e remédio», que pede a confirmação da veterinária\./;
-  igual([VET.test(res.vet[0]), /pede a confirmação da veterinária/.test(res.vet[0]), HOJE.test(res.ficha[0]), HOJE.test(res.plantao[0])], [true, false, true, true], JSON.stringify(res));
+  const HOJE = /Por isso o horário não mudou por aqui \(continua 22:00\): mude pela tela «Mudar comida e remédio», que pede a confirmação da Gestão\./; // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
+  igual([VET.test(res.vet[0]), /pede a confirmação da (veterinária|Gestão)/.test(res.vet[0]), HOJE.test(res.ficha[0]), HOJE.test(res.plantao[0])], [true, false, true, true], JSON.stringify(res)); // Story 6.132 (resposta 99): a Gestão, e não mais a veterinária
   igual([res.vet[1], res.ficha[1], res.plantao[1]], [['22:00'], ['22:00'], ['22:00']]);
   // a função pura sem a porta: o texto de hoje (a régua de 35 cenários e a prova da 6.54 chamam assim)
   ctx.__fm662 = { apq: APQ659({ horarios: ['00:30'] }) }; ctx.__pv662 = { apq: APQ659({ horarios: ['22:00'] }) };
@@ -36049,7 +36064,8 @@ prova('6.62 P21 (AC9, AC10, guarda) — a área protegida intacta; o alarme da 6
   const sec = (x) => { const i = x.indexOf('id="v-daycare"'); const j = x.indexOf('id="v-', i + 10); return x.slice(i, j); };
   const decl = (x) => x.split('\n').filter((l) => /^\s*(var|let|const)\s+(ck|ckt|pt)[A-Z_]/.test(l)).join('\n');
   igual([nomes.length, h(nomes.map((n) => n + '\n' + run(n + '.toString()')).join('\n\n')), h(sec(html)), h(decl(html))], [PROT_BASE658.n, PROT_BASE658.funcoes, PROT_BASE658.daycare, PROT_BASE658.decl]);
-  const BASE = {"carregarAgendaMedTodos":"deb5deb515266386da1daa0c4f6239f8b873e8dbc4e51c832008f93914ea1bcd","medVigenteEm":"9de3a1429cb6d81ebdf3733be5efec9f6d86dcf36628309731055c54dc45fcb7","medFreqHoje":"3b4b088809eb84b5e551353d4cb91a522b464b7aa1e9e4e7ad51ea5147c2057b","medOntemTeto":"7da0747bd9e668e951d49e2875ce246844c381176f8593089f6bd47b2974fffe","medOntemPendentes":"902a27e12a259451701899c45e573cbe6edfb1c13e9c51c1a5f750970097d08c","medOntemNaJanela":"56148f99c6e25debe67d25ce2a320bbff4ee3fc79cb598ae690c15f0c62c4d0b","mcrTrocaPorDatas":"9d5434583569f7e9721f66719a7b8519a71f1b08789543d73db754460ca9258d","mcrRegraHorario":"0dcbeabf0e7106e157e5ec60086b1bd026bd3aae2367d8b262a258f119700001","mcrTravaAgenda":"64a75a2ee28d747166219568207a981836edc2cc383635dab2aee600e78708ef","medAgendaPodeParar":"1adda809ef3daf9030e8670c1f56b4fd1618544a58b327442c295833c3e6c03e","mcrRemediosDaTela":"610992b10940c8a38ea973f6c7d608206cda21e5452d4b7717f5757f4d19e317","ciMedEmVigor":"559210893b82e28014cbab120d8792a2dd236c7d3c041d5e88627cbc9ad7c901","medAnterioresDe":"ad9be873eebe756784ee9c2706873aee75464642f55e0e5b35e4f466c78e6e1c","hospRemedioQueVaiTxt":"8bc402d1c7fa9ea537f012b0658e4cb1fbdc10ec8fef9f1462b53fa961885e2e","hospPlanoDaTroca":"c9bb8f5d958fb597ad150c577896cacd602a588e7bedec6047df446d342f950c","hospDesfazerParou":"8b8bb07f7d06eb3403bc1cb9bf426a5dbd28d79966e78dfbef0d8d2a7125ca76","coletarMedAgendaForm":"684722559f8e9713f940db0291b0140669b7e68bbf1ba900a0344fe2d444f3dd","mcrParou":"8dc5df9d0dfedecc6fb3d4cf883270917177e58a4f8d95442ad6c25a0bb59b5c","fmedParou":"4480b3ad90f28fc519689e3228650746a3f46f47b6d58a2b84556401d210668a","medVoltouPlano":"6e14a4cf4731cf28ab313583a31b4d0999bdbe80c0ea3d19716aca1a2302436d","medVoltouInicio":"2b2fc26cc8905eea880721c8329bcfe7e8ba9470864798c66d6b582af1c4592e","medVoltouNovo":"45c100d77fc0e0092ea2dfad9fe21322641c2d993ac19f8e67a96c063e60c726","medAgendaVoltouGravar":"00ab980e89f106510c5bad969159606c5fe57242d2e681336025f39c7f979aa0","medAgendaVoltouAbrir":"9bab12e6d43fd33b6ae2a67d3359c36527dd3e4cef6f917674cc9840aea1e828","vetMedHorasIguais":"5430ca4d688aad38caf8548024c881f887110fd5bb9fd236157c76ef8149286b","vetReativarMed":"4a5e43c46095c12acec3d2eb71d8fa92cc69e2b07aa17acba95b57b58e6a1f2b","vetSuspenderMed":"a2ee53c1a6aac3a3d1ba1563c973e8560b34de486a66f788bdbe0f0e8e0eaf1e","medAgendaGravarItens":"25f628deb71f8375ac55b9fe5ca8cf3dc7e11a5c17bce3511daaf63139fe7dc8","medDiffAcao":"6eb8715bb91ce8e77cc71b52a0f528f734a2e98a315382ba7b4524530120860b","vetMedHistHTML":"fb424d05d7dec6f5298fdb9e5abb5258f10adc9e534ca2bca62b2bfc2c55bc67"};
+  // Story 6.132 (resposta 99): em mcrAgendaRegua, em medVoltouPlano e em hospPlanoDaTroca (nesta, também o que a 6.131 já tinha mudado) só mudou a quem perguntar (a Gestão, e não mais a veterinária).
+  const BASE = {"carregarAgendaMedTodos":"deb5deb515266386da1daa0c4f6239f8b873e8dbc4e51c832008f93914ea1bcd","medVigenteEm":"9de3a1429cb6d81ebdf3733be5efec9f6d86dcf36628309731055c54dc45fcb7","medFreqHoje":"3b4b088809eb84b5e551353d4cb91a522b464b7aa1e9e4e7ad51ea5147c2057b","medOntemTeto":"7da0747bd9e668e951d49e2875ce246844c381176f8593089f6bd47b2974fffe","medOntemPendentes":"902a27e12a259451701899c45e573cbe6edfb1c13e9c51c1a5f750970097d08c","medOntemNaJanela":"56148f99c6e25debe67d25ce2a320bbff4ee3fc79cb598ae690c15f0c62c4d0b","mcrTrocaPorDatas":"9d5434583569f7e9721f66719a7b8519a71f1b08789543d73db754460ca9258d","mcrRegraHorario":"0dcbeabf0e7106e157e5ec60086b1bd026bd3aae2367d8b262a258f119700001","mcrTravaAgenda":"64a75a2ee28d747166219568207a981836edc2cc383635dab2aee600e78708ef","medAgendaPodeParar":"1adda809ef3daf9030e8670c1f56b4fd1618544a58b327442c295833c3e6c03e","mcrRemediosDaTela":"610992b10940c8a38ea973f6c7d608206cda21e5452d4b7717f5757f4d19e317","ciMedEmVigor":"559210893b82e28014cbab120d8792a2dd236c7d3c041d5e88627cbc9ad7c901","medAnterioresDe":"ad9be873eebe756784ee9c2706873aee75464642f55e0e5b35e4f466c78e6e1c","hospRemedioQueVaiTxt":"8bc402d1c7fa9ea537f012b0658e4cb1fbdc10ec8fef9f1462b53fa961885e2e","hospPlanoDaTroca":"d686cf782995511524f597c1d48422a046b217bae63fd0878ff1e26d96a42c10","hospDesfazerParou":"8b8bb07f7d06eb3403bc1cb9bf426a5dbd28d79966e78dfbef0d8d2a7125ca76","coletarMedAgendaForm":"684722559f8e9713f940db0291b0140669b7e68bbf1ba900a0344fe2d444f3dd","mcrParou":"8dc5df9d0dfedecc6fb3d4cf883270917177e58a4f8d95442ad6c25a0bb59b5c","fmedParou":"4480b3ad90f28fc519689e3228650746a3f46f47b6d58a2b84556401d210668a","medVoltouPlano":"ec7a04259560e46dffddcf7768a86f5396b79595a40e0e290def27eb8cbca1ab","medVoltouInicio":"2b2fc26cc8905eea880721c8329bcfe7e8ba9470864798c66d6b582af1c4592e","medVoltouNovo":"45c100d77fc0e0092ea2dfad9fe21322641c2d993ac19f8e67a96c063e60c726","medAgendaVoltouGravar":"00ab980e89f106510c5bad969159606c5fe57242d2e681336025f39c7f979aa0","medAgendaVoltouAbrir":"9bab12e6d43fd33b6ae2a67d3359c36527dd3e4cef6f917674cc9840aea1e828","vetMedHorasIguais":"5430ca4d688aad38caf8548024c881f887110fd5bb9fd236157c76ef8149286b","vetReativarMed":"4a5e43c46095c12acec3d2eb71d8fa92cc69e2b07aa17acba95b57b58e6a1f2b","vetSuspenderMed":"a2ee53c1a6aac3a3d1ba1563c973e8560b34de486a66f788bdbe0f0e8e0eaf1e","medAgendaGravarItens":"25f628deb71f8375ac55b9fe5ca8cf3dc7e11a5c17bce3511daaf63139fe7dc8","medDiffAcao":"6eb8715bb91ce8e77cc71b52a0f528f734a2e98a315382ba7b4524530120860b","vetMedHistHTML":"fb424d05d7dec6f5298fdb9e5abb5258f10adc9e534ca2bca62b2bfc2c55bc67"};
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = h(run('__rmaReal658 && ' + n + '.toString()')); });
   igual(agora, BASE, 'letra por letra iguais às da base');
 });
@@ -41500,7 +41516,7 @@ provaAsync('6.66 P22 (AC7.3) — a estadia excluída: «Mudar datas» não a rea
   igual([r.recusa.map((x) => x[0]), r.recusa[0][1], r.esc0], [['AS DATAS NÃO MUDAM POR AQUI', 'AS DATAS NÃO MUDAM POR AQUI'],
     'Esta hospedagem foi excluída: ela não volta por «Mudar datas». Para ela voltar, use «Reabrir a hospedagem», com a senha de quem exclui (Supervisão, Gestão ou Diretoria).', []], JSON.stringify(r.recusa));
   igual([/>Reabrir a hospedagem</.test(r.linha0), />Mudar datas</.test(r.linha0)], [true, false]);
-  for (const t of ['Biscoito volta ao Plantão nos dias da estadia, de hoje em diante (09/10, 10/10).', 'Os remédios que pararam com a exclusão (Apoquel) não voltam sozinhos: confira com a veterinária e use «Voltou a tomar» na ficha (aba Medicamentos).',
+  for (const t of ['Biscoito volta ao Plantão nos dias da estadia, de hoje em diante (09/10, 10/10).', 'Os remédios que pararam com a exclusão (Apoquel) não voltam sozinhos: confira com a Gestão e use «Voltou a tomar» na ficha (aba Medicamentos).',
     'A reserva do orçamento cancelada junto continua cancelada.']) assert.ok(r.cartaz.indexOf(t) >= 0, t + ' — ' + r.cartaz.slice(0, 900));
   igual([r.bia[0], /Bia Consultora Teste, que não pode assinar/.test(r.bia[1]), r.esc1, r.ok[0]], ['conferir', true, [], 'pronto'], JSON.stringify(r.bia));
   const re = Object.values(r.e.reaberturas || {});
@@ -41939,7 +41955,9 @@ provaAsync('6.66 P38 (AC17, AC18, guarda) — a área protegida e as declaraçõ
   const sec = (x) => { const i = x.indexOf('id="v-daycare"'); const j = x.indexOf('id="v-', i + 10); return x.slice(i, j); };
   const decl = (x) => x.split('\n').filter((l) => /^\s*(var|let|const)\s+(ck|ckt|pt)[A-Z_]/.test(l)).join('\n');
   igual([nomes.length, h(nomes.map((n) => n + '\n' + run(n + '.toString()')).join('\n\n')), h(sec(html)), h(decl(html))], [PROT_BASE658.n, PROT_BASE658.funcoes, PROT_BASE658.daycare, PROT_BASE658.decl]);
+  // Story 6.132 (resposta 99): em medVoltouPlano, em mcrAgendaRegua e em hospPlanoDaTroca (nesta, também o que a 6.131 já tinha mudado) só mudou a quem perguntar (a Gestão, e não mais a veterinária).
   const BASE = {"repSaldo": "566c707e9b91295e7f498532b5c59c00772525fe829081ed5b3864266aed6c9c", "repAnulados": "6e310abb12aca9e4e23b627bd38d5b7d8f79395c19d767c3a560783c02a3f587", "repAgendaDe": "6250ee1d9dcd111e953577bdbf238caa605b0bd060188daff1d41b6d24ae7916", "repAgendaDeL": "26d9ab54f79e6d431390c5a9ed9ac5d6c5ecc3b185b681053da39f5cc0d8d94f", "repSaldoDe": "66cfbca5de0062599b253ac3d253f0c4a73fd36c5aedcee99e0ffe365c425e1a", "repSaldoReposicao": "300b3fd968334c7beee48a8c39dc8017e0dd60c2b0c6889c7aeced7c94b07253", "repSaldoReposicaoDe": "4c40b17e4573d280fced0b8fdd80011b35b6635e89262463398f80a128e7ffbf", "repSaldoRepDepois": "056465752fd250dce69fb5374b0da3edc8f08a372a7ce04fcb4262899a04d4a4", "repTetosDe": "f4bf8f7e9b0e5c37656bfec99ed9b733cd0d4fb91da75df6ea764ede13700731", "repTetoVencidas": "c98fa52623cd05028b2806f86f7726a05910289a03d23213c6bab9007edeb574", "repTrocasPendentesLista": "4b385e6e6aed312bf4b80d56de0569df5035ad8cc09eda5a43c48a314d46a4e8", "repVoltasVencidas": "50c7396bdde63eeadae143c005306ed1b46e73aad1701efeeec3ec8c8714c1e5", "repVoltasVencidasValendo": "9f280e810abe51240ad3b2ddd6b37bedff4af9c521afcfa3df9fb58657e29477", "repVencidasSemDesfecho": "aa10590f67b3a659eb7c8bea6eba0019f20b88dc8fb5055ee1c4a001dab19d0f", "repLivresParaMarcar": "0e3be33e19678e9bb089202ac7a8f35a27c187297378841e00b8c6b10dfde8a8", "repCreditoLivre": "c067dcf0ae259d45de5116111c1136a628b9b2be3e1aa089e570b1166fcaf7a1", "repRepetidas": "edaa3359be68bf3aca24d49ccf389ebfa5b6c817de44ba62988d84a24873ae1d", "repCreditoVivoNaData": "60be90cc31b12d3dd080b999395108d7f74b447ad2929461f9b0a36c65fa1e4f", "repFaltaChave": "b992f24f940cd0e7b6859e3bb6b0815a3d8cb28bd9c1e51e507025386782840e", "repVeioChave": "8546c8e199b4ee96a9ca5fc89f783f574f42516418caf07deeac918c388dd8ae", "repDiaTemUso": "b950e48dd4e895daa8956a567a8d78ca80c5cdc369cd464839f2cc1b3dc211a4", "repVeioDevolvido": "28a52eb718b1dc8f5df5fa90eed50a1cbea0944ee6f0040e155079aa57e351cc", "repExtratoPares": "1779749be00c5ee6fb9e7d2e3c7319798e7953ffc340fd99338c707f33784a90", "repDesfechoRegistro": "ed2fc57bd306e5427237b862c2bc03372366099b8e8ba7370ef9e4f2063fd1d7", "repDesfechoGravar": "62279ae41b19ae4d4d69545522c4471ae852d7769c3334fdce437c76d7e1d99c", "repBaixaPelaPresenca": "f47db188a17d584f92a06512fccf5e72b11dcc579d74848495e7201404912de5", "banhoFaltaAgendar": "7d2036b8abdc5e8e52b429c2d93b58e3695039ba2222934d3b46e3e57dddecca", "banhoFaltaVerificar": "1bd91886890b46db62644529be03bb5e51a7711eeb7208d47778f6e2e73e6b3e", "ckRedesenharDeFora": "2bc367e117371b22b548ceb15dfb5cd7e8889d5a98dd87eabf89c7c75acf8466", "pendAvisarChegada": "afd47e11d9a89feddbb49380bf058a8421874353472c17c423bb653302b803e8", "tgAvisar": "fe030a1d1f9175992bed0d2416d57ebb298ab60f55dd7990c1f9682d16ef1c49", "tgAvisarAlteracao": "a2992b21868f9377003340f350e3b2b93421697d83c57e2cb300ecbd281440e9", "dashPonteChamarJa": "dcddee702d3a081a5a619b60737fcc3b604e41131d26309da44a6427a8dfaa1c", "dashEspelhar": "b391f81b75745520a46daaa65f2284a4a3a4b475797e642167e09e922d9b6405", "dashAutoSincronizar": "ba29c5cfc857f2c630014f1c649bbeb2788dcfc00db27f3137a607d3161bdf1a", "hospConfirmarAntecipada": "626c463d53e361d819dc385be496f223e5114d22e3f745d1ba4ee060ba6b8d8e", "medTocaDepoisDeHoje": "a15191d36b756f139803e519b66e9a41be6a0a6c3027c4688740e2cfeeb1e50f", "medAgendaToca": "b8e6e081565815561679fa5a1ad2849112c8e585a1e4b45a3fa4f5754f7a6b08", "medAgendaRecusa": "5f7c1c8d9ad87cf3aa3c59c44a5b64054fb8f72f2d2cc4464423de38734552c3", "medAgendaRecusaDaTela": "e846c0a88ecd84341de8a314a4ffe994fb21cc4b1c8c93e3fef8a0e045ea05cf", "mcrReguaDaAgenda": "1a85ebb971f86c45d94625b564326540d505b8b4f2e073362218401f6653f248", "mcrAgendaRegua": "b4b9b00c706caae89d5f244456bd389ba1940f11b71e660718e2d3c6cd281c69", "medDoseValendo": "192a5c12ce8aff3bd066a5c55718853fdd33559500d9c9657309584a1144a0d5", "medItemAnulado": "fc6ae76333bbf135f6f05e5a7584d1304e88098b7467e53b9774e883b73db416", "hospPlanoDaTroca": "c9bb8f5d958fb597ad150c577896cacd602a588e7bedec6047df446d342f950c", "repTransacaoExtrato": "8c5dd1d9c5aae5dc7218873406d5b3ac88ea52d98fe9613d781ca95801d63787", "repLoteEstornarGravar": "8e3122cea6575a93921b7fa85bf44f4b4fe5d8ec6fae866cbfff5886d62a38b6"};
+  BASE.hospPlanoDaTroca = 'd686cf782995511524f597c1d48422a046b217bae63fd0878ff1e26d96a42c10';
   // 6.128 (QA6128v4-01, volta 5 do dev; registrado na volta 6, QA6128v5-04): a mcrAgendaRegua compara a hora depois da normHora
   // (vetMedHorasIguais) e mantém a hora do banco — «6:00» × «06:00» não é horário mudado. Na base, 'b4b9b00c706caae8…' (o valor acima).
   // 6.128 (volta 9 do dev, QA6128v8-01): a troca por datas que veio só do horário da refeição mudado em Configurações leva a marca
@@ -41947,7 +41965,8 @@ provaAsync('6.66 P38 (AC17, AC18, guarda) — a área protegida e as declaraçõ
   // Na volta 5, '630f21c28a18e20d…'; na base, 'b4b9b00c706caae8…' (o valor acima).
   // 6.128 (volta 10 do dev, QA6128v9-01): a dose da troca por datas comparada como o formulário a grava (medDoseMudouNaTroca: a
   // pomada com a quantidade antiga guardada e a dose com espaço não são dose nova). Na volta 9, 'f7e3542e21ea3264…'.
-  BASE.mcrAgendaRegua = '2c9e258183e646c03a9d79f235a40c84bba0b11f24355a6b07c002cd54a0dedf';
+  // 6.132: só «a confirmação da Gestão» no lugar da veterinária. Antes, '2c9e258183e646c0…'.
+  BASE.mcrAgendaRegua = 'c5107d7b062871a9f5f99d56b1a694539520548422b635cb5885f9d67e520cc6';
   const agora = {}; Object.keys(BASE).forEach((n) => { agora[n] = h(run(n + '.toString()')); });
   igual(agora, BASE, 'letra por letra iguais às da base c71e55d');
   const src = fs.readFileSync(__filename, 'utf8');
@@ -55797,7 +55816,8 @@ provaAsync('6.76 P42* (AC3.5, AC6.5, S12-P4) — com a tela trancada pela pessoa
     igual([run('_appTrancado'), run("JSON.parse(sessionStorage.getItem('zeluz_login')).nome"), run('document.body.dataset.role'), run('papelRecebeAlarmeMed()')], [true, 'Bia Teste', 'monitor', true]);
     igual(await desperta(), ['remedio_teste__ana@' + run("magDoseId('it1','09:30')")], 'trancada pela desativação: o alarme abre');
     run('confirmarDoseDespertador();');
-    igual(run('__el657.lockErr.textContent'), 'Digite sua senha para registrar o remédio.');
+    // Story 6.132 (AC10): o toque fica guardado, e a tela da senha diz qual dose vai ser registrada
+    igual(run('__el657.lockErr.textContent'), 'Digite sua senha para registrar: Remédio Teste de Tonico, das 09:30.');
     run("aparelhoRevogadoMudou({motivo:'o celular foi perdido na rua', registro:{quando:'10/10/2026 às 10:00', por:'Márcia · Gestora'}});");
     igual([run('_appTrancado'), run('ACESSO_TRAVA.tipo'), (await desperta()).length], [true, 'aparelho', 1], 'trancada pelo celular retirado: o alarme abre');
     igual(run('__lo676'), 0, 'nenhum logout');
