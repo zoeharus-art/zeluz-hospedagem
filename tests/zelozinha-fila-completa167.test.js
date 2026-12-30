@@ -177,8 +177,8 @@ prova('a página: veterinária pela agenda, vencimentos sob demanda, registro e 
   assert.match(html, /var enviada=lista\[0\]\.st\.enviada&&!lista\[0\]\.st\.zs,/);
   assert.match(html, /ZS\.veterinariaNoDia\(c\.dia,v\)\?'Veterinária: está hoje':'Veterinária: não vem hoje'/);
   assert.equal(ZS.statusDoCiclo({ dia: SEG, dcKey: 'x' }, { itemK: 'verm_p' }), null, 'sem item na fila, o cartão segue como antes');
-  assert.match(html, /const APP_VERSAO='2026-12-29-04';/);
-  assert.equal(html.split('2026-12-29-04').length - 1, 20);   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
+  assert.match(html, /const APP_VERSAO='2026-12-30-01';/);
+  assert.equal(html.split('2026-12-30-01').length - 1, 20);   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
 });
 
 (async () => {

@@ -180,8 +180,8 @@ prova('a página: a ponte usa a fila simples, o controle antigo saiu e a versão
   assert.match(html, /data-zs-estado/); assert.match(html, /data-zs-faixa/); assert.match(html, /data-zs-pausa/);
   assert.match(html, /window\.ZelozinhaSimples\.statusDoCiclo\(c,cy\)/);
   assert.match(html, /window\.ZelozinhaSimples\.ligar\(DB,diaAtual\(\)\)/);
-  assert.match(html, /const APP_VERSAO='2026-12-29-04';/);
-  assert.equal(html.split('2026-12-29-04').length - 1, 20);   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
+  assert.match(html, /const APP_VERSAO='2026-12-30-01';/);
+  assert.equal(html.split('2026-12-30-01').length - 1, 20);   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
 });
 
 /* ---------- o serviço da VPS ---------- */
