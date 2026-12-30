@@ -201,6 +201,8 @@ prova('V6', 'a fila: 1º as da hora, 2º as atrasadas, 3º as que só avisam «j
   for (let i = 0; i < 6; i += 1) { const c = v.J(`medFilaEscolher(__f, __l, '${HOJE}', ${as('19:55')})`); if (!c) break; seq.push(c.sk + '|' + c.g); v.R(`__medNaoDar['${HOJE}|${c.sk}']=1;`); }
   assert.deepStrictEqual(seq, ['z__c_19-52|1', 'w__d_19-58|1', 'y__b_09-00|2', 'x__a_08-00|3']);
   v.R(`__medNaoDar={}; despMedSnooze={'z__c_19-52':${as('19:59')}};`); assert.strictEqual(v.J(`medFilaEscolher(__f, __l, '${HOJE}', ${as('19:55')}).sk`), 'w__d_19-58');
+  // a seguinte do mesmo remédio espera resposta, adiada: a anterior não abre sozinha
+  v.__f = [it('x', '08:00'), it('x', '20:00')]; v.R(`MED_AGENDA_TODOS=__f; __medNaoDar={}; despMedSnooze={'x__a_20-00':${as('19:59')}};`); assert.strictEqual(v.J(`medFilaEscolher(__f, {}, '${HOJE}', ${as('19:55')})`), null);
 }, false);
 
 prova('V7', 'AC15: a Gestão mora numa constante só (trocar muda todos, também os que citam a Márcia) e a varredura do arquivo: ninguém é mandado à veterinária por causa de remédio', () => {
@@ -638,6 +640,24 @@ prova('C6', 'AC13: destrancado, a gravação recusada, lançada em erro ou sem r
   await passa(page, 21000); let v = await ver(page); assert.deepStrictEqual([v.som, v.extra, v.instr], [true, T9, T1], 'sem resposta em 20 s'); await page.evaluate(() => { window.__lat = 0; });
   await bate(page); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T1], 'a pendente não é «Já dado»');
   await passa(page, 26000); await bate(page); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [false, 'Já dado por Ana Plantão Teste às 08:02. Não dê de novo.']); assert.strictEqual((await gravadas(page)).length, 1);
+});
+
+prova('C7', 'AC13: sem internet, como o Firebase faz (a gravação aparece no aparelho e fica na fila; o segundo toque encontra a primeira): o alarme não se cala, não diz que outra pessoa deu, e confirma quando a internet volta', async () => {
+  const page = await pagina('p'); await cena(page, as('08:02'), { agenda: { [BIA]: APO(['08:00']) } }); await bate(page);
+  await page.evaluate(() => {
+    window.__fila = [];
+    DB = Object.assign({}, __banco, { ref: (p) => {
+      const r = __banco.ref(p); if (!/medicacao-log\/.*\/.*\//.test(p)) return r;
+      r.transaction = (f) => { const v = f(__banco.ler(p)); if (v === undefined) return Promise.resolve({ committed: false, snapshot: { val: () => __banco.ler(p) } }); __banco.ref(p).set(v); return new Promise((ok) => __fila.push(() => ok({ committed: true, snapshot: { val: () => v } }))); };
+      return r;
+    } });
+  });
+  const toque = async () => { await page.locator('#despMedB1').tap({ force: true, timeout: 4000 }); await page.evaluate(async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); }); };
+  await toque(); await page.clock.runFor(21000); let v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.extra, v.instr], [true, true, T9, T1], 'sem resposta em 20 s');
+  await toque(); v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.extra], [true, true, T9], 'o segundo toque'); assert.deepStrictEqual(await page.evaluate(() => __cartazes.filter((c) => /JÁ FOI/.test(c))), []);
+  await page.evaluate(() => { checarDespertadorMed(); }); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T1], 'a pendente não é «Já dado»');
+  await page.evaluate(() => { __fila.forEach((f) => f()); DB = __banco; }); await assentar(page); v = await ver(page);
+  assert.deepStrictEqual([v.som, v.instr, await page.evaluate(() => __fila.length)], [false, 'Já dado por Ana Plantão Teste às 08:02. Não dê de novo.', 1]);
 });
 
 // ================================================================== D — de quem é e o tamanho (item 4)
