@@ -7506,7 +7506,8 @@ const ARMA647 = `__bk647={hz:zHojeISO, sd:selectedDate, dta:DIA_TELA_AUTO, ab:AP
   if(typeof medNaoVouDar==='function'){ __bk647.nd=__medNaoDar; __bk647.ao=__medAcordouOculto; __bk647.nr=despMedNaoDar; __bk647.zm=Z_MAPAS; __medNaoDar={}; __medAcordouOculto=0; despMedNaoDar=false; Z_MAPAS={}; }
   if(typeof MED_AGENDA_DIA!=='undefined'){ __bk647.agd=MED_AGENDA_DIA; __bk647.agf=__medAgendaFalhas; MED_AGENDA_DIA=''; __medAgendaFalhas=0; }
   if(typeof MED_AGENDA_INTEIRA!=='undefined'){ __bk647.agi=MED_AGENDA_INTEIRA; MED_AGENDA_INTEIRA=true; }
-  if(typeof MED_AGENDA_SUSPENSOS!=='undefined'){ __bk647.ags=MED_AGENDA_SUSPENSOS; __bk647.dav=__medDescarteAviso; MED_AGENDA_SUSPENSOS={}; __medDescarteAviso=[]; }`;
+  if(typeof MED_AGENDA_SUSPENSOS!=='undefined'){ __bk647.ags=MED_AGENDA_SUSPENSOS; __bk647.dav=__medDescarteAviso; MED_AGENDA_SUSPENSOS={}; __medDescarteAviso=[]; }
+  if(typeof __medTocou!=='undefined'){ __bk647.toq=__medTocou; __medTocou={}; }`;   // Story 6.132 (volta 3): o «Dei o remédio» sem registro de uma prova não avisa na seguinte
 const SOLTA647 = `Date=__RD647; zHojeISO=__bk647.hz; selectedDate=__bk647.sd; DIA_TELA_AUTO=__bk647.dta; APP_DIA_ABERTO=__bk647.ab; fichaAberta=__bk647.fa; carregarHospedes=__bk647.ch; updateDateLabel=__bk647.ul; audit=__bk647.au;
   despMedSnooze=__bk647.sn; despMedSnoozePend=__bk647.sp; despMedNaTela=__bk647.dn; despMedAtual=__bk647.da; despMedAtualDoseId=__bk647.dd; despMedAtualDia=__bk647.dia; zDiaTrabalhoAberto=__bk647.ta; papelRecebeAlarmeMed=__bk647.pr; MED_AGENDA_TODOS=__bk647.ag;
   medLogHoje=__bk647.ml; mostrarDespertadorMed=__bk647.mo; DB=__bk647.db; despMedOntemPend=__bk647.op; __medOntemConf=__bk647.oc; __medOntemPedido=__bk647.ope; zMotivoParado=__bk647.mp; setTimeout=__bk647.st; zFaixaVersao=__bk647.fv;
@@ -7516,7 +7517,8 @@ const SOLTA647 = `Date=__RD647; zHojeISO=__bk647.hz; selectedDate=__bk647.sd; DI
   if(typeof medNaoVouDar==='function' && __bk647.zm){ __medNaoDar=__bk647.nd; __medAcordouOculto=__bk647.ao; despMedNaoDar=__bk647.nr; Z_MAPAS=__bk647.zm; }
   if(typeof MED_AGENDA_DIA!=='undefined' && ('agd' in __bk647)){ MED_AGENDA_DIA=__bk647.agd; __medAgendaFalhas=__bk647.agf; }
   if('agi' in __bk647) MED_AGENDA_INTEIRA=__bk647.agi;
-  if('ags' in __bk647){ MED_AGENDA_SUSPENSOS=__bk647.ags; __medDescarteAviso=__bk647.dav; }`;
+  if('ags' in __bk647){ MED_AGENDA_SUSPENSOS=__bk647.ags; __medDescarteAviso=__bk647.dav; }
+  if('toq' in __bk647) __medTocou=__bk647.toq;`;
 // Para o «Dei o remédio» de verdade: quem assina, o Telegram, o estoque e um banco que grava por transação.
 const GRAVA647 = `__bkG647={pt:pessoaDoTurno, tg:medTgAvisarDose, de:descontarEstoquePorDose, cg:carregarMedAtrasadaGestora, bs:bipMedLoopStop, bl:bipMedLoopStart, ge:document.getElementById, tr:_appTrancado};
   pessoaDoTurno=function(){ return 'Ana Souza'; }; medTgAvisarDose=function(){}; descontarEstoquePorDose=function(){}; carregarMedAtrasadaGestora=function(){}; bipMedLoopStop=function(){}; bipMedLoopStart=function(){}; _appTrancado=false;
@@ -42027,7 +42029,8 @@ provaAsync('6.66 QA04 — duas vezes por dia, a das 08:00 já dada: a tela muda 
   });
 });
 // LOW-6: o remédio escrito de novo com outro nome é remédio novo (como em toda porta); a confirmação avisa
-const QA05_AV666 = 'Atenção: «Apoquel 16 mg» entrou como remédio novo e toca hoje às 20:00. «Apoquel», que saiu da lista, já teve a dose de hoje (08:00). Se é o mesmo remédio, confira com a veterinária antes das 20:00: a dose de hoje pode sair em dobro.';
+// Story 6.132 (volta 3, QA132-06; resposta 99 da Adriana): a dúvida de remédio vai para a Gestão (a Márcia), e não mais para a veterinária.
+const QA05_AV666 = 'Atenção: «Apoquel 16 mg» entrou como remédio novo e toca hoje às 20:00. «Apoquel», que saiu da lista, já teve a dose de hoje (08:00). Se é o mesmo remédio, fale com a Gestão (Márcia) antes das 20:00: a dose de hoje pode sair em dobro.';
 provaAsync('6.66 QA05 (LOW-6) — ✎ Corrigir: o Apoquel tirado e escrito de novo às 20:00 — «APOQUEL» herda o id (a régua vale); «Apoquel 16 mg» é remédio novo (toca hoje), e a confirmação avisa que o Apoquel que saiu já teve a dose de hoje (com o registro do dia) ou que ela pode já ter sido dada (sem ele); sem dose hoje, ou com o Apoquel ainda na lista, nenhum aviso', async () => {
   const N16 = (extra) => Object.assign({ nome: 'Apoquel 16 mg', q: '1', u: 'comprimido', horarios: ['20:00'], continuo: true, tipo: 'medicamento', origem: 'vet', dataInicio: '2026-10-01' }, extra || {});
   const comDia = async (o, dia) => {

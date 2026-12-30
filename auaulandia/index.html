@@ -87229,7 +87229,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function ciMedParecidoFrase(x){
     return 'Atenção: «'+x.nomeNovo+'» entrou como remédio novo e toca hoje às '+x.tocaHoje.join(' e ')+'. «'+x.nomeTirado+'», que saiu da lista, '
       +(x.pode?('tinha dose hoje às '+x.dadas.join(' e ')+' (pode já ter sido dada)'):('já teve a dose de hoje ('+x.dadas.join(' e ')+')'))
-      +'. Se é o mesmo remédio, confira com a veterinária antes das '+x.tocaHoje[0]+': a dose de hoje pode sair em dobro.';
+      +'. Se é o mesmo remédio, fale com '+MED_GESTAO_MARCIA+' antes das '+x.tocaHoje[0]+': a dose de hoje pode sair em dobro.';
   }
   // As doses de hoje vêm do registro do dia (medLogHoje, com o filtro da dose anulada) quando a tela está no dia de hoje; sem ele,
   // vale o relógio. Nada muda na régua nem na gravação: só a frase. Devolve as frases.
@@ -87421,8 +87421,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         var marca=function(el, txt){ try{ el.insertAdjacentHTML('afterbegin', '<div class="ci-med-mudou" style="background:#FDECEA;border:1.5px solid var(--crm-critico);border-radius:9px;padding:8px 11px;margin-bottom:8px;font-size:12.5px;font-weight:800;color:var(--crm-critico)">'+esc(txt)+'</div>'); }catch(e){} /* silencioso de propósito: sem a marca, a frase do status diz */ };
         r.marcar.forEach(function(id){ ciMedConfZerar(els[id], 'Mudou em outro aparelho: confira com o tutor de novo.');
           marca(els[id], 'Mudou em outro aparelho. No banco agora: '+ciMedValorTexto(novo[id])+'. A tela ficou com o que você mudou: confira com o tutor e toque em Confirmado ou Mudou de novo.'); });
-        r.ficaMarcada.forEach(function(id){ ciMedConfZerar(els[id], 'Saiu da lista em outro aparelho: confira com a veterinária.');
-          marca(els[id], 'Saiu da lista em outro aparelho (parou, foi suspenso ou apagado): confira com a veterinária e tire esta linha se for o caso.'); });
+        r.ficaMarcada.forEach(function(id){ ciMedConfZerar(els[id], 'Saiu da lista em outro aparelho: fale com '+MED_GESTAO_MARCIA+'.');
+          marca(els[id], 'Saiu da lista em outro aparelho (parou, foi suspenso ou apagado): fale com '+MED_GESTAO_MARCIA+' e tire esta linha se for o caso.'); });
         r.sair.forEach(function(id){ try{ els[id].parentNode.removeChild(els[id]); }catch(e){} /* silencioso de propósito: a linha já saiu */ });
         r.trocar.forEach(function(id){ var nv=ciMedTrocarLinha(els[id], novo[id], id);
           if(nv) marca(nv, 'Mudou em outro aparelho. A linha agora mostra o que está no banco: '+ciMedValorTexto(novo[id])+'. Confira com o tutor e toque em Confirmado ou Mudou.'); });
