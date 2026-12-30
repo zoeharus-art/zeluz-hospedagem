@@ -19541,8 +19541,10 @@ async function main() {
             return r && r.ok === false && ctx.__gravouFicha.length === 0
               && ctx.__audits2.some((x) => x.a === 'checkin-alimentacao' && /sem permissão/.test(x.d));
           })());
+        // 6.130 (29/12/2026): a ficha também aprende quando a comida salva é outra, mesmo sem o toque em «Mudou»; quem decide é ciPlanoDestino, e
+        // o resto (igual, só desta vez, estadia antiga) está em tests/hospede-uma-ficha210.test.js (AC7, AC8 e AC17).
         check('v-41 · a ficha aprende no check-in: "mudou" sempre, e na primeira vez em que ela ainda não sabia',
-          html.indexOf("if(CI_ALIM_CONF==='mudou' || (CI_ALIM_CONF==='confirmado' && !CI_ALIM_PLANO_TINHA)){") > 0);
+          html.indexOf("if(mudou){ r.gravar=true; return r; }") > 0 && html.indexOf("estado:daFicha?'mudou':'confirmado', gravar:false") > 0);
 
         // "Não trouxe ração → comida úmida da casa"
         ctx.CI_ALIM_SEM_RACAO = null;
@@ -19554,7 +19556,8 @@ async function main() {
         check('v-41 · e NUNCA vai para a ficha — a ficha continua dizendo o que ele come de verdade',
           !('sem_racao' in ctx.ciPlanoDaTela()) && !('comida_umida' in ctx.ciPlanoDaTela())
           && html.indexOf('alimentacao:(P.alimSem||null),') > 0
-          && html.indexOf('alimentacao:(P.alimSem||antes.alimentacao||null),') > 0,
+          // 6.131 (29/12/2026): na tela da própria estadia, já salva, desmarcar «sem ração» vale (_daTela); no Acrescentar comum, guarda o do banco.
+          && html.indexOf('alimentacao:(P.alimSem||(_daTela?null:antes.alimentacao)||null),') > 0,
           JSON.stringify(Object.keys(ctx.ciPlanoDaTela())));
         check('v-41 · tocar de novo desliga o "sem ração" — ninguém fica preso a um toque errado',
           (ctx.ciAlimSemRacaoAlternar(), ctx.ciAlimSemRacaoEstadia() === null));

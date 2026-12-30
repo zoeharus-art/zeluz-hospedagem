@@ -285,7 +285,7 @@ prova('a página: o texto aprovado vem antes de quem o usa; a ligação dispara 
   assert.match(lig, /zMapaVivo\(cob\.caminho,VAGA_COB/); assert.match(lig, /aindaVence\(c\.dia,c\.dc,c\.itemK,c\.vence\)!==true/, 'na dúvida sobre a ficha, não cobra');
   assert.match(lig, /v\.pronto!==true\|\|v\.erro/, 'sem a lista completa, não cancela nem cobra');
   assert.ok(!/\b(alert|confirm|prompt)\(/.test(lig));
-  const n = (html.match(/2026-12-29-02/g) || []).length; assert.equal(n, 19, 'versão 2026-12-29-02 em todos os lugares');
+  const n = (html.match(/2026-12-29-03/g) || []).length; assert.equal(n, 20, 'versão 2026-12-29-03 em todos os lugares');   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
 });
 
 (async () => {
