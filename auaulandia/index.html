@@ -35237,10 +35237,11 @@ return { criar };
     // O alarme na tela acompanha o relógio também nesta batida (6.47, 3ª rodada): o texto vale até a próxima.
     try{ medDespRedesenhar(Date.now()); }catch(e){} /* silencioso de propósito: o texto se acerta na batida de 30 s */
     try{ zDiaTelaAvancar(); }catch(e){} /* silencioso de propósito: tenta de novo em 15 s */
-    try{ medTardiaOntemGarantir(); }catch(e){} /* silencioso de propósito: sem o registro de ontem, vale a marca deste aparelho (6.132) */
     try{ zViradaDoDiaTick(); }catch(e){} /* silencioso de propósito: o vigia tenta de novo em 15 s */
   }, 15000); }
   catch(e){} /* silencioso de propósito: sem temporizador, a faixa da versão e o fechar e abrir continuam valendo */
+  // 6.132: o registro de ontem, uma leitura por dia (medTardiaOntemGarantir), fora das batidas do alarme.
+  try{ setInterval(function(){ try{ medTardiaOntemGarantir(); }catch(e){} /* silencioso de propósito: sem o registro de ontem, vale a marca deste aparelho */ }, 15000); }catch(e){} /* silencioso de propósito: idem */
   // O CELULAR QUE VOLTA DO BOLSO (Adriana, 01/out/2026: "quero que seja basicamente
   // automático"). Com a página escondida o relógio do celular para; ao voltar, o toque de
   // "voltei" já conta como uso e a regra do parado não pegaria. Por isso a volta é olhada aqui:
