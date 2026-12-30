@@ -18,7 +18,7 @@
 // As F16 a F20 são da volta 4: no 252e7d5, as quatro F16, a F17 e a F19 falham; a F18 (decisão) e a F20 só cobrem o que já estava certo (guardam os
 // mutantes N1 a N4 do QA).
 // As F21 a F25 são da volta 5: na junção com a 6.131 (1fdf739), as três F21, as cinco F22, a F23, a F24 e a F25 falham.
-// As F27 a F29 são da volta 6: no 80eb992 só a F27 falha; a F27-errado, a F28 (decisão) e as três F29 cobrem o que já estava certo (as F29 guardam os
+// As F27 a F29 são da volta 6: no 80eb992 a F27 e a F27-errado falham; a F28 (decisão) e as três F29 cobrem o que já estava certo (as F29 guardam os
 // mutantes S2, S3 e S4 do QA).
 
 const assert = require('assert');
