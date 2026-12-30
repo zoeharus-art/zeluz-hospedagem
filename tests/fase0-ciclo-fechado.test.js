@@ -3887,11 +3887,14 @@ provaAsync('a janela "já está hospedado" oferece SUBSTITUIR; ele pede o motivo
     __ciTravar=function(){}; __gravSub=[]; __ciGravar=function(m, id, P){ __gravSub.push({m:m, id:id, c:JSON.parse(JSON.stringify(P.correcao||null))}); };
     __motSub='a medicação estava errada'; zTexto=function(){ return Promise.resolve(__motSub); };
     __ativaSub={id:'est1', e:{criado_por:'Márcia · Gestora', entrada:'2026-09-29', saida:'2026-10-02', ficha:{}, pertences:[], medicacao:[{nome:'Apoquel', q:'1', u:'comprimido', horarios:['08:00']}]}};
-    __pacSub={dados:{entrada:'2026-09-29', saida:'2026-10-02', ficha:{}, pertences:[]}, meds:{m1:{nome:'Enalapril', q:'1', u:'comprimido', horarios:['20:00']}}};`);
+    __pacSub={dados:{entrada:'2026-09-29', saida:'2026-10-02', ficha:{}, pertences:[]}, meds:{m1:{nome:'Enalapril', q:'1', u:'comprimido', horarios:['20:00']}}};
+    // Story 6.131 (29/12/2026): o SUBSTITUIR relê a estadia no banco antes de perguntar (o que outro aparelho mudou não some calado)
+    __bkSub.db=DB; __lidoSub=[]; DB={ref:function(p){ return {once:function(){ __lidoSub.push(p); return Promise.resolve({val:function(){ return JSON.parse(JSON.stringify(__ativaSub.e)); }}); }}; }};`);
   try {
     await run('ciSubstituirExistente(__ativaSub, __pacSub)');
     const g = run('__gravSub');
     assert.ok(g.length === 1 && g[0].m === 'corrigir' && g[0].id === 'est1', JSON.stringify(g));
+    igual(run('__lidoSub'), ['auaulandia/estadias/est1'], 'relê a estadia uma vez, e nada mais');
     assert.ok(/substituiu o check-in: a medicação estava errada/.test(g[0].c.motivo) && g[0].c.quem === 'Adriana', JSON.stringify(g[0].c));
     assert.strictEqual(run('__pacSub.substituir'), true, 'o pacote vai marcado: a assinatura nova também é gravada');
     assert.ok(g[0].c.diff.some((x) => /Medicação REMOVIDA: Apoquel/.test(x)) && g[0].c.diff.some((x) => /Medicação NOVA: Enalapril/.test(x)), JSON.stringify(g[0].c.diff));
@@ -3900,7 +3903,7 @@ provaAsync('a janela "já está hospedado" oferece SUBSTITUIR; ele pede o motivo
     run(`__gravSub=[]; zTexto=function(){ return Promise.resolve(null); };`);
     await run('ciSubstituirExistente(__ativaSub, __pacSub)');
     assert.strictEqual(run('__gravSub.length'), 0);
-  } finally { run('zTexto=__bkSub.zt; __ciGravar=__bkSub.gr; __ciTravar=__bkSub.tr; quemSou=__bkSub.qs; audit=__bkSub.au; ciHosp=__bkSub.h;'); }
+  } finally { run('DB=__bkSub.db; zTexto=__bkSub.zt; __ciGravar=__bkSub.gr; __ciTravar=__bkSub.tr; quemSou=__bkSub.qs; audit=__bkSub.au; ciHosp=__bkSub.h;'); }
 });
 provaAsync('QA42 — cancelar "quem recebeu" no SUBSTITUIR (ou no Corrigir/Acrescentar) não grava NADA: nem a estadia, nem a agenda; o prazo de 25 s fica parado durante a pergunta', async () => {
   const src = fs.readFileSync(APP, 'utf8');
@@ -3965,7 +3968,10 @@ prova('QA39 — o "Não" só vale quando alguém toca nele agora; não para rem�
   // «Sim», para não esconder a lista. Antes: «com remédio em vigor, a resposta vem Sim (e o "Não" que só voltou da estadia não esconde)».
   assert.ok(!/if\(!ciMedEmUso\(\) \|\| \(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\)\) setSeg\('ciMedEmUso','Sim'\);/.test(src)
     && /if\(ciMedEmUso\(\)==='Não' && !CI_MED_NAO_TOCADO\) setSeg\('ciMedEmUso','Sim'\);/.test(src), 'com remédio em vigor, a pergunta vem sem resposta (e o "Não" que só voltou da estadia não esconde)');
-  assert.ok(/if\(!MED_GATE_ULTIMO\['auaulandia\|'\+key\] && ciMedEmUso\(\)!=='Não'\)\{/.test(src), 'com "Não", o salvar não repergunta "tomava X?"');
+  // Story 6.131 (29/12/2026): a resposta vem do pacote, tirada da tela no toque em Salvar (medEmUsoNao), e não da tela de agora, que
+  // pode já ser a de outro FILHOt. Antes: «ciMedEmUso()!=='Não'» lido depois das esperas do banco.
+  assert.ok(/medEmUsoNao:\(ciMedEmUso\(\)==='Não'\)/.test(src)
+    && /if\(!MED_GATE_ULTIMO\['auaulandia\|'\+key\] && !pacote\.medEmUsoNao\)\{/.test(src), 'com "Não", o salvar não repergunta "tomava X?"');
   const cor = src.slice(src.indexOf("    if(modo==='corrigir'){"), src.indexOf("    else if(modo==='acrescentar'){"));
   assert.ok(cor.indexOf('if(!(!P.temMed && P.medEmUsoNao)){') > 0
     && cor.indexOf('if(!(!P.temMed && P.medEmUsoNao)){') < cor.lastIndexOf("DB.ref('auaulandia/medicacao-agenda/'+key+'/itens').once"), 'corrigir com "Não" não apaga a agenda');
@@ -20489,7 +20495,8 @@ provaAsync('6.53 AC3 (FR3) — SUBSTITUIR com "Frida errada" não grava; com 4 p
     ciHosp={nome:'Toshi', tutor:'Ana'}; quemSou=function(){ return 'Adriana'; }; __ciTravar=function(){}; zAlertao=function(){};
     __grav653=[]; __ciGravar=function(m, id){ __grav653.push([m, id]); };
     __ativa653={id:'est1', e:{entrada:'2026-09-29', saida:'2026-10-02', ficha:{}, pertences:[], medicacao:[]}};
-    __pac653={dados:{entrada:'2026-09-29', saida:'2026-10-02', ficha:{}, pertences:[]}, meds:{}};`);
+    __pac653={dados:{entrada:'2026-09-29', saida:'2026-10-02', ficha:{}, pertences:[]}, meds:{}};
+    __bkS653.db=DB; DB={ref:function(){ return {once:function(){ return Promise.resolve({val:function(){ return JSON.parse(JSON.stringify(__ativa653.e)); }}); }}; }};   // 6.131: o SUBSTITUIR relê a estadia`);
   try {
     run(`zTexto=function(){ return Promise.resolve('Frida errada'); };`);
     await run('ciSubstituirExistente(__ativa653, __pac653)');
@@ -20497,7 +20504,7 @@ provaAsync('6.53 AC3 (FR3) — SUBSTITUIR com "Frida errada" não grava; com 4 p
     run(`zTexto=function(){ return Promise.resolve('a medicação estava errada'); };`);
     await run('ciSubstituirExistente(__ativa653, __pac653)');
     igual(run('__grav653'), [['corrigir', 'est1']]);
-  } finally { run('zTexto=__bkS653.zt; __ciGravar=__bkS653.gr; __ciTravar=__bkS653.tr; quemSou=__bkS653.qs; zAlertao=__bkS653.za; ciHosp=__bkS653.h;'); }
+  } finally { run('DB=__bkS653.db; zTexto=__bkS653.zt; __ciGravar=__bkS653.gr; __ciTravar=__bkS653.tr; quemSou=__bkS653.qs; zAlertao=__bkS653.za; ciHosp=__bkS653.h;'); }
 });
 provaAsync('6.53 AC3 (FR3) — × do Plantão: "lancei errado" (2 palavras) não tira; "lancei a Maya da tutora errada" tira', async () => {
   run(ARMA653);
@@ -25425,7 +25432,9 @@ prova('6.52 P13 — os horários prontos redesenham o Hoje na Zêluz quando o pa
 });
 
 // ---- P14 — BS1: no check-in novo, a hora do banho de saída não vem da última hospedagem ---------------------------
-provaAsync('6.52 P14 (BS1) — no check-in novo, o banho de saída vem da última hospedagem («Sim» e «Qual banho?»), mas a hora não: fica «a confirmar» (o alerta pede a hora); a última hospedagem não é alterada; corrigir a mesma estadia continua trazendo a hora dela; «Não» continua «Não»', async () => {
+// Story 6.131 (29/12/2026; pergunta 119, pelo Recomendado): nada da hospedagem passada vem respondido, nem o banho de saída, com «Sim» ou com «Não».
+// Antes (BS1 da 6.52): o «Sim» e o «Qual banho?» vinham da última hospedagem, e só a hora ficava «a confirmar».
+provaAsync('6.52 P14 (BS1, trocada pela 6.131) — no check-in novo, o banho de saída vem em branco, sem copiar a última hospedagem; a última hospedagem não é alterada; corrigir a mesma estadia continua trazendo o banho e a hora dela', async () => {
   run(`__bk14={db:DB, ck:ciKey, h:ciHosp, pa:(typeof ciPlanoAplicarDaFicha==='function'?ciPlanoAplicarDaFicha:undefined), ge:document.getElementById,
       ss:setSeg, bc:ciBanhoChange, cr:ciCarregarRefs, cc:ciCalcRacao, cd:ciCalcDias};
     __campos14=function(){ return {ciBanhoHora:{value:''}, ciBanhoConfirmar:{checked:false}, ciBanhoTipo:{value:''}}; }; __c14=__campos14();
@@ -25442,17 +25451,17 @@ provaAsync('6.52 P14 (BS1) — no check-in novo, o banho de saída vem da últim
     // o check-in NOVO, pré-preenchido da última hospedagem
     run('ciPreencherUltimaEstadia();');
     await espera649(300);
-    igual(tela(), ['Sim', 'Hidratação', '', true], 'o «Sim» e o «Qual banho?» vêm; a hora não: «a confirmar»');
+    igual(tela(), ['', '', '', false], 'o banho vem em branco: quem responde é o tutor de hoje');
     igual(run('__ult14Antes===JSON.stringify(__ult14)'), true, 'a última hospedagem não é alterada (a cópia é só da tela)');
     // a mesma estadia, aberta para corrigir ou acrescentar: a hora dela continua
     run('__c14=__campos14(); __segs14={};');
     await run(`ciAplicarEstadiaNaFicha(__ult14, 'Você está CORRIGINDO o check-in.')`);
     igual(tela(), ['Sim', 'Hidratação', '14:00', false], 'corrigir: a hora da estadia');
-    // «Não» na última hospedagem: continua «Não», nada de «a confirmar»
+    // «Não» na última hospedagem: também vem em branco
     run(`__c14=__campos14(); __segs14={}; __ult14.ficha.banho='Não'; __ult14.ficha.spa={banho:'Não', tipo:'', horario:'', aConfirmar:false};`);
     run('ciPreencherUltimaEstadia();');
     await espera649(300);
-    igual(tela(), ['Não', '', '', false]);
+    igual(tela(), ['', '', '', false]);
     // a regra pura: a ficha antiga (só ficha.banho, sem spa) também vem «a confirmar»
     igual(JSON.parse(JSON.stringify(run(`banhoSaidaSemHoraDaVezPassada({ficha:{banho:'Sim'}}).ficha.spa`))), { horario: '', aConfirmar: true });
   } finally {
@@ -41338,7 +41347,9 @@ provaAsync('6.66 P17 (AC4.3, guarda) — descrever melhor um item do mesmo tipo 
   const sol = res[Object.keys(res)[0]] || {};
   igual([conf.concluida, Object.keys(res).length, sol.mudou, r.qr.length], [true, 1, ['Pertences: saiu «Casaco vermelho de lã»; mudou «Mochila — azul» → «Mochila — azul-marinho»'], 0], JSON.stringify(conf));
 });
-provaAsync('6.66 P18 (AC5.1, AC5.2) — Acrescentar: o cartão diz «Acrescentar só SOMA…» e cada item gravado tem «Tirar este item» (44 px); o toque liga o ✎ Corrigir na mesma estadia, com o item fora e o motivo começado; com acréscimo não salvo, recusa; o Salvar tira o pertence e para o remédio', async () => {
+// Story 6.131 (29/12/2026): os pertences viraram quadradinhos; desmarcar tira, com pergunta (provas 211 e 212). No cartão, «Tirar este item» fica
+// só nos remédios, e o cartão diz os dois caminhos. Antes: a frase «Acrescentar só SOMA…» e o botão também em cada pertence.
+provaAsync('6.66 P18 (AC5.1, AC5.2) — Acrescentar: o cartão diz como tirar remédio e pertence, e cada remédio gravado tem «Tirar este item» (44 px); o toque liga o ✎ Corrigir na mesma estadia, com o item fora e o motivo começado; com acréscimo não salvo, recusa; o Salvar tira o pertence e para o remédio', async () => {
   const r = await tela666(async () => {
     await run(`ciAcrescentarNoExistente('${EID666}')`); await espera659();
     const card = String(run("__el657['ciJaHospedado'].innerHTML"));
@@ -41361,8 +41372,9 @@ provaAsync('6.66 P18 (AC5.1, AC5.2) — Acrescentar: o cartão diz «Acrescentar
     try { comecoMed = run(`ciTirarAplicar(CI_ACR_ESTADIA, [{tipo:'remedio', chave:'a:apq'}])`); } finally { run('ciMedFichaLinhas=__bkfl666;'); }
     return { card, recusa, modo1, card2, modo2, g: J658('__grav666'), comecoMed, tirou: run('__tirou666') };
   });
-  assert.ok(r.card.indexOf('Acrescentar só SOMA: nada que já está no check-in sai por aqui. Para tirar um item, toque em «Tirar este item» ao lado dele.') >= 0, r.card.slice(0, 400));
-  igual([(r.card.match(/>Tirar este item</g) || []).length, (r.card.match(/min-height:44px[^"]*"[^>]*onclick="ciTirarItem/g) || []).length], [3, 3], 'dois pertences e um remédio, com 44 px');
+  assert.ok(r.card.indexOf('Remédio: aqui você só SOMA. Para tirar um remédio, toque em «Tirar este item» ao lado dele.') >= 0
+    && r.card.indexOf('Pertence que não veio: desmarque o quadradinho dele em Pertences. Eu pergunto antes de tirar.') >= 0, r.card.slice(0, 1200));
+  igual([(r.card.match(/>Tirar este item</g) || []).length, (r.card.match(/min-height:44px[^"]*"[^>]*onclick="ciTirarItem/g) || []).length], [1, 1], 'um remédio, com 44 px; os dois pertences saem pelo quadradinho');
   igual(r.recusa, [['SALVE PRIMEIRO', 'Salve primeiro o que você acrescentou; depois toque em «Tirar este item».']]);
   igual(r.modo1, [EID666, null]);
   igual(r.modo2, [null, EID666, ['p2']]);

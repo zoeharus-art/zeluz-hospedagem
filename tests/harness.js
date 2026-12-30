@@ -19554,7 +19554,8 @@ async function main() {
         check('v-41 · e NUNCA vai para a ficha — a ficha continua dizendo o que ele come de verdade',
           !('sem_racao' in ctx.ciPlanoDaTela()) && !('comida_umida' in ctx.ciPlanoDaTela())
           && html.indexOf('alimentacao:(P.alimSem||null),') > 0
-          && html.indexOf('alimentacao:(P.alimSem||antes.alimentacao||null),') > 0,
+          // 6.131 (29/12/2026): na tela da própria estadia, já salva, desmarcar «sem ração» vale (_daTela); no Acrescentar comum, guarda o do banco.
+          && html.indexOf('alimentacao:(P.alimSem||(_daTela?null:antes.alimentacao)||null),') > 0,
           JSON.stringify(Object.keys(ctx.ciPlanoDaTela())));
         check('v-41 · tocar de novo desliga o "sem ração" — ninguém fica preso a um toque errado',
           (ctx.ciAlimSemRacaoAlternar(), ctx.ciAlimSemRacaoEstadia() === null));
@@ -21771,7 +21772,7 @@ async function main() {
       } finally { ctx.document.getElementById = geA48; }
     }
     check('v-48 · ao ABRIR o check-in, a agenda repetida aparece uma vez só (dado antigo)',
-      /const itens=medDedupe\(brutos\)\.itens;/.test(html)
+      /const itens=medDedupe\(brutos\)\.itens[;,]/.test(html)
       && /ciAddMed\(itens\[id\], \{daFicha:true, agendaId:id\}\)/.test(html));
     check('v-48 · a aba Medicamentos da ficha lê e grava pela MESMA régua',
       /FMED_ITENS=medDedupe\(s\.val\(\)\|\|\{\}\)\.itens;/.test(html)
