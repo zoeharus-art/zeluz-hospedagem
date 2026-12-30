@@ -234,8 +234,8 @@ prova('V8', 'AC19: a área protegida igual ao master (a lista e o texto inteiro 
   assert.deepStrictEqual([txt.length, sha(txt.join('\n'))], [156, '9fceec76515ec06b']);
   const i = html.indexOf('id="v-daycare"'), j = html.indexOf('id="v-', i + 10); assert.strictEqual(sha(html.slice(i, j)), '4c438983ed2b9c0a');
   assert.strictEqual(sha(funcao('pendAvisarChegada')), 'fe2bf78d579085f7');
-  assert.match(html, /const APP_VERSAO='2026-12-29-03';/);
-  assert.deepStrictEqual([html.split('2026-12-29-03').length - 1, html.split('2026-12-29-01').length - 1], [20, 0]);
+  assert.match(html, /const APP_VERSAO='2026-12-29-04';/);
+  assert.deepStrictEqual([html.split('2026-12-29-04').length - 1, html.split('2026-12-29-01').length - 1], [20, 0]);
 }, false);
 
 prova('V10', 'QA132-07: uma marca por dose dada tarde, e o aviso é o da que está mais perto — 08, 10, 12 e 18: a das 12:00 dada às 15:06 e depois a das 10:00 às 16:22, a das 18:00 mostra o T5 da das 12:00; o T5 e o T4 dizem de qual registro vieram', () => {
