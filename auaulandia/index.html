@@ -84934,15 +84934,32 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(outras.length===valem.length) return outras.length?'outra':'';
     return outras.some(function(x){ return medEstadiaPassouCheckin(x.e) && String(x.e.entrada||'')>String(e.entrada||''); })?'outra':'';
   }
+  // PURA (QA6135V3-01): o `_ts` da hospedagem salva sem tocar no remédio: o gravado mais um passo, e não a hora de agora. Na mesma entrada, o
+  // alarme escolhe a gravada por último: com a hora de agora, mudar só o recado calaria o remédio. Igual também não pode ficar: a trava de
+  // «Trocar a ficha» e «Excluir» (hospTrocaPatch) vê a mudança por ele.
+  function ciCarimboFora(e){ return (Number((e||{})._ts)||0)+1; }
   // PURA (QA6135V2-01): as datas que VÃO ser gravadas também contam. Mudadas, elas podem fazer esta hospedagem tomar o lugar da de agora na
-  // conta do alarme. Devolve 'passa' (com elas, esta é a de agora: o remédio precisa de resposta), 'cala' (ela não passa a valer hoje, mas o
-  // alarme deixa de olhar para a de agora) ou ''.
+  // conta do alarme. Devolve:
+  //  'passa': esta passa a valer hoje, ou já começou e passa a cobrir o dia seguinte à saída da de agora (QA6135V3-02): o remédio precisa de resposta;
+  //  'cala': hoje ou amanhã, o alarme deixa de olhar para a de agora por causa da mudança, e aqui não há o que perguntar. A de agora que já teve
+  //  check-out ou baixa não conta, nem esta, se só começa depois de hoje (quem pergunta é o check-in da chegada);
+  //  '': nada disso. Sem mudança de datas é sempre ''.
   function ciDatasMexem(id, e, datas, todas, h, key, hoje){
     if(String(e.entrada||'')===String(datas.entrada||'') && String(e.saida||'')===String(datas.saida||'')) return '';
-    var nova=Object.assign({}, e, {entrada:datas.entrada||'', saida:datas.saida||''});
-    if(ciNaoEhDeAgora(id, e, todas, h, hoje)==='outra' && !ciNaoEhDeAgora(id, nova, todas, h, hoje)) return 'passa';
-    var olha=function(x){ var T=Object.assign({}, todas); T[id]=x; return medEstadiaDoFilhot(h, key, T, true, hoje); }, antes=olha(e), depois=olha(nova);
-    return (antes.id && antes.id!==id && depois.id!==antes.id && depois.modo!=='tudo')?'cala':'';
+    var nova=Object.assign({}, e, {entrada:datas.entrada||'', saida:datas.saida||'', _ts:ciCarimboFora(e)}), sem=Object.assign({}, todas); delete sem[id];
+    var comecou=nova.entrada<=hoje;
+    if(ciNaoEhDeAgora(id, e, todas, h, hoje)==='outra'){
+      if(!ciNaoEhDeAgora(id, nova, todas, h, hoje)) return 'passa';
+      var fins=ciValemHoje(sem, h, hoje).map(function(x){ return String(x.e.saida||''); }).sort();   // sem data de saída vem primeiro: ela segue valendo
+      var seguinte=(comecou && fins[0])?addDiasISO(fins[fins.length-1], 1):'';
+      if(seguinte && mcrAgoraNaCasa(nova, seguinte) && !mcrAgoraNaCasa(e, seguinte)) return 'passa';
+    }
+    var cala=function(dia){
+      var vale=function(T){ return medEstadiaDoFilhot(h, key, T, true, dia); }, com=function(x){ var T=Object.assign({}, sem); T[id]=x; return vale(T); };
+      var dela=vale(sem), antes=com(e), depois=com(nova);   // «dela»: a de agora, como se esta não existisse
+      return !!dela.id && dela.modo!=='saiu' && depois.id!==dela.id && depois.modo!=='tudo' && (antes.id!==depois.id || antes.modo!==depois.modo);
+    };
+    return (comecou && (cala(hoje) || cala(addDiasISO(hoje, 1))))?'cala':'';
   }
   // As hospedagens lidas (o retrato vivo), com prazo. null = não deu para ler (a leitura que falha entrega a lista vazia).
   function ciEstadiasLidas(){
@@ -85017,14 +85034,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       return 'recusou';
     }
     if(mexem==='passa'){   // a tela estava só para ler: a pergunta do remédio volta, e nada é gravado sem ela
-      ciRecusarSalvar(P, 'as datas fazem a hospedagem valer hoje, e falta a resposta do remédio',
-        'Com estas datas, esta passa a ser a hospedagem de agora de '+nome+'. Nada foi salvo. Responda se ele está em uso de alguma medicação e toque em Salvar de novo.');
+      ciRecusarSalvar(P, 'com as datas novas, é esta hospedagem que vai valer, e falta a resposta do remédio',
+        'Nada foi salvo: falta responder sobre o remédio. Com estas datas, é esta hospedagem que vai valer para '+nome+'. Primeiro, responda nesta tela: «Está em uso de alguma medicação?». Depois, toque em Salvar de novo.');
       if(ciMesmaTela(P)){ ciMedPerguntar(); CI_MED_PERGUNTEI=quais; }
       return 'recusou';
     }
     if(mexem==='cala'){
-      ciRecusarSalvar(P, 'com as datas novas, o remédio de hoje deixaria de tocar',
-        'Com estas datas, o remédio de hoje de '+nome+' deixaria de tocar. Nada foi salvo. Confira as datas. Se elas estão certas, acerte antes a saída da hospedagem de agora.');
+      ciRecusarSalvar(P, 'com as datas novas, um remédio pode parar de tocar',
+        'Nada foi salvo: com estas datas, um remédio de '+nome+' pode parar de tocar. Primeiro, confira as datas. Se estão certas, veja a hospedagem de agora: se ele vai embora ou já foi, faça o check-out; se vai ficar, mude a data de saída. Depois, salve esta de novo.');
       return 'recusou';
     }
     P.medForaDito=respondeu && (P.temMed || P.medEmUsoNao);   // o que a tela dizia do remédio não entra: o aviso final conta
@@ -89585,7 +89602,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         gate_conferido:P.temMed,
         // Corrigir SUBSTITUI: se o "sem ração" saiu da tela, ele sai da estadia também.
         alimentacao:(P.alimSem||null),
-        correcoes:hist, _ts:Date.now(),
+        correcoes:hist, _ts:_fora?ciCarimboFora(antes):Date.now(),   // 6.135 (AC23)
         _ultimaEdicao:{quem:(P.correcao&&P.correcao.quem)||quemSou(), ts:Date.now(), corrigiu:(P.correcao&&P.correcao.diff)||[]},
         // 6.128 (QA6128v3-02): o carimbo próprio do formulário — nenhuma outra porta grava nem apaga (o «Mudar comida e remédio»
         // regrava o `_ultimaEdicao` inteiro): é por ele que o alarme sabe que esta estadia passou pelo check-in
@@ -89706,7 +89723,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         // Acrescentar SOMA e nunca tira: o "sem ração" já registrado continua valendo se
         // ninguém o marcou de novo nesta passada.
         alimentacao:(P.alimSem||(_daTela?null:antes.alimentacao)||null),
-        _ts:Date.now(), _ultimaEdicao:{quem:quemSou(), ts:Date.now(), acrescentou:novosItens},
+        _ts:_fora?ciCarimboFora(antes):Date.now(), _ultimaEdicao:{quem:quemSou(), ts:Date.now(), acrescentou:novosItens},
         // 6.128 (QA6128v3-02): o carimbo próprio do formulário (o «Mudar comida e remédio» regrava o `_ultimaEdicao` inteiro)
         checkinFeito:{ts:Date.now(), quem:quemSou(), via:'acrescentar'}
       });
