@@ -42450,7 +42450,11 @@ return { criar };
     var n=function(x){ return jsNorm(String(x||'')).replace(/[^a-z0-9]+/g,' ').trim(); }, alvo=n(dc ? key.slice(4) : key), lista=(typeof PELUDINHOS!=='undefined' && PELUDINHOS)||[];
     var p=null, ps=lista.filter(function(x){ return dc ? n(dcKey(pelNome(x), pelGet(x,'tutor')))===alvo || n(dcKey(x.n, x.tutor))===alvo : pelKey(x)===key; });
     if(ps.length===1) p=ps[0];
-    else if(!ps.length && !nomeTemXara(it.hospNome)){ ps=lista.filter(function(x){ return n(pelNome(x))===n(it.hospNome); }); if(ps.length===1) p=ps[0]; }
+    else if(!ps.length && !nomeTemXara(it.hospNome)){
+      // sem a ficha exata, só o único com esse nome, e só se a chave da dose não disser OUTRO tutor (o xará que não está no cadastro)
+      var nm=n(it.hospNome), resto=(alvo+' ').indexOf(nm+' ')===0 ? alvo.slice(nm.length).trim() : alvo, t1=resto.split(' ')[0];
+      ps=lista.filter(function(x){ return n(pelNome(x))===nm; }); if(ps.length===1 && (!t1 || t1===n(tutorDe({nome:ps[0].n, tutor:ps[0].tutor||'', refKey:pelKey(ps[0])})).split(' ')[0])) p=ps[0];
+    }
     if(p){
       var hp={nome:p.n, tutor:p.tutor||'', raca:p.raca||'', refKey:pelKey(p)};
       out.raca=racaDe(hp)||''; out.tutor=tutorDe(hp)||''; out.foto=fotoCad(pelKey(p))||(nomeTemXara(pelNome(p)) ? '' : (fotoDoPel(p)||''));

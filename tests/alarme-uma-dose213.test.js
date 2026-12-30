@@ -396,6 +396,10 @@ prova('A1', 'AC1, AC3: outra pessoa registrou com o alarme aberto — em até 30
   assert.strictEqual(await page.evaluate(() => Object.keys(__medNaoDar).length), 0, 'o «Entendi» do já dado não é «não vou dar»');
   await outroDeu(page, BIA, 'apo_1_08-00', R('apo_1', '08:00', '08:05', { anulada: { por: 'Márcia Teste' } })); await bate(page, as('08:06', HOJE, 30));
   v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.instr], [true, true, T1]);
+  // a dose de ontem, com a tela já em hoje: a conferência é a leitura da ficha naquele dia; desfeita, volta como de ontem
+  await cena(page, as('00:10'), { agenda: { [BIA]: APO(['23:50']) } }); await page.evaluate(() => mostrarDespertadorMed(MED_AGENDA_TODOS[0], 'apo_1_23-50', '2026-12-29')); await bate(page, as('00:10', HOJE, 30)); const deOntem = await ver(page); assert.ok(/^Dose de ontem: confira/.test(deOntem.instr) && deOntem.som, deOntem.instr);
+  await outroDeu(page, BIA, 'apo_1_23-50', R('apo_1', '23:50', '00:11'), ONTEM); await bate(page, as('00:11')); v = await ver(page); assert.deepStrictEqual([v.instr, v.som, v.dia], ['Já dado por Rui Plantão Teste às 00:11. Não dê de novo.', false, ONTEM]);
+  await outroDeu(page, BIA, 'apo_1_23-50', R('apo_1', '23:50', '00:11', { anulada: { por: 'Márcia Teste' } }), ONTEM); await bate(page, as('00:12')); v = await ver(page); assert.deepStrictEqual([v.aberto, v.instr, v.som, v.b2, v.dia], [true, deOntem.instr, true, ADIAR, ONTEM]);
 });
 
 prova('A2', 'AC2: os dois tocam quase juntos (o outro já está no servidor, este aparelho ainda não viu): um registro só, o de quem gravou primeiro, e o segundo é avisado de quem e a que horas', async () => {
@@ -425,7 +429,7 @@ prova('A3', 'AC4: parou, suspenso, mudou de horário, foi para casa, trocou de f
     await passa(page, 1500); await tocar(page, 'despMedB2'); assert.strictEqual((await ver(page)).aberto, false); assert.deepStrictEqual(await doses(page, BIA), {});
   }
   // na dúvida, toca
-  const duvidas = [['a agenda pela metade', "MED_AGENDA_TODOS=[]; MED_AGENDA_INTEIRA=false;"], ['a agenda de outro dia', "MED_AGENDA_TODOS=[]; MED_AGENDA_DIA='2026-12-29';"], ['as estadias por ler', 'MED_AGENDA_TODOS=[]; __medAgendaEstSemLer=true;']];
+  const duvidas = [['a agenda pela metade', "MED_AGENDA_TODOS=[]; MED_AGENDA_INTEIRA=false;"], ['a agenda de outro dia', "MED_AGENDA_TODOS=[]; MED_AGENDA_DIA='2026-12-29';"], ['as estadias por ler', 'MED_AGENDA_TODOS=[]; __medAgendaEstSemLer=true;'], ['a agenda pela metade, também sem a ficha', 'MED_AGENDA_TODOS=[]; MED_AGENDA_GERAL={}; MED_AGENDA_INTEIRA=false;']];
   for (const [rot, js] of duvidas) {
     await cena(page, as('08:02'), { agenda: { [BIA]: APO(['08:00']) } }); await bate(page); await page.evaluate((s) => (0, eval)(s), js); await bate(page, as('08:02', HOJE, 30)); await bate(page, as('08:03', HOJE, 30));
     const v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.instr, v.extra], [true, true, T1, T11], rot);
@@ -527,6 +531,7 @@ prova('B4', 'AC7: com o atrasado de um FILHOt aberto, a dose da hora de outro ab
   await bate(page); assert.strictEqual((await ver(page)).sk, LUA + '__pre_1_15-00'); await bate(page, as('19:41')); assert.strictEqual((await ver(page)).sk, LUA + '__pre_1_15-00', 'atrasado não cede para atrasado');
   await bate(page, as('19:55', HOJE, 2)); let v = await ver(page);
   assert.deepStrictEqual([v.sk, v.instr, v.troca, v.som], [THOR + '__oto_1_20-00', T1, 'Mudou o alarme. O de Lua Teste (Prednisolona Teste, das 15:00) volta depois deste.', true]);
+  await page.evaluate(() => { document.getElementById('despMedB1').click(); }); assert.deepStrictEqual(await gravadas(page), [], 'nem sem o dedo (teclado, leitor de tela)');
   await tocar(page, 'despMedB1'); assert.deepStrictEqual(await gravadas(page), [], 'o toque no instante da troca não registra'); await tocar(page, 'despMedB2'); assert.strictEqual((await ver(page)).sk, THOR + '__oto_1_20-00', 'nem fecha');
   // começou antes, terminou depois de 1 s: também não vale
   await page.evaluate(() => { __medDedoEm = __medTrocaEm - 50; }); await page.clock.setSystemTime(as('19:55', HOJE, 5)); await page.evaluate(() => { const b = document.getElementById('despMedB1'); b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 })); }); await assentar(page);
@@ -534,6 +539,9 @@ prova('B4', 'AC7: com o atrasado de um FILHOt aberto, a dose da hora de outro ab
   await bate(page, as('19:56')); assert.strictEqual((await ver(page)).sk, THOR + '__oto_1_20-00', 'não reveza');
   await tocar(page, 'despMedB1'); assert.deepStrictEqual(await gravadas(page), [HOJE + '/' + THOR + '/oto_1_20-00 Ana Plantão Teste']);
   await bate(page, as('19:56', HOJE, 30)); v = await ver(page); assert.deepStrictEqual([v.sk, v.instr, v.troca], [LUA + '__pre_1_15-00', T2, ''], 'o atrasado volta');
+  // dois atrasados: o de horário mais cedo, que volta do ADIAR, não toma a vez do que está na tela
+  await cena(page, as('19:40'), { agenda: { [BIA]: APO(['16:00']), [LUA]: { pre_1: med('Prednisolona Teste', ['15:00']) } } }); await bate(page); await passa(page, 1500); await tocar(page, 'despMedB2'); await bate(page, as('19:41')); assert.strictEqual((await ver(page)).sk, BIA + '__apo_1_16-00');
+  await bate(page, as('19:47')); assert.strictEqual((await ver(page)).sk, BIA + '__apo_1_16-00', 'o adiado que venceu espera a vez');
   // o que saiu foi dado por outra pessoa enquanto o novo está na tela
   await cena(page, as('19:40'), { agenda: { [LUA]: { pre_1: med('Prednisolona Teste', ['15:00']) }, [THOR]: { oto_1: med('Otomax Teste', ['20:00']) } } }); await bate(page); await bate(page, as('19:55', HOJE, 2));
   await outroDeu(page, LUA, 'pre_1_15-00', R('pre_1', '15:00', '19:56')); await bate(page, as('19:56', HOJE, 30));
@@ -622,6 +630,8 @@ prova('C5', 'AC12: com o toque guardado o alarme não cede a vez (até 1 minuto)
   // outra pessoa deu
   await cenaTrancada(page); await tocar(page, 'despMedB1'); await outroDeu(page, BIA, 'apo_1_08-00', R('apo_1', '08:00', '08:02', { quem: 'Eva Teste' })); await bate(page, as('08:02', HOJE, 30)); await senha(page, '2222');
   assert.deepStrictEqual([await gravadas(page), (await doses(page, BIA))['apo_1_08-00'].quem, (await ver(page)).instr], [[], 'Eva Teste', 'Já dado por Eva Teste às 08:02. Não dê de novo.']);
+  // o toque guardado de outra dose nunca registra a que está na tela
+  await cenaTrancada(page); await tocar(page, 'despMedB1'); await page.evaluate(() => { __medToque.sk = 'thor teste__carlos teste__oto_1_08-00'; }); await senha(page, '2222'); assert.deepStrictEqual(await gravadas(page), []);
   // o remédio foi parado
   await cenaTrancada(page); await tocar(page, 'despMedB1'); await page.evaluate((k) => { __banco.ref('auaulandia/medicacao-agenda/' + k + '/itens/apo_1').update({ continuo: false, dataFim: '2026-12-29', paradoEm: '2026-12-30' }); carregarAgendaMedTodos(); }, BIA); await assentar(page); await assentar(page); await bate(page, as('08:02', HOJE, 30)); await senha(page, '2222');
   assert.deepStrictEqual(await gravadas(page), []); assert.ok(/^Este alarme fechou: .*O remédio foi parado/.test((await ver(page)).instr));
@@ -676,6 +686,11 @@ prova('D1', 'AC14: foto, nome, raça e tutor certos com dois xarás; sem ficha q
   const it = { key: 'mel teste__', itemId: 'apo_1', nome: 'Apoquel Teste', q: '1', u: 'comprimido', horario: '08:00', hospNome: 'Mel Teste' };
   await cena(page, as('08:02'), { agenda: {} }); await page.evaluate((x) => mostrarDespertadorMed(x, 'apo_1_08-00', '2026-12-30'), it); await passa(page, 100);
   let q = await quem(page); assert.deepStrictEqual([q.foto, q.ini, q.nome], ['', 'M', 'Mel Teste']); assert.ok(!/Ana|Bruno/.test(q.quem || ''), q.quem);
+  // o xará que não está no cadastro (a chave diz outro tutor): a inicial, e nunca a foto nem o tutor do que está; o mesmo tutor, só com o primeiro nome: é ele
+  await page.evaluate(([x, f]) => { FOTOS['nino teste__caio teste'] = f; mostrarDespertadorMed(Object.assign({}, x, { key: 'nino teste__outra dona teste', hospNome: 'Nino Teste' }), 'apo_1_08-00', '2026-12-30'); }, [it, FOTO1]); await passa(page, 100);
+  q = await quem(page); assert.deepStrictEqual([q.foto, q.ini, /Caio|SRD/.test(q.quem || '')], ['', 'N', false]);
+  await page.evaluate((x) => mostrarDespertadorMed(Object.assign({}, x, { key: 'nino teste__caio', hospNome: 'Nino Teste' }), 'apo_1_08-00', '2026-12-30'), it); await passa(page, 100);
+  q = await quem(page); assert.deepStrictEqual([q.foto, q.quem], [FOTO1, 'SRD · Tutor: Caio Teste']); await page.evaluate(() => { delete FOTOS['nino teste__caio teste']; });
   // o Day Care: a chave de lá
   await page.evaluate((x) => mostrarDespertadorMed(Object.assign({}, x, { key: 'dc__' + dcKey('Mel Teste', 'Bruno Teste') }), 'apo_1_08-00', '2026-12-30'), it); await passa(page, 100);
   q = await quem(page); assert.deepStrictEqual([q.quem, q.foto], ['Shih Tzu · Tutor: Bruno Teste', FOTO2]);
