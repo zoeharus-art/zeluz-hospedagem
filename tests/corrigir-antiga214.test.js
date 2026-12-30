@@ -742,6 +742,13 @@ for (const c of Object.keys(FOI)) for (const r of ['nua', 'feita']) prova('V4-ja
   await poe(page, 'auaulandia/estadias/-N1', Object.assign(await estadia(page, '-N1'), FOI[c])); const ag = JSON.stringify(await ler(page, NO)), v = await soORecado(page, 'Sim');
   salvou(v); naoDiz(v, /om estas datas/); assert.deepStrictEqual([(await estadia(page, '-A1')).entrada, JSON.stringify(await ler(page, NO)) === ag], [HOJE, true]);
 });
+// QA6135V4-03: a recusa é só para o que a MUDANÇA causou. Quem já estava à frente da de agora antes da correção continua à frente depois dela: recusar seria à toa
+for (const [quando, saida, antes] of [['ontem', '2026-12-19', null], ['hoje', HOJE, daVez]]) for (const c of ['terminada', 'vencida']) prova('V4-ja-era-' + quando + '-' + c, 'a ' + c + ' com a entrada mais nova que a da de agora (saída ' + quando + ') já estava à frente dela antes da correção: acertadas as datas, é gravada, sem recusa e sem pergunta, e o alarme fica como estava', async () => {
+  const datas = { entrada: '2026-12-16', saida: '2026-12-18', _ts: ms('2026-12-16T10:00:00'), criado_ts: ms('2026-12-16T10:00:00') };
+  const page = await abrir(casa({ '-A1': A(Object.assign(datas, c === 'vencida' ? { status: 'ativa' } : {})), '-N1': SAIU({ saida }) })), f = await foto(page), fila0 = await filaDoAlarme(page); if (antes) assert.deepStrictEqual(fila0, antes, 'antes');
+  await corrigir(page, P.bidu, '-A1'); await poeDatas(page, { s: '2026-12-17' }); const v = await soORecado(page, 'Sim'), e = await estadia(page, '-A1');
+  salvou(v); naoDiz(v, /om estas datas|Nada foi salvo/); assert.deepStrictEqual([e.entrada, e.saida, e.ficha.obsGeral], ['2026-12-16', '2026-12-17', 'Recado corrigido Teste']); await intacto(page, f, fila0);
+});
 for (const porta of ['busca', 'botao']) prova('V4-marca-' + porta, 'a pergunta que voltou por causa das datas não passa para a hospedagem aberta depois (' + porta + '): o ✎ Corrigir da de agora, terminada em outro aparelho, é recusado como sempre', async () => {
   const page = await abrir(casa({ '-A1': reservaNua('Não', AMANHA), '-N1': SAIU() })); await corrigir(page, P.bidu, '-A1'); await perguntou(page, { e: HOJE });
   if (porta === 'busca') await corrigir(page, P.bidu, '-N1'); else { await av(page, () => { ciCorrigirExistente('-N1'); }); await vai(page, 4); }   // o botão «✎ Corrigir informação errada» abre sem buscar o FILHOt de novo
