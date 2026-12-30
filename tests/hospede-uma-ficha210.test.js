@@ -17,7 +17,7 @@
 // certo (guardam os mutantes X4 e X1 do QA).
 // As F16 a F20 são da volta 4: no 252e7d5, as quatro F16, a F17 e a F19 falham; a F18 (decisão) e a F20 só cobrem o que já estava certo (guardam os
 // mutantes N1 a N4 do QA).
-// As F21 a F25 são da volta 5: na junção com a 6.131 (1fdf739), a F21, a F21-tres, a F21-trocada, as cinco F22 e a F23 falham; ver a story.
+// As F21 a F25 são da volta 5: na junção com a 6.131 (1fdf739), as três F21, as cinco F22, a F23, a F24 e a F25 falham.
 
 const assert = require('assert');
 const crypto = require('crypto');
@@ -905,13 +905,14 @@ prova('F20', 'F20 (a Y15 do QA e as que faltavam): a cópia da aba Hóspedes nã
 });
 
 // ================================================================== volta 5 do QA (30/12/2026): F21 a F26
-const NOMESZ = ['D12', 'D21', 'V12', 'V21', 'T123', 'T132', 'T312', 'T213', 'Dtroca', 'Dcerta', 'Doutra', 'Chega', 'Chegavazia', 'Chegamexida', 'Avisa', 'Semaviso', 'Esvazia', 'Corrigeaviso', 'Corrigechega', 'Depois', 'Respondida', 'Abaexc', 'Abavale', 'Mcrbanco', 'Mcrcai', 'Duasboas'];
-const VAZIASZ = ['V12', 'V21', 'T132', 'T213', 'Chegavazia', 'Abaexc', 'Duasboas'];
+const NOMESZ = ['D12', 'D21', 'V12', 'V21', 'T123', 'T132', 'T312', 'T213', 'Dtroca', 'Dcerta', 'Doutra', 'Chega', 'Chegavazia', 'Chegamexida', 'Avisa', 'Semaviso', 'Esvazia', 'Corrigeaviso', 'Corrigechega', 'Depois', 'Respondida', 'Abaexc', 'Abavale', 'Mcrbanco', 'Mcrcai', 'Duasboas', 'Escondida', 'Depoisdata', 'Corrigida9', 'Ditaantes', 'Jafalou'];
+const VAZIASZ = ['V12', 'V21', 'T132', 'T213', 'Chegavazia', 'Abaexc', 'Duasboas', 'Corrigida9', 'Ditaantes'];
 function casaVolta5() {
   const cadastro = {}, s = {}; NOMESZ.forEach((x) => { cadastro[KC(x)] = VAZIASZ.includes(x) ? { obs: 'fica' } : { alim_plano: Object.assign(plano(50, 50, 50), { conf: CONF('2026-12-10T10:00:00') }) }; });
   const E = (x, q, o) => almDe(est(N(x), T0(x), Object.assign({ criado_ts: CRIADA }, o || {})), plano(q, q, q)), velha = { status: 'finalizada', entrada: '2026-12-01', saida: '2026-12-03', _ts: ms('2026-12-01T09:00:00'), criado_ts: ms('2026-12-01T09:00:00') };
   ['Chega', 'Chegavazia', 'Chegamexida', 'Respondida'].forEach((x, i) => { s['-Z' + i] = E(x, 77, velha); }); s['-Z8'] = E('Corrigeaviso', 50); s['-Z9'] = E('Corrigechega', 50); s['-ZA'] = E('Abavale', 61, velha);
-  s['-ZB'] = E('Duasboas', 30, velha); s['-ZC'] = E('Duasboas', 52, Object.assign({}, velha, { entrada: '2026-12-15', saida: '2026-12-18', _ts: ms('2026-12-15T09:00:00'), criado_ts: ms('2026-12-15T09:00:00') }));
+  s['-AB'] = E('Duasboas', 30, velha); s['-AC'] = E('Duasboas', 52, Object.assign({}, velha, { entrada: '2026-12-15', saida: '2026-12-18', _ts: ms('2026-12-15T09:00:00'), criado_ts: ms('2026-12-15T09:00:00') }));
+  s['-ZF'] = E('Jafalou', 70); s['-ZF'].ficha.alim.confirmacao = { estado: 'mudou', quem: 'Recepção Teste', ts: CRIADA }; s['-ZE'] = E('Depoisdata', 50); s['-ZD'] = E('Escondida', 60); ['cafe', 'almoco', 'jantar'].forEach((k) => { cadastro[KC('Escondida')].alim_plano.refs.fixas[k].natural = '100'; });   // no tipo «Ração», a tela não mostra a natural
   return { peludinhos: NOMESZ.map((x) => ({ n: N(x), tutor: T0(x), raca: 'SRD', dias: [] })), cadastro, estadias: s, banco: {}, papel: 'gestao', planilha: [] };
 }
 const casaZ = () => pagina('volta5', '14:00:00', casaVolta5());
@@ -993,11 +994,29 @@ prova('F22-corrigir', 'F22: no ✎ Corrigir — o plano que outro aparelho gravo
 prova('F22-depois', 'F22: a tela já salva — o que ela mesma gravou conta como visto (o próximo Salvar acompanha), e o que outro aparelho gravou depois, não', async () => {
   const { page } = await casaZ(); const x = 'Depois'; await lancar(page, x, NOVE); await comer(page, { jantar: 91 }); await salvarDeNovo(page); assert.strictEqual(await vazia(page, x), '90/90/91', await cartaz(page));
   await naOutraTela(page, x, deOutro(58, 'T14:30:00'), true); assert.strictEqual(await planoNaTela(page), '90/90/91', 'a tela salva não troca a comida'); await comer(page, { jantar: 92 }); assert.match(await faixa(page), OUTRA); await salvarDeNovo(page); assert.strictEqual(await vazia(page, x), '58/58/58', await cartaz(page));
+  // e no ✎ Corrigir salvo só com a data, sem tocar na comida
+  await corrigir(page, 'Depoisdata', '-ZE'); await avaliar(page, () => { document.getElementById('ciSaida').value = '2027-01-01'; }); await salvar(page); assert.strictEqual((await estadia(page, '-ZE')).saida, '2027-01-01', await cartaz(page));
+  await naOutraTela(page, 'Depoisdata', deOutro(59, 'T14:40:00'), true); await comer(page, { jantar: 23 }); assert.match(await faixa(page), OUTRA); await salvarDeNovo(page); assert.deepStrictEqual([g((await estadia(page, '-ZE')).ficha.alim), await vazia(page, 'Depoisdata')], ['50/50/23', '59/59/59'], await cartaz(page));
+});
+prova('J1', 'junção com a 6.131: a quantidade que o tipo esconde (a natural no tipo «Ração») não é diferença — corrigida para a mesma ração da ficha, ela não é regravada nem a tela avisa', async () => {
+  const { page } = await casaZ(); const dela = await ficha(page, 'Escondida'); await corrigir(page, 'Escondida', '-ZD'); await comer(page, { cafe: 50, almoco: 50, jantar: 50 }); assert.ok(!ANTES.test(await faixa(page)) && !OUTRA.test(await faixa(page)), await faixa(page));
+  await salvar(page); assert.strictEqual(g((await estadia(page, '-ZD')).ficha.alim), '50/50/50', await cartaz(page)); assert.deepStrictEqual(await ficha(page, 'Escondida'), dela);
+});
+prova('J2', 'junção com a 6.131: o «Mudou» que já estava gravado na hospedagem não é um toque de agora — corrigir só a data não leva a comida dela para a ficha', async () => {
+  const { page } = await casaZ(); const dela = await ficha(page, 'Jafalou'); await corrigir(page, 'Jafalou', '-ZF'); assert.strictEqual(await avaliar(page, () => CI_ALIM_CONF), 'mudou'); assert.ok(!ANTES.test(await faixa(page)), await faixa(page));
+  await avaliar(page, () => { document.getElementById('ciSaida').value = '2027-01-01'; }); await salvar(page); assert.strictEqual((await estadia(page, '-ZF')).saida, '2027-01-01', await cartaz(page)); assert.deepStrictEqual(await ficha(page, 'Jafalou'), dela);
 });
 prova('F23', 'F23: a hospedagem lançada pela aba Hóspedes não copia a comida da excluída, nem quando ela levou baixa por cima; a de verdade, copia', async () => {
   const { page } = await casaZ(); const lanca = async (x) => { await avaliar(page, (o) => { window.alert = function () {}; hospNovaPernoite = false; _hospGravarNova({ refKey: o.k, nome: o.n, tutor: o.t, raca: 'SRD' }, '2026-12-30', '2027-01-02', false); }, { k: KC(x), n: N(x), t: T0(x) }); await esperar(250);
     await avaliar(page, () => _cfIndexarEstadias(JSON.parse(JSON.stringify(window.__banco.ler('auaulandia/estadias'))))); return g(((await estadia(page, await doUltimo(page, x))).ficha || {}).alim) || 'sem comida'; };
   const id = await lancar(page, 'Abaexc', NOVE); await excluirHosp(page, id); await naEstadia(page, id, { status: 'encerrada', encerradaEm: HOJE, encerradaTs: ms(HOJE + 'T16:00:00') }); assert.strictEqual(await lanca('Abaexc'), 'sem comida'); assert.strictEqual(await lanca('Abavale'), '61/61/61');
+});
+prova('F24', 'F24: com a ficha vazia, a cópia (aba Hóspedes) da hospedagem errada, que foi corrigida depois da cópia e então excluída, também não empresta a comida; a cópia com outra comida, sim', async () => {
+  const { page } = await casaZ();
+  for (const [x, q, nasce] of [['Corrigida9', 0, '-/-/-'], ['Ditaantes', 62, '62/62/62']]) { const id = await lancar(page, x, NOVE);
+    await avaliar(page, (o) => { const T = window.__banco, e = T.ler('auaulandia/estadias/' + o.id); T.poe('auaulandia/estadias/zcopia' + o.x, { nome: e.nome, tutor: e.tutor, refKey: e.refKey, status: 'ativa', origem: 'aba-hospedes', entrada: '2026-12-30', saida: '2027-01-02', _ts: Date.now(), ficha: o.pl ? { medEmUso: 'Não', alim: o.pl } : e.ficha }); _cfIndexarEstadias(JSON.parse(JSON.stringify(T.ler('auaulandia/estadias')))); }, { id, x, pl: q && plano(q, q, q) });
+    await soltar(page); await corrigir(page, x, id); await comer(page, { cafe: 95 }); await salvar(page); assert.strictEqual(g((await estadia(page, id)).ficha.alim), '95/90/90', await cartaz(page));
+    await excluirHosp(page, id); assert.strictEqual(await vazia(page, x), 'vazia'); assert.strictEqual(await nascer(page, x), nasce, x); }
 });
 prova('F25', 'F25: «Mudar comida e remédio» com a ficha mudada em outro aparelho — o plano «de antes» guardado é o do banco, e a exclusão devolve esse; se o banco não responde à leitura, vale o deste aparelho', async () => {
   const { page } = await casaZ(); let id = await lancar(page, 'Mcrbanco', { cafe: 50 }); await naOutraTela(page, 'Mcrbanco', deOutro(55, 'T14:30:00', { estadia: 'outra' }), false); await mudarComida(page, id, '66');
