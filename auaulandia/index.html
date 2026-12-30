@@ -36462,7 +36462,7 @@ return { criar };
     // 6.76 (AC6.5): neste celular a autorização foi retirada — nenhuma senha destranca (o alarme continua por cima)
     if(APARELHO_REVOGADO){ if(err) err.textContent='A autorização deste celular foi retirada: nenhuma senha destranca aqui. Chame a Gestão.'; if(inp) inp.value=''; medToqueDescartar(); return; }
     var u=(typeof senhasRuntime==='function')?senhaMarcarSemConferir(senhaPerfil(v), v):null;   // 6.76 (AC5.3): a régua única da senha; 2ª rodada (SEC-001): sem o banco, a sessão aberta pela senha do código fica marcada e tranca quando ele mostrar a troca
-    if(!u){ if(err) err.textContent=(timeListaNaoChegou()?TIME_LISTA_NAO_CHEGOU:'Senha incorreta. Tente de novo.')+(__medToque?(' '+medToqueTexto()):''); if(inp){ inp.value=''; try{ inp.focus(); }catch(e){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ } return; }
+    if(!u){ if(err) err.textContent=(timeListaNaoChegou()?TIME_LISTA_NAO_CHEGOU:'Senha incorreta. Tente de novo.')+(__medToque?(' '+medToqueTexto()):''); try{ medAlarmeMedir(); }catch(e){} /* silencioso de propósito: o tamanho do alarme se acerta na próxima batida (6.132) */ if(inp){ inp.value=''; try{ inp.focus(); }catch(e){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ } return; }
     var fixaProv=senhaFixaPelaGuardada(v);
     if(fixaProv && fixaProv.provisoria){ if(inp) inp.value=''; senhaProvisoriaNaEntrada(fixaProv, v, function(){ destrancarAplicar(u); }, medToqueDescartar); return; }
     if(inp) inp.value='';
@@ -42535,7 +42535,7 @@ return { criar };
     if(!aberto){ __medMedida=''; return; }
     var tx=el.querySelector('.desp-tx'); if(!tx || !tx.getBoundingClientRect) return;
     var vh=Math.round((window.visualViewport && window.visualViewport.height)||window.innerHeight||640), topo=Math.max(0, Math.round(el.getBoundingClientRect().top)), baixa=tranc && vh<480;
-    if(tranc && ls.classList.contains('baixa')!==baixa){ if(baixa) ls.classList.add('baixa'); else ls.classList.remove('baixa'); }
+    if(tranc && ls.classList && ls.classList.contains('baixa')!==baixa){ if(baixa) ls.classList.add('baixa'); else ls.classList.remove('baixa'); }
     var tex=function(id){ var e=document.getElementById(id); return (e && e.textContent)||''; };
     var medida=[despMedNaTela, despMedAtualDia, tranc, vh, topo, window.innerWidth, baixa ? tex('despMedExtra')+'|'+tex('lockErr') : ''].join('|'), i=document.getElementById('despMedInstr');
     // a instrução que mesmo assim passou do lugar dela: mede de novo (o cartaz cresce, se houver tela)
@@ -42554,10 +42554,10 @@ return { criar };
       var x1=baixa ? soma(antes[3]) : soma(MED_TX_SEM_LER), x2=baixa ? x1 : soma(MED_TX_OUTRA_SENHA+' '+MED_TX_SEM_LER), max;
       por(ex, '');
       if(ls){
-        // a senha: do alto da caixa ao pé do «Entrar». O T12 (com a senha errada antes) e o T9/T10 nunca estão juntos na tela
+        // a senha: do alto da caixa ao pé do «Entrar», com o T12 depois de uma senha errada, que é o maior. O T9 e o T10 só aparecem
+        // sem ele, e são menores: cabem no lugar dele
         var cx=ls.querySelector('.lock-box'), bt=ls.querySelector('.lock-btn'), senha=function(t){ por(err, t); return bt.getBoundingClientRect().bottom-cx.getBoundingClientRect().top+(baixa ? 8 : 2*MED_LUGAR_DA_SENHA); };
-        max=baixa ? cabe-resto-x1-senha(antes[4])
-          : cabe-resto-Math.max(x2+senha(''), x1+senha('Senha incorreta. Tente de novo. Digite sua senha para registrar: '+medDoseNome(despMedAtual, despMedAtualDia)+'.'));
+        max=cabe-resto-x1-senha(baixa ? antes[4] : 'Senha incorreta. Tente de novo. Digite sua senha para registrar: '+medDoseNome(despMedAtual, despMedAtualDia)+'.');
       }else max=Math.floor(cabe*0.98)-resto-x2;
       var vem=medAvisoNaTela() ? '' : medTextoQueVem(); if(vem){ por(instr, vem); por(atr, ' — há 11 h 59 min'); quer=Math.max(quer, tx.scrollHeight); }
       if(antes[2]) quer+=44;   // «volta depois deste» que vira «já foi dado por … às …»
@@ -42638,7 +42638,7 @@ return { criar };
         if(!av){
           var tx=el.querySelector('.desp-in');   // 6.132, volta 2: abaixo dos botões, onde aparece inteiro também com o celular trancado
           if(tx) tx.insertAdjacentHTML('beforeend','<span id="despMedSemSom">SEM SOM NESTE APARELHO: toque na tela para o alarme tocar.</span>');
-          medAlarmeMedir();
+          try{ medAlarmeMedir(); }catch(e){} /* silencioso de propósito: o tamanho se acerta na próxima batida */
         }
       }else if(av){
         // Não some (QA da 6.32): sumir entre o toque e o clique fazia o botão "Dei o remédio" pular,
@@ -42666,7 +42666,7 @@ return { criar };
       medExtraPor('tx','');
       var e=document.getElementById('lockErr');
       if(e) e.textContent=medToqueTexto();
-      medAlarmeMedir();
+      try{ medAlarmeMedir(); }catch(x){} /* silencioso de propósito: o tamanho se acerta na próxima batida; o prazo do toque, abaixo, tem de começar */
       var i=document.getElementById('lockPwd'); if(i){ try{ i.focus(); }catch(x){} /* silencioso de propósito: enfeite de tela (foco, rolagem, mídia) — falhar não muda dado nenhum */ }
       setTimeout(function(){ try{ medToqueConferir(); }catch(x){} /* silencioso de propósito: a batida de 30 s confere de novo */ }, MED_TOQUE_MS+100);
       return;

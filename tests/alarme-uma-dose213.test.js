@@ -736,6 +736,11 @@ for (const [id, w, h] of [['D2', 360, 640], ['D3', 375, 667], ['D4', 320, 568]])
       const t = await page.evaluate(() => { const liv = (e) => { const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return [Math.round(r.top) >= 0 && Math.round(r.bottom) <= innerHeight, x === e, [Math.round(r.top), Math.round(r.bottom)]]; }; return [liv(document.getElementById('lockPwd')), liv(document.querySelector('.lock-btn')), liv(document.getElementById('despMedB1')), document.getElementById('lockErr').textContent, parseFloat(getComputedStyle(document.getElementById('lockErr')).fontSize) >= 16]; });
       assert.ok(t.slice(0, 3).every((x) => x[0] && x[1]), alt + ' ' + JSON.stringify(t)); assert.ok(/^Digite sua senha para registrar: Prednisolona/.test(t[3]) && t[4], JSON.stringify(t));
     }
+    // a senha errada com o toque guardado (o maior texto da caixa), logo depois de tocar em «Entrar», com e sem o teclado
+    for (const alt of [360, h]) {
+      await page.evaluate(() => { __medToque = null; __medTrocaEm = 0; document.getElementById('lockErr').textContent = ''; }); await page.setViewportSize({ width: w, height: alt }); await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await passa(page, 200); await tocar(page, 'despMedB1'); assert.ok(await senhaLivre(page), alt + ': o T12, sem esperar a batida');
+      await senha(page, '0000'); assert.ok(/^Senha incorreta\. Tente de novo\. Digite sua senha para registrar: Prednisolona/.test(await page.evaluate(() => document.getElementById('lockErr').textContent))); assert.ok(await senhaLivre(page), alt + ': a senha errada'); await ESPERA_TODO(page, ['despMedB1', 'despMedB2', 'lockErr'], alt + ', a senha errada');
+    }
     // vencido o minuto: o T9 à vista, e o T11 junto, também com o teclado aberto (a D2 e a D3 mediam só o texto do HTML: QA132-02)
     await passa(page, 61500); for (const alt of [360, h]) { await page.setViewportSize({ width: w, height: alt }); await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await passa(page, 400); assert.strictEqual((await ver(page)).extra, T9); await ESPERA_TODO(page, ['despMedExtra', 'despMedB1', 'despMedB2'], 'trancado, ' + alt + ' de altura'); assert.ok(await senhaLivre(page), alt + ': a senha livre'); }
     await page.evaluate(() => { __medConectado = false; }); await bate(page); assert.strictEqual((await ver(page)).extra, T9 + ' ' + T11); await ESPERA_TODO(page, ['despMedExtra', 'despMedB1', 'despMedB2'], 'trancado, os dois avisos'); assert.ok(await senhaLivre(page)); await page.evaluate(() => { __medConectado = true; });
@@ -923,7 +928,7 @@ for (const [id, w, h] of [['G1', 360, 640], ['G2', 375, 667], ['G3', 1366, 768],
         }
       }
       // o aviso de «sem som» também está à vista
-      await abre('08:02'); await page.evaluate(() => { despMedAC = { state: 'suspended', resume: () => Promise.reject(new Error('sem toque')) }; medSomConferir(); medAlarmeMedir(); }); await ESPERA_TODO(page, ['despMedSemSom', 'despMedInstr'], s + 'sem som'); if (tr) assert.ok(await senhaLivre(page), s + 'sem som: a senha livre'); await page.evaluate(() => { despMedAC = null; });
+      await abre('08:02'); await page.evaluate(() => { despMedAC = { state: 'suspended', resume: () => Promise.reject(new Error('sem toque')) }; medSomConferir(); }); await ESPERA_TODO(page, ['despMedSemSom', 'despMedInstr'], s + 'sem som'); if (tr) { assert.ok(await senhaLivre(page), s + 'sem som: a senha livre'); await ESPERA_TODO(page, ['lockNome'], s + 'sem som'); } await page.evaluate(() => { despMedAC = null; });
     }
   });
 }
