@@ -92385,7 +92385,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   //   outra    — veio desta, mas outra hospedagem dele diz a mesma comida: a ficha está em dia
   //   devolver — volta a ser o de antes (guardado pelo ciPlanoGuardarAnterior)
   //   esvaziar — antes estava vazio
-  //   conferir — o de antes não ficou guardado, ou é a comida de outra hospedagem excluída ou mandada para outra ficha: ninguém adivinha
+  //   conferir — o de antes não ficou guardado, ou é a comida desta mesma hospedagem, ou a de outra excluída ou mandada para outra ficha: ninguém adivinha
   function hospFichaDaSaida(o){
     o=o||{}; var ap=(o.ficha||{}).alim_plano, id=String(o.id||''), e=o.e||{};
     if(!ap || typeof ap!=='object' || !id) return {caso:'nada'};
@@ -92400,7 +92400,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(!de) return {caso:'conferir'};   // gravado pela versão de antes, sem dizer por qual hospedagem
     if(!a || !a.refs) return {caso:(String(c.estado||'')==='confirmado')?'esvaziar':'conferir'};
     var ka=String((a.conf||{}).estadia||''), x=ka?todas[ka]:null;
-    if(x && (!dele[ka] || ciEstadiaFora(x))) return {caso:'conferir'};
+    if(x && (ka===id || !dele[ka] || ciEstadiaFora(x))) return {caso:'conferir'};   // ka===id (F30): em dobro, a outra copiou o «de antes» DESTA
     return {caso:'devolver', antes:a};
   }
   // 6.130 (F6): o check-in gravou na ficha errada o que a hóspede come, e guardou o plano de antes: a troca devolve esse plano. Só se a
