@@ -269,6 +269,8 @@ prova('V11', 'QA132-04 (AC20, AC21, AC24): o toque sem registro só avisa — a 
   r = diz('20:00', '19:55', D12, {}, { antes: toqueDe('08:00', '16:59') }); assert.deepStrictEqual([r.instr, r.caso], [T3, 'T3']);
   r = diz('20:00', '19:55', D12, {}, { antes: toqueDe('08:00', '08:05') }); assert.deepStrictEqual([r.instr, r.caso], [T3, 'T3'], 'tocada às 08:05');
   r = diz('12:00', '11:55', ['08:00', '12:00', '16:00', '20:00'], {}, { antes: toqueDe('08:00', '09:59') }); assert.strictEqual(r.caso, 'T3', 'de 4 em 4 h: 1 h 59 min depois da hora não é tarde');
+  r = diz('12:00', '11:55', ['08:00', '12:00', '16:00', '20:00'], {}, { antes: toqueDe('08:00', '10:00') }); assert.strictEqual(r.caso, 'T3', '2 h em ponto: a régua do T5 (medTardiaMarcar) também não marca');
+  r = diz('12:00', '11:55', ['08:00', '12:00', '16:00', '20:00'], {}, { antes: toqueDe('08:00', '10:01') }); assert.strictEqual(r.caso, 'T17');
   r = diz('08:00', '19:55', ['08:00', '19:58'], {}, { antes: toqueDe('19:58', '19:54') }); assert.notStrictEqual(r.caso, 'T17');
   r = diz('20:00', '19:55', D12, {}, { antes: toqueDe('08:00', '19:50', HOJE, { itemId: 'oto_1' }) }); assert.strictEqual(r.caso, 'T3', 'outro remédio não conta');
   r = diz('20:00', '19:55', D12, {}, { antes: toqueDe('08:00', '19:50', HOJE, { key: 'thor' }) }); assert.strictEqual(r.caso, 'T3', 'outro FILHOt não conta');
@@ -618,7 +620,7 @@ prova('B2', 'AC6: no outro aparelho, a das 20:00 dada mostra o T8 e, uma vez, o 
 prova('B3', 'AC6: a gravação que falha não cala a anterior; o horário das 20:00 que sai devolve a das 08:00 ao T2; suspenso o remédio, nenhuma toca; três esperando, uma ordem só', async () => {
   const page = await pagina('p'); await cena(page, as('19:55', HOJE, 10), { agenda: { [BIA]: APO(['08:00', '20:00']) } }); await bate(page);
   await page.evaluate(() => { const d = DB.ref; window.__ref = d; DB = Object.assign({}, __banco, { ref: (p) => { const r = d(p); if (/medicacao-log/.test(p)) r.transaction = () => Promise.reject(new Error('recusada (teste)')); return r; } }); });
-  await tocar(page, 'despMedB1'); let v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.instr, v.extra], [true, true, T3, T9]); await page.evaluate(() => { DB = __banco; });
+  await tocar(page, 'despMedB1'); let v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.instr, v.extra], [true, true, T16_T3('19:55'), T9]); await page.evaluate(() => { DB = __banco; });   // volta 3: diz quem tocou
   assert.strictEqual(await page.evaluate(() => Object.keys(__medNaoDar).length), 0, 'a anterior não foi respondida');
   const agenda = async (a) => { await page.evaluate(([k, x]) => { __banco.ref('auaulandia/medicacao-agenda/' + k + '/itens').set(x); carregarAgendaMedTodos(); }, [BIA, a]); await assentar(page); await assentar(page); };
   await agenda(APO(['08:00'])); await bate(page, as('19:56')); await bate(page, as('19:56', HOJE, 40)); await bate(page, as('19:57', HOJE, 10));
@@ -745,12 +747,12 @@ prova('C6', 'AC13: destrancado, a gravação recusada, lançada em erro ou sem r
     await cena(page, as('08:02'), { agenda: { [BIA]: APO(['08:00']) } }); await bate(page);
     await page.evaluate((m) => { if (m === 'recusa') __banco.falharEscrita(['auaulandia/medicacao-log']); else DB = Object.assign({}, __banco, { ref: (p) => { if (/medicacao-log/.test(p)) { const r = __banco.ref(p); r.transaction = () => Promise.reject(new Error('sem banco (teste)')); return r; } return __banco.ref(p); } }); }, modo);
     await tocar(page, 'despMedB1'); const v = await ver(page); await page.evaluate(() => { DB = __banco; __banco.falharEscrita([]); });
-    assert.deepStrictEqual([v.aberto, v.som, v.instr, v.extra, v.dei], [true, true, T1, T9, true], modo); assert.deepStrictEqual(await page.evaluate(() => __cartazes.filter((c) => /JÁ FOI/.test(c))), [], modo);
+    assert.deepStrictEqual([v.aberto, v.som, v.instr, v.extra, v.dei], [true, true, T16('08:02'), T9, true], modo); assert.deepStrictEqual(await page.evaluate(() => __cartazes.filter((c) => /JÁ FOI/.test(c))), [], modo);
     await passa(page, 1500); await tocar(page, 'despMedB1'); assert.deepStrictEqual(await gravadas(page), [HOJE + '/' + BIA + '/apo_1_08-00 Ana Plantão Teste'], modo + ': o segundo toque registra');
   }
   await cena(page, as('08:02'), { agenda: { [BIA]: APO(['08:00']) } }); await bate(page); await page.evaluate(() => { window.__lat = 45000; }); await tocar(page, 'despMedB1');
-  await passa(page, 21000); let v = await ver(page); assert.deepStrictEqual([v.som, v.extra, v.instr], [true, T9, T1], 'sem resposta em 20 s'); await page.evaluate(() => { window.__lat = 0; });
-  await bate(page); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T1], 'a pendente não é «Já dado»');
+  await passa(page, 21000); let v = await ver(page); assert.deepStrictEqual([v.som, v.extra, v.instr], [true, T9, T16('08:02')], 'sem resposta em 20 s'); await page.evaluate(() => { window.__lat = 0; });
+  await bate(page); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T16('08:02')], 'a pendente não é «Já dado»');
   await passa(page, 26000); await bate(page); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [false, 'Já dado por Ana Plantão Teste às 08:02. Não dê de novo.']); assert.strictEqual((await gravadas(page)).length, 1);
 });
 
@@ -765,9 +767,9 @@ prova('C7', 'AC13: sem internet, como o Firebase faz (a gravação aparece no ap
     } });
   });
   const toque = async () => { await page.locator('#despMedB1').tap({ force: true, timeout: 4000 }); await page.evaluate(async () => { for (let i = 0; i < 30; i += 1) await Promise.resolve(); }); };
-  await toque(); await page.clock.runFor(21000); let v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.extra, v.instr], [true, true, T9, T1], 'sem resposta em 20 s');
+  await toque(); await page.clock.runFor(21000); let v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.extra, v.instr], [true, true, T9, T16('08:02')], 'sem resposta em 20 s');
   await toque(); v = await ver(page); assert.deepStrictEqual([v.aberto, v.som, v.extra], [true, true, T9], 'o segundo toque'); assert.deepStrictEqual(await page.evaluate(() => __cartazes.filter((c) => /JÁ FOI/.test(c))), []);
-  await page.evaluate(() => { checarDespertadorMed(); }); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T1], 'a pendente não é «Já dado»');
+  await page.evaluate(() => { checarDespertadorMed(); }); v = await ver(page); assert.deepStrictEqual([v.som, v.instr], [true, T16('08:02')], 'a pendente não é «Já dado»');
   await page.evaluate(() => { __fila.forEach((f) => f()); DB = __banco; }); await assentar(page); v = await ver(page);
   assert.deepStrictEqual([v.som, v.instr, await page.evaluate(() => __fila.length)], [false, 'Já dado por Ana Plantão Teste às 08:02. Não dê de novo.', 1]);
 });
@@ -1000,7 +1002,10 @@ for (const [id, w, h] of [['G1', 360, 640], ['G2', 375, 667], ['G3', 1366, 768],
         const rola = w === 320 && tr && /T3/.test(rot); if (rola) assert.ok(await aVista(page, 'despMedInstr') >= 50, s + rot + ': o começo da instrução à vista'); await ESPERA_TODO(page, ['despMedInstr', 'despMedExtra'].filter((x) => (x === 'despMedInstr' ? !rola : tx)), s + rot); assert.strictEqual(await botoes(page), antes, s + rot + ': os botões no lugar'); if (tr && await page.evaluate(() => _appTrancado)) assert.ok(await senhaLivre(page), s + rot + ': a senha livre'); };
       const semGravar = async () => { if (tr) { await tocar(page, 'despMedB1'); await passa(page, 61500); } else { await page.evaluate(() => __banco.falharEscrita(['auaulandia/medicacao-log'])); await tocar(page, 'despMedB1'); } };
       for (const [hora, hs, caso] of [['08:02', null, 'T1'], ['11:10', null, 'T2'], ['20:31', ['08:00', '20:00'], 'T3 atrasado']]) {
-        let b = await abre(hora, hs); await semGravar(); await confere(caso + ' + T9', b, T9);
+        let b = await abre(hora, hs); await semGravar(); await passa(page, 100);
+        // volta 3: destrancado, a gravação falhou e o texto passa a dizer quem tocou (T16): o cartaz cresce na hora, como com o T5, só para baixo; daí em diante, nada se mexe
+        if (!tr) { const v = await ver(page), l = (x) => x.split(/[ ,]/).map(Number), n = await botoes(page); assert.ok(/^Ana Plantão Teste tocou em «Dei o remédio» às /.test(v.instr), v.instr); assert.ok(l(n).every((y, i) => (i % 4 === 1 ? y >= l(b)[i] : y === l(b)[i])), s + caso + ': só para baixo ' + b + ' > ' + n); b = n; }
+        await confere(caso + ' + T9', b, T9);
         await page.evaluate(() => { __medConectado = false; }); await bate(page); await confere(caso + ' + T9 + T11', b, T9 + ' ' + T11);
         b = await abre(hora, hs); await page.evaluate(() => { __medConectado = false; }); await bate(page); await confere(caso + ' + T11', b, T11);
       }
@@ -1141,6 +1146,7 @@ prova('H6', 'AC25: a hospedagem excluída com o alarme tocando — fecha com o m
     const r = so ? 'a única da casa' : 'com outro hóspede';
     assert.deepStrictEqual(await caso([exc], so), [true, false, fechou('A hospedagem foi excluída')], r + ' (e só depois de duas leituras)');
     assert.deepStrictEqual(await caso([Object.assign({}, exc, { status: 'encerrada', encerradaEm: '2026-12-25', encerradaTs: as('08:02', '2026-12-25'), saida: HOJE })], so), [true, false, fechou('A hospedagem foi excluída')], r + ': a baixa por cima da exclusão não a desfaz');
+    assert.deepStrictEqual(await caso([{ status: 'cancelada' }], so), [true, false, fechou('A hospedagem foi excluída')], r + ': a cancelada antiga, sem o registro de quem excluiu');
     assert.deepStrictEqual(await caso([{ status: 'finalizada', saida: HOJE, checkout: { ts: as('08:02') } }], so), [true, false, fechou('Já foi para casa')], r + ': check-out');
     assert.deepStrictEqual(await caso([exc, { _ts: 2 }], so), [true, true, T1], r + ': outra vale no dia');
     assert.deepStrictEqual(await caso([exc, { _ts: 2, origem: 'aba-hospedes', assinatura: null, ficha: {} }], so), [true, true, T1], r + ': outra vale no dia, sem check-in');
