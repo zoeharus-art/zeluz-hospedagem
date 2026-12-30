@@ -309,7 +309,11 @@ const casaC = () => pagina('checkin', '14:00:00', casaCI());
 async function abrirCI(page, x) {
   await avaliar(page, (nome) => {
     if (!window.__pronta) { window.__pronta = true; window.__falta0 = ciFaltandoBloqueios;
-      ciFaltandoBloqueios = function () { return []; }; zTexto = function () { return Promise.resolve('Recepção Teste'); }; ciFichaObrigatoria = function () { return Promise.resolve({ ok: true }); }; ciFichaLinhaOk = function () { return 'PDF ok'; }; }
+      ciFaltandoBloqueios = function () { return []; }; zTexto = function () { return Promise.resolve('Recepção Teste'); }; ciFichaObrigatoria = function () { return Promise.resolve({ ok: true }); }; ciFichaLinhaOk = function () { return 'PDF ok'; };
+      // as duas perguntas da 6.131 no Salvar («a comida veio da ficha, é isso mesmo?» e «veio sem nenhum pertence?») respondidas com «sim»: são provadas na 211 e na 212
+      const esc0 = zEscolha, per0 = zPergunta;
+      zEscolha = function (t, l, b) { if (/^A comida veio da /.test(t)) { setTimeout(b[0].fn, 0); return undefined; } return esc0.apply(null, arguments); };
+      zPergunta = function (t) { return /nenhum pertence/.test(t) ? Promise.resolve(true) : per0.apply(null, arguments); }; }
     ciEscolher(PELUDINHOS.findIndex((p) => p.n === nome)); MED_GATE_ULTIMO['auaulandia|' + ciKey()] = true; window.__alertas = [];
   }, N(x));
   await esperar(120);
@@ -423,8 +427,9 @@ prova('AC12', 'AC12: marca «Ração» (ou igual ao tipo) não se repete no text
   const { page } = await casaC();
   const r = await avaliar(page, () => { const refs = { fixas: { cafe: { on: true, racao: '20', natural: '100', extra: '1/2 ovo cozido' }, almoco: { on: true, racao: '50' }, jantar: { on: true, racao: '50' } } }, t = (m, tipo) => fichaPlanoAlimHospTexto({ tipo, marca: m, refs });
     return [t('Ração', 'Ração'), t(' racao ', 'Ração + natural'), t('Comida natural', 'Comida natural'), t('Marca Exemplo', 'Ração'), t('', 'Ração')]; });
-  const L = 'Café da manhã: 20g de ração + 100g de natural + 1/2 ovo cozido · Almoço: 50g de ração · Jantar: 50g de ração';
-  assert.deepStrictEqual(r, ['Ração. ' + L, 'Ração + natural. ' + L, 'Comida natural. ' + L, 'ração Marca Exemplo · Ração — ' + L, 'Ração — ' + L]);
+  // 6.131: a quantidade que o tipo esconde não aparece (a natural no tipo «Ração», a ração no tipo «Comida natural»)
+  const J = ' · Almoço: 50g de ração · Jantar: 50g de ração', L = 'Café da manhã: 20g de ração + 1/2 ovo cozido' + J, Q = ': quantidade a confirmar';
+  assert.deepStrictEqual(r, ['Ração. ' + L, 'Ração + natural. Café da manhã: 20g de ração + 100g de natural + 1/2 ovo cozido' + J, 'Comida natural. Café da manhã: 100g de natural + 1/2 ovo cozido · Almoço' + Q + ' · Jantar' + Q, 'ração Marca Exemplo · Ração — ' + L, 'Ração — ' + L]);
 });
 prova('AC13', 'AC13 e pernoite: o hóspede sem ficha e a estadia sem referência têm um cartão cada; a pernoite continua cobrando a resposta sobre a comida', async () => {
   const d = await casaD(); await almoco(d.page); const l = await cartoes(d.page);
@@ -467,8 +472,8 @@ prova('F1', 'F1: a hospedagem no nome de OUTRO, ligada a esta ficha pela referê
   await avaliar(page, () => ciAlimConfirmar('mudou')); assert.ok(!ANTES.test(await faixa(page)), await faixa(page));
   await salvar(page); assert.strictEqual(g((await estadia(page, 'z1')).ficha.alim), '66/65/65', await cartaz(page));
   assert.strictEqual(g(await ficha(page, 'Zuca')), '50/50/50', 'a comida do outro não entra na ficha'); assert.match(await cartaz(page), /continua como está: esta hospedagem está no nome de Zaza/);
-  await corrigir(page, 'Homo', 'h1'); await comer(page, { cafe: 63 }); assert.match(await faixa(page), /ligada a outra ficha/); assert.ok(!ANTES.test(await faixa(page)));
-  await salvar(page); assert.strictEqual(g(await ficha(page, 'Homo')), '50/50/50');
+  await corrigir(page, 'Homo', 'h1'); assert.match(await cartaz(page), /ESTA ESTADIA NÃO É DE HOMO/, 'a de outra ficha nem abre (6.131)'); assert.strictEqual(await avaliar(page, () => ciCorrigindoId), null);
+  assert.strictEqual(await planoNaTela(page), '50/50/50', 'a comida do outro não chegou à tela'); assert.strictEqual(g(await ficha(page, 'Homo')), '50/50/50');
   // «Mudar comida e remédio» na mesma hospedagem: a comida dela muda, a ficha do outro não é oferecida
   const m = await avaliar(page, async () => { const o = [], esp = (t) => new Promise((r) => setTimeout(r, t)); for (const id of ['z1', 'v0']) { mcrAbrirEstadia(id, 'hospedes'); await esp(200); o.push([MCR.id, MCR.fichaIncerta, MCR.ficha, /Guardar também na ficha/.test(document.getElementById('mcrTela').textContent)]); mcrFechar(); } return o; });
   assert.deepStrictEqual(m, [['z1', true, false, false], ['v0', false, true, true]]);
@@ -908,9 +913,9 @@ prova('AC14', 'AC14 (parte do arquivo): a área protegida igual ao master f6de1c
   const a = html.indexOf('\n  function pendAvisarChegada(') + 1 || html.indexOf('\n  async function pendAvisarChegada(') + 1; assert.strictEqual(sha(html.slice(a, html.indexOf('\n  }\n', a) + 4)), 'fe2bf78d579085f7');
   const m = html.indexOf('\n  function medDiffAcao(') + 1; assert.strictEqual(sha(html.slice(m, html.indexOf('\n  }\n', m) + 4)), '700d1ca00fb64e98');
 }, false);
-prova('AC19', 'AC19: a versão 2026-12-29-01 no app e no `?v=` de hospedes-atividades.js (o módulo mexido chega novo ao aparelho)', () => {
-  assert.ok(html.includes("const APP_VERSAO='2026-12-29-01';"), 'a versão do app'); assert.strictEqual(html.split('2026-12-29-01').length - 1, 20, 'os 19 lugares de sempre e o módulo');
-  assert.ok(html.includes('<script src="hospedes-atividades.js?v=2026-12-29-01"></script>')); assert.ok(!html.includes('2026-12-23-01'), 'nada da versão anterior');
+prova('AC19', 'AC19: a versão 2026-12-29-03 no app e no `?v=` de hospedes-atividades.js (o módulo mexido chega novo ao aparelho)', () => {
+  assert.ok(html.includes("const APP_VERSAO='2026-12-29-03';"), 'a versão do app'); assert.strictEqual(html.split('2026-12-29-03').length - 1, 20, 'os 19 lugares de sempre e o módulo');
+  assert.ok(html.includes('<script src="hospedes-atividades.js?v=2026-12-29-03"></script>')); assert.ok(!html.includes('2026-12-23-01'), 'nada da versão anterior');
 }, false);
 
 // ================================================================== rodar

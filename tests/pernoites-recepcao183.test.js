@@ -348,8 +348,8 @@ prova('a página: menu, tela, papéis, título, abertura e versão', () => {
   assert.match(html, /pernoites:\['Pernoites',/);
   assert.match(html, /if\(v==='pernoites'\)\{ if\(typeof pnAbrir==='function'\) pnAbrir\(\); \}/);
   assert.match(html, /if\(v!=='pernoites'\)\{ if\(typeof pnParar==='function'\) pnParar\(\); \}/);
-  assert.match(html, /const APP_VERSAO='2026-12-29-01';/);
-  assert.equal((html.match(/2026-12-29-01/g) || []).length, 20);   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
+  assert.match(html, /const APP_VERSAO='2026-12-29-03';/);
+  assert.equal((html.match(/2026-12-29-03/g) || []).length, 20);   // 6.130: 19 → 20, o módulo hospedes-atividades.js mudou e ganhou a versão no `?v=`
   assert.equal(html.includes('2026-11-12-01'), false);
   // o desenho é o da Reposição: classes copiadas, sem caixa de marcar nem − / +
   const tela = entre('<section class="view" id="v-pernoites">', '<!-- Extrato de um peludinho -->');

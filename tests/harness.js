@@ -21773,7 +21773,7 @@ async function main() {
       } finally { ctx.document.getElementById = geA48; }
     }
     check('v-48 · ao ABRIR o check-in, a agenda repetida aparece uma vez só (dado antigo)',
-      /const itens=medDedupe\(brutos\)\.itens;/.test(html)
+      /const itens=medDedupe\(brutos\)\.itens[;,]/.test(html)
       && /ciAddMed\(itens\[id\], \{daFicha:true, agendaId:id\}\)/.test(html));
     check('v-48 · a aba Medicamentos da ficha lê e grava pela MESMA régua',
       /FMED_ITENS=medDedupe\(s\.val\(\)\|\|\{\}\)\.itens;/.test(html)

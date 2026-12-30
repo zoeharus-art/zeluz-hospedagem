@@ -232,7 +232,9 @@ prova('L2', 'o código novo da ficha não grava no banco, não guarda nada no ap
   assert.ok(/id="hf-ontem-faixa"[^>]*onclick="fichaHoje\(\)"/.test(html), 'a faixa de ontem leva para a de hoje pelo «Hoje» de sempre');
   const j = funcao('jantaSlotRender');
   assert.strictEqual(j.split(JANTA_NOVA).length - 1, 1, 'a linha nova do SEM RAÇÃO, uma vez só (o ramo «sem jantar lançado» continua com NÃO PODE)');
-  assert.strictEqual(sha(j.replace(JANTA_NOVA, JANTA_VELHA)), JANTA_MASTER, 'o resto de jantaSlotRender igual ao master');
+  // 6.131 (29/12/2026): a refeição marcada sem número diz «quantidade a confirmar» (antes, «sem quantidade lançada»), de propósito.
+  const volta131 = j.replace("'quantidade a confirmar'", "'sem quantidade lançada'");
+  assert.strictEqual(sha(volta131.replace(JANTA_NOVA, JANTA_VELHA)), JANTA_MASTER, 'o resto de jantaSlotRender igual ao master');
 });
 
 // ================================================================== C — no Chromium
