@@ -42513,16 +42513,25 @@ return { criar };
     if(!h){
       // sumiu da lista de hóspedes: a lista pode estar sendo refeita. Só depois de duas leituras seguidas, com a lista inteira e
       // sem estadia que cubra o dia.
-      if(est.modo!=='saiu' && est.modo!=='aguardando') return '?';
-      if((typeof __hospTentativas!=='undefined' && __hospTentativas>0) || (!(hospedes||[]).length && est.modo!=='saiu')) return '?';   // a lista vazia só prova a saída com o check-out lido (o único hóspede da casa: QA132-08)
+      if((est.modo!=='saiu' && est.modo!=='aguardando') || est.motivo==='sem-checkin') return '?';   // sem-checkin: há uma hospedagem ativa dele que cobre o dia
+      // volta 3 (QA132-09 e 14): a hospedagem que cobria o dia foi excluída, e nenhuma outra dele vale: é a prova, também com a lista vazia
+      var exc=est.modo==='aguardando' && medEstadiaExcluidaNoDia(it, dia);
+      if((typeof __hospTentativas!=='undefined' && __hospTentativas>0) || (!(hospedes||[]).length && est.modo!=='saiu' && !exc)) return '?';   // a lista vazia só prova a saída com o check-out lido (o único hóspede da casa: QA132-08)
       if(!__medSumiu || __medSumiu.sk!==it.key+'__'+doseId){ __medSumiu={sk:it.key+'__'+doseId, em:Date.now()}; return ''; }
-      return (Date.now()-__medSumiu.em>=MED_AVISO_MIN_MS) ? 'Já foi para casa' : '';
+      return (Date.now()-__medSumiu.em>=MED_AVISO_MIN_MS) ? (exc ? 'A hospedagem foi excluída' : 'Já foi para casa') : '';
     }
     if(MED_AGENDA_SUSPENSOS[it.key+'__'+it.itemId]) return (item && medItemAnulado(item)) ? 'O remédio foi parado' : 'O remédio está suspenso';
     if(outra) return 'O horário mudou';
     // a agenda ao vivo ainda tem a dose em vigor: quem a tirou da fila foi a regra da estadia, e isso não é prova de que parou
     if(item && !item.suspenso && !medItemAnulado(item) && medVigenteEm(item, dia) && (item.horarios||[]).indexOf(it.horario)>=0) return '?';
     return 'O remédio foi parado';
+  }
+  // Há uma hospedagem dele que cobre o dia e continua excluída?
+  function medEstadiaExcluidaNoDia(it, dia){
+    var todas=(typeof EST_TODAS!=='undefined' && EST_TODAS)||{};
+    return Object.keys(todas).some(function(id){
+      var e=todas[id]; return !!e && typeof e==='object' && medEstadiaEhDoFilhot(e, {nome:it.hospNome||'', refKey:it.key}, it.key) && hospExcluidaAinda(e) && !(e.entrada && dia<e.entrada) && !(e.saida && dia>e.saida);
+    });
   }
   // CEDER A VEZ (6.132): um FILHOt não segura o alarme do outro. O alarme de HOJE na tela dá lugar à dose de um grupo mais urgente
   // (medGrupoDaDose), e a anterior dá lugar à seguinte do MESMO remédio, sempre (resposta 106). Ceder não é responder nem adiar:
