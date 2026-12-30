@@ -92367,8 +92367,9 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // PURA (6.130, F14): outra hospedagem dele, que continua valendo, diz esta mesma comida? Então a ficha está em dia (é comum a mesma
   // hospedagem ser lançada duas vezes, e uma das duas ser excluída). Só a que nasceu depois desta, ou cuja comida foi dita depois do plano; e
   // (F17) a que daria a comida do próximo check-in se a ficha voltasse ao de antes: devolver trocaria a comida certa pela velha.
-  function hospComidaEmOutra(id, e, pl, dele){
-    var ch=ciPlanoChave(pl), criada=hospCriadaEm(id, e), ts=Number((pl.conf||{}).ts)||0, ids=Object.keys(dele||{});
+  // `desde` (F27): quando a que pôs a comida na ficha é outra, que já saiu, conta também a que nasceu entre ela e esta.
+  function hospComidaEmOutra(id, e, pl, dele, desde){
+    var ch=ciPlanoChave(pl), criada=desde||hospCriadaEm(id, e), ts=Number((pl.conf||{}).ts)||0, ids=Object.keys(dele||{});
     var nova=ciComidaMaisNova(ids.filter(function(k){ return k!==String(id); }).map(function(k){ return dele[k]; }), pl.anterior);
     if(nova && ciPlanoChave(mcrComidaDe(nova))===ch) return ids.filter(function(k){ return dele[k]===nova; })[0];
     return ids.filter(function(k){
@@ -92395,7 +92396,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var dona=(de && de!==id)?todas[de]:null, orfa=!!dona && (ciEstadiaFora(dona) || !dele[de]) && ciPlanoChave(mcrComidaDe(e))===ciPlanoChave(ap);
     if(de && de!==id && !orfa) return {caso:'nada', deOutra:true};
     if(!de && (!criada || !(Number(c.ts)>=criada-HOSP_JANELA_ANTES))) return {caso:'nada'};
-    var k=hospComidaEmOutra(id, e, ap, dele); if(k) return {caso:'outra', outra:String((dele[k]||{}).entrada||'')};
+    var k=hospComidaEmOutra(id, e, ap, dele, orfa?hospCriadaEm(de, dona):0); if(k) return {caso:'outra', outra:String((dele[k]||{}).entrada||'')};
     if(!de) return {caso:'conferir'};   // gravado pela versão de antes, sem dizer por qual hospedagem
     if(!a || !a.refs) return {caso:(String(c.estado||'')==='confirmado')?'esvaziar':'conferir'};
     var ka=String((a.conf||{}).estadia||''), x=ka?todas[ka]:null;
