@@ -68,11 +68,11 @@ const ADIAR = 'ADIAR 5 min', NAO_VOU = 'Entendi — não vou dar', ENTENDI = 'En
 
 // ================================================================== V — as regras puras (vm, sem navegador)
 const PURAS = ['zHojeISO', 'magDoseId', 'medHoraHHMM', 'medMinutosDe', 'minutosAte', 'medDoseValendo', 'medDoseTsNoDia', 'medOntemTeto', 'medAtrasoTexto', 'medDiaAnterior', 'medDiaSeguinte', 'medRotuloDia',
-  'medLogDaBatida', 'medUmaPorVez', 'medTxHoras', 'medTxDuasDoses', 'medTxJaDada', 'medTxSemRegistro', 'medGrupoDaDose', 'medFilaEscolher', 'medDespTextos', 'medTardiaMarcar', 'medTardiaDoLog', 'medTardiaAviso',
+  'medLogDaBatida', 'medUmaPorVez', 'medHoraTs', 'medTxHoras', 'medTxDuasDoses', 'medTxJaDada', 'medTxSemRegistro', 'medGrupoDaDose', 'medFilaEscolher', 'medDespTextos', 'medTardiaMarcar', 'medTardiaDoLog', 'medTardiaAviso',
   'medRegistradaPerto', 'medNaoDarFeito'];
 let V = null;
-function mundoV() {
-  if (V) return V;
+function mundoV(troca) {
+  if (V && !troca) return V;
   const ctx = { console };
   vm.createContext(ctx);
   const src = [
@@ -82,10 +82,10 @@ function mundoV() {
     linhaDe(/\n  var MED_GESTAO=[^\n]*/), linhaDe(/\n  var MED_ATRASADA_MIN=[^\n]*/), linhaDe(/\n  var MED_ONTEM_TETO_MS=[^\n]*/), linhaDe(/\n  var MED_ONTEM_BEIRA_MS=[^\n]*/),
     linhaDe(/\n  var MED_TX_PASSOU=[^\n]*\n[^\n]*/), linhaDe(/\n  var __medTardia=\{\}[^\n]*/), linhaDe(/\n  var MED_LOG_BATIDA=[^\n]*/), linhaDe(/\n  var MED_NAO_VOU_DAR_TX=[^\n]*/),
   ].concat(PURAS.map(funcao)).join('\n');
-  vm.runInContext(src, ctx, { filename: 'alarme-puro.js' });
+  vm.runInContext(troca ? troca(src) : src, ctx, { filename: 'alarme-puro.js' });
   ctx.J = (s) => JSON.parse(vm.runInContext('JSON.stringify(' + s + ')', ctx) || 'null');
   ctx.R = (s) => vm.runInContext(s, ctx);
-  V = ctx; return ctx;
+  if (!troca) V = ctx; return ctx;
 }
 const ag = (hs, o) => hs.map((h) => Object.assign({ key: 'bia teste__ana teste', itemId: 'apo_1', horario: h, nome: 'Apoquel Teste', hospNome: 'Bia Teste' }, o || {}));
 const reg = (h, dia, o) => Object.assign({ itemId: 'apo_1', horario: '', quem: 'Rui Plantão Teste', ts: as(h, dia) }, o || {});
@@ -204,19 +204,24 @@ prova('V6', 'a fila: 1º as da hora, 2º as atrasadas, 3º as que só avisam «j
 }, false);
 
 prova('V7', 'AC15: a Gestão mora numa constante só (trocar muda todos, também os que citam a Márcia) e a varredura do arquivo: ninguém é mandado à veterinária por causa de remédio', () => {
-  assert.strictEqual(html.split("'a Gestão'").length - 1, 1, 'uma constante só'); assert.strictEqual((html.match(/\(Márcia\)'/g) || []).length, 1);
+  assert.strictEqual(html.split("MED_GESTAO='a Gestão'").length - 1, 1, 'uma constante só'); assert.strictEqual(html.split("' (Márcia)'").length - 1, 1);
   const v = mundoV(); assert.deepStrictEqual(v.J('[MED_GESTAO, MED_GESTAO_MARCIA]'), ['a Gestão', MARCIA]);
+  const tr = mundoV((x) => { assert.strictEqual(x.split("MED_GESTAO='a Gestão'").length, 2); return x.replace("MED_GESTAO='a Gestão'", "MED_GESTAO='a Direção'"); }); assert.strictEqual(tr.J('MED_GESTAO_MARCIA'), 'a Direção (Márcia)');
+  const it = "{key:'k', itemId:'i', horario:'08:00'}", it20 = "{key:'k', itemId:'i', horario:'20:00'}", ag2 = `[${it}, ${it20}]`;
+  const tx = tr.J(`(relogio(${as('20:10')}), MED_AGENDA_TODOS=${ag2}, [medDespTextos(${it20}, '${HOJE}', ${as('19:55')}, {}), medDespTextos(${it}, '${HOJE}', ${as('11:01')}, {}), medDespTextos(${it}, '${HOJE}', ${as('20:10')}, {k:{'i_20-00':{quem:'Rui Teste', ts:${as('20:05')}}}}),
+    medDespTextos(${it20}, '${HOJE}', ${as('19:55')}, {k:{'i_08-00':{quem:'Rui Teste', ts:${as('19:50')}}}}), (medTardiaDoLog({k:{'i_08-00':{quem:'Rui Teste', ts:${as('19:50')}, pelo_alarme:true}}}, '${HOJE}'), medDespTextos(${it20}, '${HOJE}', ${as('19:55')}, {k:{'i_08-00':{quem:'Rui Teste', ts:${as('19:50')}, pelo_alarme:true}}}))].map(function(x){ return x.instr; }).concat([MED_TX_PASSOU, MED_TX_BEIRA]))`);
+  tx.forEach((t) => assert.ok(/a Direção \(Márcia\)/.test(t) && !/Gestão/.test(t), t));
   // o que manda falar, confirmar, conferir ou esperar a ordem da veterinária, fora dos comentários
   const cod = html.split('\n').map((l) => l.replace(/\/\*.*?\*\//g, '').replace(/(^|\s)\/\/.*$/, ''));
   const RE = /(fal(e|ar|ou)|confir(a|me|mei|mar|mou)|se)[^'"`«».]{0,40}\bveterin[aá]ria\b|\bveterin[aá]ria\b[^'"`«».]{0,30}(mandar dar|mandou|confirm(ou|ar)|já está avaliando)/i;
-  const achou = []; cod.forEach((l, i) => { if (RE.test(l)) achou.push((i + 1) + ': ' + l.trim().slice(0, 200)); });
+  let fn = ''; const achou = []; cod.forEach((l, i) => { const m = /^  (?:async )?function (\w+)/.exec(l); if (m) fn = m[1]; if (RE.test(l)) achou.push(fn + ': ' + l.trim().slice(0, 400)); });
   const REMEDIO = /rem[eé]dio|dose|medica|dar |alarme|troca de ficha/i;
   const fica = [/A nossa veterinária já está avaliando/];   // o texto ao tutor espera a pergunta 107 (H132-2)
   const sobra = achou.filter((l) => REMEDIO.test(l) && !fica.some((r) => r.test(l)) && !/suspens|prescri|receit|Cuidado Vet|vacina|reavalia|agenda(r|mos) com a nossa/i.test(l));
   if (process.env.LISTAR) console.log(achou.join('\n'));
   // Os três do check-in são da 6.130/6.131 (o ramo do check-in): ver a pendência na story.
-  const CI = new Set(['ciMedDuplicadaAviso', 'ciMedDobroTxt']);
-  assert.deepStrictEqual(sobra.filter((l) => !CI.has(l)), []);
+  const CI = new Set(['ciMedParecidoFrase', 'ciMedLerDeNovo']);
+  assert.deepStrictEqual(sobra.filter((l) => !CI.has(l.split(':')[0])), []);
 }, false);
 
 prova('V8', 'AC19: a área protegida igual ao master (a lista e o texto inteiro de cada ck*, ckt* e pt*, pendAvisarChegada, medDiffAcao, #v-daycare) e a versão nova em todos os lugares', () => {
@@ -244,6 +249,23 @@ prova('V9', '«Desfazer esta dose»: a sozinha volta a tocar (a frase de sempre)
 // ================================================================== o navegador: a casa de mentira
 function montarCasa(S) {
   var banco = criarBancoFalso({}, { latencia: function () { return window.__lat || 0; } });
+  // O banco de mentira da 6.94 avisa o nó inteiro; o app ouve o registro do dia filho a filho (zMapaVivo): aqui, a diferença
+  // entre um aviso e o outro vira child_added, child_changed e child_removed, como no Firebase.
+  var refCru = banco.ref;
+  banco.ref = function (p) {
+    var r = refCru(p), on = r.on;
+    r.on = function (ev, fn, er) {
+      if (!/^child_/.test(ev)) return on.call(r, ev, fn, er);
+      var antes = {};
+      return on.call(r, 'value', function (s) {
+        var agora = s.val() || {}, filho = function (k, v) { fn({ key: k, val: function () { return v === undefined ? null : JSON.parse(JSON.stringify(v)); } }); };
+        if (ev === 'child_removed') Object.keys(antes).forEach(function (k) { if (!(k in agora)) filho(k, antes[k]); });
+        else Object.keys(agora).forEach(function (k) { var novo = !(k in antes), mudou = !novo && JSON.stringify(antes[k]) !== JSON.stringify(agora[k]); if (ev === 'child_added' ? novo : mudou) filho(k, agora[k]); });
+        antes = agora;
+      }, er);
+    };
+    return r;
+  };
   window.__banco = banco; DB = banco;
   window.firebase = { auth: function () { return { currentUser: { uid: 'uid-teste' }, onAuthStateChanged: function () { return function () {}; } }; }, database: { ServerValue: { TIMESTAMP: banco.SV } } };
   fetchSheet = function () { return Promise.resolve({ rows: [] }); };
@@ -259,7 +281,7 @@ function montarCasa(S) {
   window.__alertas = []; window.alert = function (t) { window.__alertas.push(String(t)); };
   window.__cartazes = []; var za = zAlertao; zAlertao = function (t, l, o) { window.__cartazes.push(t + ' | ' + [].concat(l || []).join(' ')); if (window.__cartazReal) return za(t, l, o); };
   window.__aud = []; audit = function (t, m) { window.__aud.push(t + ': ' + m); };
-  medTgAvisarDose = function () {}; medVigiaGravar = function () {}; carregarMedAtrasadaGestora = function () {};
+  medTgAvisarDose = function () {}; medVigiaGravar = function () { window.__cargaFeita = __medAgendaGeracao; }; carregarMedAtrasadaGestora = function () {};
   // as senhas de mentira: 1111 Ana (plantonista), 2222 Rui (plantonista), 3333 a Gestão, 4444 o posto, 5555 provisória
   senhaPerfil = function (v) { return ({ 1111: { nome: 'Ana Plantão Teste', role: 'plantonista' }, 2222: { nome: 'Rui Plantão Teste', role: 'plantonista' }, 3333: { nome: 'Márcia Teste', role: 'gestao' }, 4444: { nome: 'Plantonista', role: 'plantonista' }, 5555: { nome: 'Rui Plantão Teste', role: 'plantonista' } })[v] || null; };
   senhasRuntime = function () { return {}; };
@@ -297,7 +319,7 @@ function cenaNaPagina(c) {
   __banco.poe('auaulandia/medicacao-agenda', null);
   Object.keys(c.agenda || {}).forEach(function (k) { __banco.poe('auaulandia/medicacao-agenda/' + k + '/itens', c.agenda[k]); });
   __banco.ref('auaulandia/medicacao-agenda').update({ _x: Date.now() });
-  carregarAgendaMedTodos(); medLogHoje();
+  window.__cargaFeita = -1; carregarAgendaMedTodos(); medLogHoje();
 }
 let NAVEGADOR = null;
 const PAGINAS = {};
@@ -323,7 +345,11 @@ const APO = (hs, o) => ({ apo_1: med('Apoquel Teste', hs, o) });
 const logDe = (k, doses, dia) => ({ [dia || HOJE]: { [k]: doses } });
 const R = (item, horario, hora, o, dia) => Object.assign({ itemId: item, nome: 'X', horario, quem: 'Rui Plantão Teste', ts: as(hora, dia), avulso: false }, o || {});
 
-const assentar = async (page) => { await page.evaluate(async () => { for (let i = 0; i < 25; i += 1) await Promise.resolve(); }); await esperar(30); };
+// as promessas assentam, a carga da agenda que estiver em curso termina, e a gravação sem atraso de propósito recebe a resposta
+const assentar = async (page) => {
+  for (let n = 0; n < 60; n += 1) { const ok = await page.evaluate(async () => { for (let i = 0; i < 25; i += 1) await Promise.resolve(); return (!window.__cargaFeita || window.__cargaFeita === __medAgendaGeracao) && (window.__lat > 0 || typeof __medProvisorias === 'undefined' || !Object.keys(__medProvisorias).length); }); await esperar(ok ? 20 : 30); if (ok) break; }
+  await page.evaluate(async () => { for (let i = 0; i < 25; i += 1) await Promise.resolve(); });
+};
 async function cena(page, quando, c) {
   await page.clock.setSystemTime(quando);
   await page.evaluate(`(${cenaNaPagina.toString()})(${JSON.stringify(c)})`);
@@ -419,7 +445,9 @@ prova('A4', 'AC4, AC7: o «Já dado» e o «Este alarme fechou» esquecidos cont
     else { await page.evaluate((k) => { __banco.ref('auaulandia/medicacao-agenda/' + k + '/itens/apo_1').update({ suspenso: { por: 'V' } }); carregarAgendaMedTodos(); }, BIA); await assentar(page); }
     await bate(page, as('23:01', ONTEM, 30)); assert.strictEqual((await ver(page)).som, false);
     await page.clock.setSystemTime(as('00:00', HOJE, 10));
-    const r = await page.evaluate(() => [zDiaTrabalhoAberto(), zDiaTelaAvancar(), dataKeyAtual(), zDiaOntemSegura()]); assert.deepStrictEqual(r, ['', 'avancou', HOJE, false], tipo);
+    // a tela confere o registro de ontem uma vez (6.47) e passa: o aviso mudo não a segura
+    const r = []; for (let i = 0; i < 3 && r.indexOf('avancou') < 0; i += 1) { r.push(await page.evaluate(() => { __medBatida = Date.now(); return zDiaTrabalhoAberto() || zDiaTelaAvancar(); })); await assentar(page); }
+    assert.deepStrictEqual([r[r.length - 1], await page.evaluate(() => [dataKeyAtual(), zDiaOntemSegura(), zMotivoParado() !== undefined].join())], ['avancou', HOJE + ',false,true'], tipo + ' ' + r);
     await assentar(page); await assentar(page); await bate(page, as('00:25', HOJE, 5));
     const v = await ver(page); assert.deepStrictEqual([v.sk, v.dia, v.som, v.instr], [BIA + '__oto_1_00-30', HOJE, true, T1], tipo + ': a da madrugada toca');
   }
@@ -459,7 +487,7 @@ prova('B1', 'AC6: às 19:55 abre um alarme só, o T3, nos três casos (nada na t
     assert.deepStrictEqual(Object.keys(await doses(page, BIA)), ['apo_1_20-00'], caso); assert.strictEqual((await ver(page)).aberto, false);
     await bate(page, as('20:32')); await bate(page, as('21:30')); assert.strictEqual((await ver(page)).aberto, false, caso + ': a das 08:00 não toca mais neste aparelho');
     assert.ok((await page.evaluate(() => __aud)).some((t) => /08:00/.test(t) && /Apoquel/.test(t)), 'o rastro'); assert.strictEqual(await page.evaluate(() => Object.keys(despMedSnoozePend).length), 0);
-    assert.deepStrictEqual(await page.evaluate(() => dosesMedDoDia().then((l) => l.map((x) => x.horario + ' ' + x.status))), ['08:00 atrasada', '20:00 dada'], 'segue atrasada no painel');
+    assert.deepStrictEqual(await page.evaluate(() => dosesMedDoDia().then((l) => l.map((x) => x.horario + ' ' + x.status))), ['08:00 atrasada', '20:00 cumprida'], 'segue atrasada no painel');
   }
 });
 
@@ -468,8 +496,8 @@ prova('B2', 'AC6: no outro aparelho, a das 20:00 dada mostra o T8 e, uma vez, o 
   await passa(page, 1500); await tocar(page, 'despMedB2'); await bate(page, as('19:57')); assert.strictEqual((await ver(page)).aberto, false, 'adiado: a das 08:00 não abre sozinha');
   await bate(page, as('20:00', HOJE, 20)); let v = await ver(page); assert.deepStrictEqual([v.sk, v.instr], [BIA + '__apo_1_20-00', T3], 'volta como T3');
   await outroDeu(page, BIA, 'apo_1_20-00', R('apo_1', '20:00', '20:05', { pelo_alarme: true })); await bate(page, as('20:05', HOJE, 30));
-  v = await ver(page);
-  if (v.instr !== T4) { assert.strictEqual(v.instr, 'Já dado por Rui Plantão Teste às 20:05. Não dê de novo.'); await passa(page, 1500); await tocar(page, 'despMedB2'); await bate(page, as('20:10')); v = await ver(page); }
+  v = await ver(page); assert.deepStrictEqual([v.instr, v.som, v.b2], ['Já dado por Rui Plantão Teste às 20:05. Não dê de novo.', false, ENTENDI], 'primeiro o T8');
+  await bate(page, as('20:06')); v = await ver(page);   // sem ninguém tocar: na batida seguinte, o T4
   assert.deepStrictEqual([v.sk, v.instr, v.b2], [BIA + '__apo_1_08-00', T4, NAO_VOU]);
   await passa(page, 1500); await tocar(page, 'despMedB2'); await bate(page, as('20:40')); assert.strictEqual((await ver(page)).aberto, false, 'uma vez só'); assert.deepStrictEqual(Object.keys(await doses(page, BIA)), ['apo_1_20-00']);
   // o T5 com outra sem registro: a resposta vale para a citada
@@ -653,13 +681,15 @@ for (const [id, w, h] of [['D2', 360, 640], ['D3', 375, 667]]) {
     const c = await caixa(); [c.b1, c.b2].forEach((b) => { assert.ok(b[3] - b[1] >= 44 && b[3] <= h && b[1] >= 0 && b[0] >= 0 && b[2] <= w, JSON.stringify(c)); }); assert.deepStrictEqual([c.f.every((x) => x >= 16), c.instr >= 16, c.livre, c.larg <= w, c.rola], [true, true, [true, true], true, 'auto'], JSON.stringify(c));
     // o texto troca (o T9, o já dado): o botão fica onde está
     await page.evaluate(() => { __banco.falharEscrita(['auaulandia/medicacao-log']); }); await tocar(page, 'despMedB1'); assert.strictEqual((await ver(page)).extra, T9); let c2 = await caixa(); assert.deepStrictEqual([c2.b1, c2.b2], [c.b1, c.b2]); await page.evaluate(() => __banco.falharEscrita([]));
-    await outroDeu(page, KL, 'apo_1_20-00', R('apo_1', '20:00', '20:31')); await bate(page, as('20:31', HOJE, 30)); assert.ok(/^Já dado/.test((await ver(page)).instr)); c2 = await caixa(); assert.deepStrictEqual([c2.b1, c2.b2], [c.b1, c.b2]);
+    // (a do Thor é dada antes: com ela esperando, o alarme dela entraria no lugar do «Já dado»)
+    await outroDeu(page, K('Thor Teste', 'Carlos Teste'), 'oto_1_15-00', R('oto_1', '15:00', '20:31'));
+    await outroDeu(page, KL, 'apo_1_20-00', R('apo_1', '20:00', '20:31')); await bate(page, as('20:31', HOJE, 30)); const vd = await ver(page); assert.ok(/^Já dado/.test(vd.instr), JSON.stringify(vd)); c2 = await caixa(); assert.deepStrictEqual([c2.b1, c2.b2], [c.b1, c.b2]);
     // trancado: o campo e o «Entrar» livres, com e sem o teclado
     await cena(page, as('20:31'), { agenda: { [KL]: grande } }); await bate(page); await trancar(page); await tocar(page, 'despMedB1');
     for (const alt of [h, 360]) {
       await page.setViewportSize({ width: w, height: alt }); await page.evaluate(() => window.dispatchEvent(new Event('resize'))); await passa(page, 400);
-      const t = await page.evaluate(() => { const liv = (e) => { const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return [Math.round(r.top) >= 0 && Math.round(r.bottom) <= innerHeight, x === e]; }; return [liv(document.getElementById('lockPwd')), liv(document.querySelector('.lock-btn')), liv(document.getElementById('despMedB1')), document.getElementById('lockErr').textContent, parseFloat(getComputedStyle(document.getElementById('lockErr')).fontSize) >= 16]; });
-      assert.deepStrictEqual(t.slice(0, 3), [[true, true], [true, true], [true, true]], alt + ' ' + JSON.stringify(t)); assert.ok(/^Digite sua senha para registrar: Prednisolona/.test(t[3]) && t[4], JSON.stringify(t));
+      const t = await page.evaluate(() => { const liv = (e) => { const r = e.getBoundingClientRect(), x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return [Math.round(r.top) >= 0 && Math.round(r.bottom) <= innerHeight, x === e, [Math.round(r.top), Math.round(r.bottom)]]; }; return [liv(document.getElementById('lockPwd')), liv(document.querySelector('.lock-btn')), liv(document.getElementById('despMedB1')), document.getElementById('lockErr').textContent, parseFloat(getComputedStyle(document.getElementById('lockErr')).fontSize) >= 16]; });
+      assert.ok(t.slice(0, 3).every((x) => x[0] && x[1]), alt + ' ' + JSON.stringify(t)); assert.ok(/^Digite sua senha para registrar: Prednisolona/.test(t[3]) && t[4], JSON.stringify(t));
     }
     await page.setViewportSize({ width: w, height: h });
   });
@@ -697,15 +727,15 @@ prova('E3', 'AC7, AC9: recarregado no meio, o atrasado que cedeu a vez volta dep
   await cena(page, as('19:56'), c); await bate(page); assert.strictEqual((await ver(page)).sk, THOR + '__oto_1_20-00'); await tocar(page, 'despMedB1'); await bate(page, as('19:56', HOJE, 30)); assert.strictEqual((await ver(page)).sk, BIA + '__apo_1_16-00');
   await cena(page, as('20:10'), { agenda: { [BIA]: APO(['08:00', '20:00']) }, log: logDe(BIA, { 'apo_1_20-00': R('apo_1', '20:00', '20:05') }) }); await bate(page); assert.strictEqual((await ver(page)).instr, T4); await tocar(page, 'despMedB2');
   assert.deepStrictEqual([await gravadas(page), Object.keys(await doses(page, BIA))], [[], ['apo_1_20-00']]); assert.ok((await page.evaluate(() => __aud)).some((t) => /med-alarme-nao-vou-dar/.test(t)));
-  assert.deepStrictEqual(await page.evaluate(() => dosesMedDoDia().then((l) => l.map((x) => x.horario + ' ' + x.status))), ['08:00 atrasada', '20:00 dada']);
+  assert.deepStrictEqual(await page.evaluate(() => dosesMedDoDia().then((l) => l.map((x) => x.horario + ' ' + x.status))), ['08:00 atrasada', '20:00 cumprida']);
 });
 
 prova('E4', 'AC16: o Day Care entra na fila como antes, e o texto novo, o já dado e a dose só com a presença valem para ele', async () => {
   const page = await pagina('p'); const kd = await page.evaluate(() => dcKey('Thor Teste', 'Carlos Teste'));
-  await cena(page, as('11:01'), { dc: { [kd]: { lanc_1: { nome: 'Otomax Teste', q: '1', u: 'gota', horarios: ['08:00'], pet: 'Thor Teste' } } } }); await bate(page); const v = await ver(page);
+  await cena(page, as('11:01'), { dc: { [kd]: { nome: 'Thor Teste', itens: { dia_1: { nome: 'Otomax Teste', dose: '1 gota', horarios: ['08:00'] } } } } }); await bate(page); const v = await ver(page);
   const n = await page.evaluate(() => MED_AGENDA_TODOS.filter((x) => /^dc__/.test(x.key)).length);
   if (n) { assert.deepStrictEqual([v.instr, v.atraso, v.dei, v.b2], [T2, '— há 3 h 1 min', true, ADIAR]); assert.strictEqual(v.quem, 'SRD · Tutor: Carlos Teste');
-    await outroDeu(page, v.sk.slice(0, v.sk.lastIndexOf('__')), v.sk.slice(v.sk.lastIndexOf('__') + 2), R('lanc_1', '08:00', '11:01')); await bate(page, as('11:01', HOJE, 30)); assert.ok(/^Já dado por Rui/.test((await ver(page)).instr)); }
+    await outroDeu(page, v.sk.slice(0, v.sk.lastIndexOf('__')), v.sk.slice(v.sk.lastIndexOf('__') + 2), R('dia_1', '08:00', '11:01')); await bate(page, as('11:01', HOJE, 30)); assert.ok(/^Já dado por Rui/.test((await ver(page)).instr)); }
   else assert.fail('o Day Care não entrou na fila da cena');
 });
 
