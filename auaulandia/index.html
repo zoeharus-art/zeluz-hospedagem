@@ -93105,6 +93105,42 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       return !!(base[raiz] || (/^mcr_n_/.test(raiz) && novos[raiz]));
     });
   }
+  // PURA (6.135): os remédios que ficam onde estão quando esta hospedagem sai da ficha: os que estão na lista de OUTRA hospedagem dele que
+  // vale hoje e passou pelo check-in. Pelo REGISTRO (`agendaId`, com a corrente da troca de horário), e não pelo nome: o mesmo nome em outro
+  // registro é o lançado em dobro, e deixá-lo tocando daria duas doses. O nome só vale para a linha antiga, sem registro.
+  // `de`: a ficha de ORIGEM {refKey, nome, tutor}: depois da troca, a hospedagem já aponta para a certa. Devolve {id do remédio: 1}.
+  function hospProtegidos(id, de, ag, todas, hoje){
+    var out={}, outras=Object.assign({}, todas); delete outras[id]; ag=ag||{};
+    ciValemHoje(outras, de||{}, hoje).forEach(function(x){
+      if(medEstadiaPassouCheckin(x.e)) medListaDaEstadia(x.e).forEach(function(m){
+        var reg=String(m.agendaId||''), raiz=reg?hospMcrRaiz(reg, ag):'', nome=jsNorm(String(m.nome||''));
+        var corrente=reg?medCorrenteDe(ag, reg):[];
+        Object.keys(ag).forEach(function(k){
+          if(reg?(corrente.indexOf(k)>=0 || hospMcrRaiz(k, ag)===raiz):(nome && jsNorm(String((ag[k]||{}).nome||''))===nome)) out[k]=1;
+        });
+      });
+    });
+    return out;
+  }
+  // As hospedagens dele, para a conta de cima. Sem conseguir ler, ninguém grava: o erro vai para o cartaz.
+  async function hospLerOutras(nome){
+    var t=await ciEstadiasLidas();
+    if(!t) throw Object.assign(new Error('não consegui ler as outras hospedagens de '+(nome||'este FILHOt')), {outras:true});
+    return t;
+  }
+  function hospOutrasFalhaTxt(err){ return 'Nada foi gravado: '+err.message+', para saber qual remédio continua tocando. Confira a internet e tente de novo.'; }
+  // O que o cartaz diz deles: os nomes, sem repetir, só dos que ainda tocam.
+  function hospFicamTxt(prot, ag, hoje){
+    var n=Object.keys(prot||{}).map(function(k){ return (ag||{})[k]; }).filter(function(it){ return medAgendaToca(it, hoje); }).map(function(it){ return String(it.nome||'remédio'); });
+    n=n.filter(function(x, i){ return n.indexOf(x)===i; });
+    return n.length?('Continua tocando, porque está na hospedagem de agora: '+n.join(', ')+'.'):'';
+  }
+  // PURA: os dias desta hospedagem que outra hospedagem ativa dele também cobre: «Tirar do Plantão» não mexe neles.
+  function hospDiasDeOutra(id, e, todas){
+    var h={refKey:(e||{}).refKey, nome:(e||{}).nome, tutor:(e||{}).tutor};
+    return hospDiasDoPeriodo(e).filter(function(d){ return Object.keys(todas||{}).some(function(k){ var x=todas[k]; return k!==id && !!x && ciEstadiaEhDe(x, h) && mcrAgoraNaCasa(x, d); }); });
+  }
+  function hospDiasFicamTxt(dias){ return (dias&&dias.length)?(' Outra hospedagem dele cobre '+dias.map(hospDiaBR).join(', ')+': nesses dias ele fica no Plantão.'):''; }
   // O remédio que vai para a ficha certa não cai em cima de OUTRO remédio de mesmo id que já está lá
   // (o id do "mcr_n_" é nome + dia: dois FILHOts podem ter o mesmo). O que já está lá porque esta
   // troca (ou a metade dela) o levou ("trocado_de" = a ficha de onde sai) não é choque: retomar segue.
@@ -93151,14 +93187,17 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   // O que a troca leva, lido NA HORA: os remédios do plano + os "mcr_" desta estadia que estão na
   // ficha de onde sai (vale também para a troca pela metade e para o plano gravado antes desta
   // regra) — e os choques na ficha certa.
-  async function hospMoverNaHora(pl, de, para, est){
+  // 6.135: `todas` e `id` dizem o que fica (hospProtegidos), lido na hora.
+  async function hospMoverNaHora(pl, de, para, est, id, todas){
     var ler=function(p){ return DB.ref(p).once('value').then(function(s){ return (s&&s.val)?s.val():null; }); };
     var mover=[], vis={};
     (Array.isArray((pl||{}).mover)?pl.mover:[]).forEach(function(x){ if(x&&x.id&&!vis[x.id]){ vis[x.id]=1; mover.push(x); } });
     var agAnt=(de&&de.refKey)?((await ler('auaulandia/medicacao-agenda/'+de.refKey+'/itens'))||{}):{};
-    hospMcrDaEstadia(agAnt, vis, est).forEach(function(x){ vis[x]=1; mover.push({id:x, item:agAnt[x]}); });
+    var prot=hospProtegidos(id, de, agAnt, todas, hospHojeISO());
+    mover=mover.filter(function(x){ return !prot[x.id]; });
+    hospMcrDaEstadia(agAnt, vis, est).forEach(function(x){ if(prot[x]) return; vis[x]=1; mover.push({id:x, item:agAnt[x]}); });
     var agNova=(para&&para.refKey&&mover.length)?((await ler('auaulandia/medicacao-agenda/'+para.refKey+'/itens'))||{}):{};
-    return {mover:mover, choques:hospChoques(mover, agNova, de&&de.refKey), agAnt:agAnt};
+    return {mover:mover, choques:hospChoques(mover, agNova, de&&de.refKey), agAnt:agAnt, prot:prot};
   }
   // 6.66 (AC13.2): a dose anulada (6.58, «Desfazer esta dose») não conta como dose dada na troca de ficha — nem a do remédio
   // da ficha errada dada à hóspede, nem a que vai copiada (o cartaz conta só as que valem). A cópia continua levando a anulada:
@@ -93245,9 +93284,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     };
     var conf=function(c){ c.k='c'+P.conferir.length+'_'+c.tipo; P.conferir.push(c); };
     // --- a agenda de remédios da ficha errada
-    var ag=o.agenda||{}, moverIds={}, mcrs=[];
+    var ag=o.agenda||{}, moverIds={}, mcrs=[], prot=o.protegidos||{};
     Object.keys(ag).forEach(function(id){
       var it=ag[id]||{}, nm=String(it.nome||'remédio');
+      if(prot[id]){ P.naoMexe.push(id); return; }   // 6.135: está na hospedagem de agora: fica onde está
       if(/^mcr_[tn]_/.test(id)){ mcrs.push(id); return; }   // 6.54 (MC8): decididos logo abaixo, pela raiz e pela estadia
       if(it.confirmado_em_checkin && naJ(it.confirmado_em_checkin.ts)){
         P.naoMexe.push(id);
@@ -93305,7 +93345,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if(escP==='levar') baseMcr[r]=1;
       if(escP) conf({tipo:'remedio-escolha', ficha:'ambas', itemId:pid, aba:'ps-med', escolha:escP, texto:txtEscolha(pnm, r, plc, escP)});
     });
-    var vaoMcr=hospMcrDaEstadia(ag, baseMcr, e, raizCiFora);
+    var vaoMcr=hospMcrDaEstadia(ag, baseMcr, e, raizCiFora).filter(function(id){ return !prot[id]; });
     mcrs.forEach(function(id){
       if(vaoMcr.indexOf(id)>=0){ P.mover.push({id:id, item:ag[id]||{}}); moverIds[id]=1; }
       else P.naoMexe.push(id);
@@ -93321,6 +93361,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       Object.keys(doses).sort().forEach(function(did){
         var d=doses[did]; if(!d||typeof d!=='object') return;
         var itId=String(d.itemId||String(did).replace(/_\d{2}-\d{2}$/,''));
+        if(prot[itId]) return;   // 6.135
         if(moverIds[itId]){
           if(vale(d)) P.copiarLog.push({dia:dia, doseId:did, dose:d});
           else incompletas.push(hospDiaBR(dia)+' '+(d.nome||'remédio')+(d.horario?(' das '+d.horario):''));
@@ -93742,8 +93783,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     S.passo='carregando'; S.msg=''; hospCorrRender();
     try{
       var dados=await hospLerDadosDaTroca(S.id, e, de, para);
+      var hojeT=hospHojeISO(), prot=hospProtegidos(S.id, de, dados.agenda, await hospLerOutras(de.nome), hojeT);
+      S.ficam=hospFicamTxt(prot, dados.agenda, hojeT);
       S.de=de; S.para=para; S.escolhas={};
-      S.dadosPlano={id:S.id, e:e, de:de, para:para, agenda:dados.agenda, logs:dados.logs, ficha:dados.ficha,
+      S.dadosPlano={id:S.id, e:e, de:de, para:para, protegidos:prot, agenda:dados.agenda, logs:dados.logs, ficha:dados.ficha,
         fichaNova:dados.fichaNova, auditoria:dados.auditoria, agora:hospAgora(), hoje:((typeof hospHojeISO==='function')?hospHojeISO():'')};
       S.plano=hospPlanoDaTrocaValendo(S.dadosPlano);
       S.avisoPlanilha=hospAvisoPlanilha(hospCardsDaPlanilha(e.nome), para.novo?(PELUDINHOS||[]).concat([{n:para.nome, tutor:para.tutor, raca:para.raca}]):(PELUDINHOS||[]), para);
@@ -93845,7 +93888,12 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var pre=hospTrocaPatch((s0&&s0.val)?s0.val():null, S.aberto, {tk:'conferencia', de:de, para:{refKey:para.refKey||'?'}, ts:agora});
       if(!pre.ok) return falha(pre.erro);
       // 6.54 (MC8): o remédio que vai não pode cair em cima de outro de mesmo id na ficha certa (nada salvo pela metade)
-      var nh=await hospMoverNaHora(S.plano, de, para, (s0&&s0.val)?s0.val():null);
+      var nh=await hospMoverNaHora(S.plano, de, para, (s0&&s0.val)?s0.val():null, id, await hospLerOutras(de.nome));
+      // 6.135: o check-in de hoje pode ter sido feito em outro aparelho com o cartaz aberto: o plano é refeito sem o remédio dele
+      if(S.dadosPlano && Object.keys(nh.prot).some(function(x){ return !S.dadosPlano.protegidos[x]; })){
+        S.dadosPlano.protegidos=Object.assign({}, S.dadosPlano.protegidos, nh.prot);
+        S.plano=hospPlanoDaTrocaValendo(Object.assign({}, S.dadosPlano, {escolhas:S.escolhas||{}}));
+      }
       if(nh.choques.length) return falha('Nada foi gravado: '+hospChoqueTxt(nh.choques, para)+'.');
       // C6-2 (7ª rodada): um remédio do plano saiu da ficha errada com o cartaz aberto (removido em outro
       // aparelho): a 1ª gravação não o recria na ficha certa a partir do retrato (o «Retomar» continua
@@ -93901,6 +93949,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       return {ok:true, tg:!!tg.ok};
     }catch(err){
       _logFalhaGrav('auaulandia/estadias (troca de ficha)', err);
+      if(err && err.outras) return falha(hospOutrasFalhaTxt(err));   // 6.135: antes de mexer na estadia
       return falha('Não consegui gravar a troca de ficha ('+((err&&err.message)||err)+'). Confira a internet: se a estadia já mudou, o cartaz mostra "Retomar".');
     }finally{ S.gravando=false; }
   }
@@ -93921,13 +93970,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     // hora: o plano gravado antes desta regra, ou a troca pela metade, também os leva). Choque com
     // outro remédio de mesmo id na ficha certa: para aqui, antes de mexer em qualquer agenda.
     var est=await ler('auaulandia/estadias/'+id);
-    var nh=await hospMoverNaHora(pl, de, para, est);
+    var nh=await hospMoverNaHora(pl, de, para, est, id, await hospLerOutras(de.nome));   // 6.135: as outras, pela ficha de onde ela saiu
+    var copiarLog=(Array.isArray(pl.copiarLog)?pl.copiarLog:[]).filter(function(c){ return c && !nh.prot[hospDoseItemId(c.doseId, c.dose)]; });
     if(nh.choques.length) throw new Error(hospChoqueTxt(nh.choques, para)+' (nada foi mexido nas agendas)');
     var mover=nh.mover;
     var movidos={}, ids=[]; mover.forEach(function(x){ if(x&&x.id&&!movidos[x.id]){ movidos[x.id]=1; ids.push(x.id); } });
     // os dias em que o registro de doses da ficha antiga é relido: os da estadia até hoje e os do plano
     var dias=hospDiasDaEstadia(est||{}, (typeof hospHojeISO==='function')?hospHojeISO():'');
-    (Array.isArray(pl.copiarLog)?pl.copiarLog:[]).forEach(function(c){ if(c&&c.dia&&dias.indexOf(c.dia)<0) dias.push(c.dia); });
+    copiarLog.forEach(function(c){ if(c&&c.dia&&dias.indexOf(c.dia)<0) dias.push(c.dia); });
     var lerDoses=function(){ return Promise.all(dias.map(function(d){ return ler('auaulandia/medicacao-log/'+d+'/'+de.refKey).then(function(v){ return [d, v||{}]; }); })); };
     // as doses dos remédios que mudam de ficha, num registro lido (só as completas — K15)
     var dosesMovidas=function(lidos){
@@ -93952,7 +94002,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     //    as do plano e as de uma leitura de agora. O aparelho que recarrega no 1º sinal já vê a
     //    dose dada, e o alarme não toca de novo.
     var pre=ids.length?await lerDoses():[];
-    await copiarDoses((Array.isArray(pl.copiarLog)?pl.copiarLog:[]).concat(dosesMovidas(pre)));
+    await copiarDoses(copiarLog.concat(dosesMovidas(pre)));
     // 2) a agenda nova recebe o item VIVO da antiga (o estoque de agora); o retrato do plano é
     //    só a reserva, quando o item já saiu de lá (retomar).
     for(var i=0;i<mover.length;i++){
@@ -94107,7 +94157,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       no.planilha=reg.planilha||''; no.orcamento=reg.orcamento||'';
       detalhe=(est.nome||'')+' ('+hospDiaBR(est.entrada||'')+' a '+hospDiaBR(est.saida||est.entrada||'')+') — lançada por engano — motivo: '+(reg.motivo||'')+' — '+assinado;
       texto='HOSPEDAGEM EXCLUÍDA: '+detalhe+'.'
-        +(reg.planilha==='tirar'?' Saiu do Plantão nos dias da estadia.':'')
+        +(reg.planilha==='tirar'?(' Saiu do Plantão nos dias da estadia.'+hospDiasFicamTxt(extra.diasDeOutra)):'')
         +(reg.orcamento==='cancelar'?' A reserva (orçamento) também foi cancelada.':'')
         +((reg.ficha&&reg.ficha.caso==='conferir')?' Para conferir: a comida da ficha dele, em Hóspedes de hoje.':'');
       if(reg.ficha) no.fichaComida=reg.ficha.caso;   // 6.130 (F14)
@@ -94208,7 +94258,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       var kF=String(e.refKey||''), sF=kF?await DB.ref('daycare/cadastro/'+kF+'/alim_plano').once('value'):null, pF=(sF&&sF.val)?sF.val():null;   // 6.130 (F14)
       S.fichaSai=kF?Object.assign(hospFichaDaSaida({id:S.id, e:e, ficha:{alim_plano:pF}}), {vista:pF, de:{refKey:kF, nome:e.nome||'', tutor:e.tutor||'', raca:e.raca||''}}):null;
       await hospGarantirOrcamentos();
-      S.nascidos=hospPlanoDaTroca({id:S.id, e:e, agenda:lido.agenda||{}, logs:{}, ficha:{}, auditoria:{}, de:{}, para:{}, agora:hospAgora()}).mover;
+      var outras=await hospLerOutras(e.nome), hojeE=hospHojeISO();   // 6.135: o que é da hospedagem de agora não para, e os dias dela ficam
+      S.protegidos=hospProtegidos(S.id, {refKey:e.refKey, nome:e.nome, tutor:e.tutor}, lido.agenda, outras, hojeE);
+      S.ficam=hospFicamTxt(S.protegidos, lido.agenda, hojeE); S.diasDeOutra=hospDiasDeOutra(S.id, e, outras);
+      S.nascidos=hospPlanoDaTroca({id:S.id, e:e, agenda:lido.agenda||{}, logs:{}, ficha:{}, auditoria:{}, de:{}, para:{}, agora:hospAgora(), protegidos:S.protegidos}).mover;
       // FR7 (QA A5): pela ficha; sem achado, o orçamento da mesma data e nome com OUTRO tutor — a tela diz de quem é
       var orcFicha=hospOrcamentoDaEstadia(e, {estrito:true});
       S.orcId=orcFicha||hospOrcamentoDaEstadia(e)||'';
@@ -94263,6 +94316,10 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         S.provas=pvAgora;
         return falha('Enquanto este cartaz estava aberto, apareceu prova de que o FILHOt dormiu aqui ('+pvAgora.provas[0]+'). Nada foi gravado: esta hospedagem não pode ser excluída. Use "Trocar a ficha".');
       }
+      // 6.135: as hospedagens dele, lidas de novo: o check-in de hoje pode ter sido feito com o cartaz aberto
+      var outras=await hospLerOutras(eV.nome), protAgora=hospProtegidos(id, {refKey:eV.refKey, nome:eV.nome, tutor:eV.tutor}, lido.agenda, outras, hospHojeISO());
+      S.nascidos=(S.nascidos||[]).filter(function(x){ return !protAgora[x.id]; });
+      S.diasDeOutra=hospDiasDeOutra(id, eV, outras);
       var erroTx='';
       var res=await DB.ref('auaulandia/estadias/'+id).transaction(function(cur){
         if(cur===null||cur===undefined) return null;
@@ -94275,7 +94332,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       try{ if(typeof EST_TODAS!=='undefined'&&EST_TODAS) EST_TODAS[id]=vNovo; }catch(x){} /* silencioso de propósito: o ouvinte das estadias traz de novo */
       S.e=hospLimpo(vNovo);
       // o rastro grava agora; o Telegram corre em paralelo e não segura o alarme (3ª rodada, O7)
-      var tgP=hospRastro('excluiu', id, vNovo, reg, {});
+      var tgP=hospRastro('excluiu', id, vNovo, reg, {diasDeOutra:S.diasDeOutra});
       hospEstadiaLocal(id, vNovo);
       var ext=[], fxTxt='';
       if(S.fichaSai){
@@ -94306,7 +94363,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       if((S.nascidos||[]).length) try{ if(typeof carregarAgendaMedTodos==='function') carregarAgendaMedTodos(); }catch(x){} /* silencioso de propósito: redesenho de tela */
       // a linha da planilha sai do Plantão nos dias da estadia, com o mesmo motivo
       if(pl==='tirar'){
-        var dias=hospDiasDoPeriodo(vNovo), chaves=hospChavesRemocao(vNovo, S.card), ps=[];
+        var dias=hospDiasDoPeriodo(vNovo).filter(function(d){ return S.diasDeOutra.indexOf(d)<0; }), chaves=hospChavesRemocao(vNovo, S.card), ps=[];
         dias.forEach(function(d){ chaves.forEach(function(ch){
           ps.push(DB.ref('auaulandia/removidos/'+d+'/'+ch.k).set({nome:ch.nome, tutor:ch.tutor, quem:ass.nome, ts:agora, motivo:mot,
             origem:'override', tinha_estadia:true, estadia_ate:vNovo.saida||'', exclusao_estadia:id}));
@@ -94332,6 +94389,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
       return {ok:true, tg:!!tg.ok, extras:ext};
     }catch(err){
       _logFalhaGrav('auaulandia/estadias (exclusão da hospedagem)', err);
+      if(err && err.outras) return falha(hospOutrasFalhaTxt(err));   // 6.135
       return falha('Não consegui excluir ('+((err&&err.message)||err)+'). Confira a internet e tente de novo.');
     }finally{ S.gravando=false; }
   }
@@ -94601,6 +94659,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         vai.push(hospRemedioQueVaiTxt(m.item)+(n?(' e '+hospPl(n, 'dose já dada, copiada', 'doses já dadas, copiadas')):''));
       });
       Object.keys(pl.fichaLevar||{}).forEach(function(c){ vai.push(HOSP_CAMPO_ROTULO[c]||c); });
+      if(S.ficam) h+='<div style="margin-top:12px;font-weight:800">'+esc(S.ficam)+'</div>';
       if(vai.length) h+='<div style="margin-top:12px;font-weight:800">Vai para a ficha certa</div><ul style="margin:4px 0 0 18px;padding:0">'+vai.map(function(t){ return '<li>'+esc(t)+'</li>'; }).join('')+'</ul>';
       if((pl.fichaTirar||[]).length) h+='<div style="margin-top:12px;font-weight:800">Sai da ficha de '+esc(rDe)+' (estava vazio antes do check-in)</div><ul style="margin:4px 0 0 18px;padding:0">'
         +pl.fichaTirar.map(function(c){ return '<li>'+esc(HOSP_CAMPO_ROTULO[c]||c)+'</li>'; }).join('')+'</ul>';
@@ -94626,6 +94685,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           +'<div style="font-size:14.5px;font-weight:600;margin-top:4px">Ela sai do Plantão, da Conferência, do Check-out, da chamada do Day Care, da contagem de check-in e do acerto. Fica em "Já saíram — histórico" com o selo EXCLUÍDA, o motivo e quem assinou. Nada é apagado.</div>';
         if(e.valor_cent) h+='<div style="margin-top:8px;font-weight:700">Pernoite com valor: '+esc(fmtCent(Number(e.valor_cent)||0))+'. A noite sai do relatório de pernoites'+(String(e.origem||'')==='daycare-pernoite'?'; a fila da pernoite do Day Care não reabre sozinha':'')+'.</div>';
         if((S.nascidos||[]).length) h+='<div style="margin-top:8px;font-size:14.5px;font-weight:600">O alarme destes remédios, lançados nesta hospedagem (no check-in ou depois), para (nada é apagado): '+esc(S.nascidos.map(function(x){ return (x.item&&x.item.nome)||'remédio'; }).filter(function(n, i, a){ return a.indexOf(n)===i; }).join(', '))+'.</div>';
+        if(S.ficam) h+='<div style="margin-top:8px;font-size:14.5px;font-weight:800">'+esc(S.ficam)+'</div>';
         if(S.fichaSai) h+='<div style="margin-top:8px;font-size:14.5px;font-weight:600">'+esc(hospFichaSaiTexto(S.fichaSai))+'</div>';
         var radio=function(nome, val, txt){ return '<label style="display:flex;gap:8px;align-items:flex-start;margin-top:8px;font-size:14.5px;font-weight:600"><input type="radio" name="'+nome+'" value="'+val+'"'+(S['esc_'+nome]===val?' checked':'')+' style="width:20px;height:20px;flex:0 0 auto"> '+esc(txt)+'</label>'; };
         var dTodos=hospDiasDoPeriodo(e);
@@ -94634,7 +94694,8 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
           +(S.card?(radio('hospCorrPl','tirar','Tirar '+(e.nome||'')+' do Plantão nos dias desta estadia ('+perTxt+'), com o mesmo motivo')
                    +radio('hospCorrPl','manter','Deixar no Plantão (se '+(e.nome||'')+' está aqui de verdade, o caso é trocar a ficha)'))
                  :('<div style="font-size:14.5px;font-weight:600">Não achei '+esc(e.nome||'')+' na planilha de hoje.</div>'
-                   +radio('hospCorrPl','tirar','Tirar do Plantão nos dias desta estadia ('+perTxt+') mesmo assim, se a linha aparecer')));
+                   +radio('hospCorrPl','tirar','Tirar do Plantão nos dias desta estadia ('+perTxt+') mesmo assim, se a linha aparecer')))
+          +((S.diasDeOutra||[]).length?('<div style="margin-top:8px;font-size:14.5px;font-weight:800">'+esc(hospDiasFicamTxt(S.diasDeOutra).trim())+'</div>'):'');
         if(S.orcId){
           var o=(ORC_LISTA_CACHE||{})[S.orcId]||{};
           var oPet=(o.pets||[]).filter(function(p){ return p && jsNorm(p.nome||'')===jsNorm(e.nome||''); })[0]||{};
@@ -94659,7 +94720,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
         h+=hospCorrBotao('Reemitir a ficha em PDF', 'hospReemitirDaCorrecao()', '#234D67');
       } else {
         h+='<div style="font-weight:800;color:#1E8449">Pronto: a hospedagem de '+esc(e.nome||'')+' foi excluída. Ela fica no histórico como EXCLUÍDA.</div>'
-          +(R.planilha==='tirar'?'<div style="margin-top:6px;font-weight:600">Saiu do Plantão nos dias da estadia.</div>':'')
+          +(R.planilha==='tirar'?'<div style="margin-top:6px;font-weight:600">Saiu do Plantão nos dias da estadia.'+esc(hospDiasFicamTxt(S.diasDeOutra))+'</div>':'')
           +(R.orcamento==='cancelar'?'<div style="margin-top:6px;font-weight:600">A reserva (orçamento) também foi cancelada.</div>':'')
           +(R.ficha?('<div style="margin-top:6px;font-weight:600">'+esc(R.ficha)+'</div>'):'');
         (R.extras||[]).forEach(function(t){ h+='<div style="margin-top:6px;font-weight:800;color:#B3261E">Atenção: '+esc(t)+'.</div>'; });
