@@ -37270,7 +37270,7 @@ return { criar };
             botao:'Confirmar — tirar '+nome+' do Plantão de hoje'+(est?(ate?(' (está hospedado até '+ate+')'):' (está hospedado)'):''),
             botaoNao:'Não tirar — deixar '+nome+' na lista',
             aoCancelar:function(){ try{ clearTimeout(btn._armT); btn.dataset.armed=''; btn.dataset.motivo=''; btn.textContent=btn.dataset.label||'✕'; btn.title='Remover do Plantão de hoje'; btn.style.background=''; }catch(e){} /* silencioso de propósito: guarda defensiva — falhar aqui não pode interromper quem chamou */ },
-            fn:function(v){ btn.dataset.motivo=v; removerHospedeCard(i, btn); } });
+            fn:function(v){ btn.dataset.motivo=v; removerHospedeCard(hospedes.findIndex(function(x){ return hospRemKey(x)===hospRemKey(h); }), btn); } });   // 6.146 (2ª parte): a lista se refaz com o cartaz aberto, e o lugar dele muda
       }
       return;
     }
