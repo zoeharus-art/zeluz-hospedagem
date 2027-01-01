@@ -60008,6 +60008,9 @@ provaAsync('6.87 P27 (AC4.2, AC4.5, guarda) — o texto fica idêntico, letra po
   //    lança à mão no Plantão, quem trabalha no Plantão e quem confere); a 6.87 não mexe na PERM (a mesma da 73af013, conferida também
   //    pelo número de capacidades).
   FIX.faltaDormiuAqui = '369fe5802dadaf74';
+  // 6.146: a _cfIndexarEstadias junta as hospedagens de cada FILHOt e deixa a escolha com a hospEstadiaDoDia (quem cobre o dia vem antes da
+  // gravada por último). Antes, uma reserva gravada depois virava a única do índice, e quem estava na casa ficava com a comida dela.
+  FIX._cfIndexarEstadias = '00531420e908a0e9';
   const agora = {}; Object.keys(FIX).forEach((n) => { agora[n] = h(String(runN('String(' + n + ')'))); });
   igual([Object.keys(FIX).length, agora], [32, FIX], 'as 32 funções da tabela');
   const prot = runN("Object.getOwnPropertyNames(globalThis).filter(function(k){ return typeof globalThis[k]==='function' && (/^(ck|ckt|pt)/.test(k) || k==='pendAvisarChegada'); }).sort()");
