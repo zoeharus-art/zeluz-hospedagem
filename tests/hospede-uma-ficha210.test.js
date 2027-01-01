@@ -1136,9 +1136,9 @@ prova('AC14', 'AC14 (parte do arquivo): a área protegida igual ao master f6de1c
   const a = html.indexOf('\n  function pendAvisarChegada(') + 1 || html.indexOf('\n  async function pendAvisarChegada(') + 1; assert.strictEqual(sha(html.slice(a, html.indexOf('\n  }\n', a) + 4)), 'fe2bf78d579085f7');
   const m = html.indexOf('\n  function medDiffAcao(') + 1; assert.strictEqual(sha(html.slice(m, html.indexOf('\n  }\n', m) + 4)), '700d1ca00fb64e98');
 }, false);
-prova('AC19', 'AC19: a versão 2026-12-30-01 no app e no `?v=` de hospedes-atividades.js (o módulo mexido chega novo ao aparelho)', () => {
-  assert.ok(html.includes("const APP_VERSAO='2026-12-30-01';"), 'a versão do app'); assert.strictEqual(html.split('2026-12-30-01').length - 1, 20, 'os 19 lugares de sempre e o módulo');
-  assert.ok(html.includes('<script src="hospedes-atividades.js?v=2026-12-30-01"></script>')); assert.ok(!html.includes('2026-12-23-01'), 'nada da versão anterior');
+prova('AC19', 'AC19: a versão 2027-01-02-01 no app e no `?v=` de hospedes-atividades.js (o módulo mexido chega novo ao aparelho)', () => {
+  assert.ok(html.includes("const APP_VERSAO='2027-01-02-01';"), 'a versão do app'); assert.strictEqual(html.split('2027-01-02-01').length - 1, 20, 'os 19 lugares de sempre e o módulo');
+  assert.ok(html.includes('<script src="hospedes-atividades.js?v=2027-01-02-01"></script>')); assert.ok(!html.includes('2026-12-23-01'), 'nada da versão anterior');
 }, false);
 
 // ================================================================== rodar
