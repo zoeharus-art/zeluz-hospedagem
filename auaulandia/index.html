@@ -36780,6 +36780,7 @@ return { criar };
   function dataKeyAtual(){ const p=x=>String(x).padStart(2,'0'); const d=selectedDate; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
   function carregarManuais(){
     if(!DB) return;
+    try{ if(CF_ESTADIAS_LIDO && CF_DIA && CF_DIA!==zHojeISO()) _cfIndexarEstadias(Object.assign({}, EST_TODAS)); }catch(e){} /* silencioso de propósito: o ouvinte refaz o índice */
     const p=x=>String(x).padStart(2,'0'); const keyDe=d=>d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
     const hojeK=dataKeyAtual();
     const vesp=new Date(selectedDate); vesp.setDate(vesp.getDate()-1); const vespK=keyDe(vesp);
@@ -36846,9 +36847,10 @@ return { criar };
       // 6.53 (4ª rodada, QA R3): a mais recente entre as NÃO canceladas — a hospedagem excluída
       // (lançada em dobro) não esconde a verdadeira do mesmo FILHOt; a cancelada só vale sozinha.
       var maisRecente={};
-      Object.values(r[1]||{}).forEach(function(e){ if(!e||!e.nome) return; var kk=((e.refKey||(e.nome+'__'+(e.tutor||'')))+'').toLowerCase(); if(hospEstadiaGanha(e, maisRecente[kk])) maisRecente[kk]=e; });
+      Object.keys(r[1]||{}).forEach(function(id){ var e=r[1][id]; if(!e||!e.nome) return; var kk=((e.refKey||(e.nome+'__'+(e.tutor||'')))+'').toLowerCase(); (maisRecente[kk]=maisRecente[kk]||[]).push({id:id, e:e}); });
       var hojeISOk=dataKeyAtual();
-      Object.values(maisRecente).forEach(function(e){
+      Object.values(maisRecente).forEach(function(L){
+        var e=hospEstadiaDoDia(L, hojeISOk).e;
         if((e.status||'ativa')!=='ativa') return; // check-out feito → sai do plantão
         var ent=e.entrada||'', sai=e.saida||'';
         if(ent && hojeISOk < ent) return;         // ainda não chegou
@@ -92190,6 +92192,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   var cfEstadia=null;   // objeto da estadia carregado do Firebase
   var cfConf=null;      // objeto "conferencia" em edição (espelho local do que já foi salvo)
 
+  var CF_DIA='';                // o dia em que o índice foi feito
   var CF_ESTADIAS_LIDO=false;   // o aviso de "sem check-in" espera por esta bandeira
   function _cfIndexarEstadias(v){
     CF_ESTADIAS_LIDO=true;
@@ -92199,12 +92202,12 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     Promise.resolve().then(function(){ var tela=document.getElementById("v-daycare"); if(tela&&tela.classList.contains("active")&&typeof dcRedesenharAtividade==="function") dcRedesenharAtividade(); }).catch(function(e){ if(typeof _logLeituraFalhou==="function") _logLeituraFalhou("hóspedes nas atividades",e); });
     if(typeof histCiReceberEstadias==='function') histCiReceberEstadias(EST_TODAS);
     try{ var vh=document.getElementById('v-hospedes'); if(vh&&vh.classList.contains('active')&&typeof renderHospedesAba==='function') renderHospedesAba(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
+    CF_DIA=zHojeISO(); var porFilhot={};
     Object.keys(v||{}).forEach(function(id){
       var e=v[id]||{}; var k=e.refKey; if(!k) return;
-      var atual=CF_ESTADIAS[k];
-      // 6.53 (4ª rodada, QA R3): a mais recente entre as NÃO canceladas (hospEstadiaGanha).
-      if(hospEstadiaGanha(e, atual&&atual.e)) CF_ESTADIAS[k]={id:id,e:e};
+      (porFilhot[k]=porFilhot[k]||[]).push({id:id,e:e});
     });
+    Object.keys(porFilhot).forEach(function(k){ CF_ESTADIAS[k]=hospEstadiaDoDia(porFilhot[k], CF_DIA); });
     try{ if(typeof atualizarBadgeConferencia==='function') atualizarBadgeConferencia(); }catch(e){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
     // Redesenho checkout após leitura: somente lista visível, nunca a ficha em edição.
     try{ var vc=document.getElementById('v-checkout'), cl=document.getElementById('co-lista'); if(vc&&vc.classList.contains('active')&&cl&&cl.style.display!=='none'&&typeof coRenderLista==='function') coRenderLista(); }catch(e){} /* silencioso de propósito: redesenho de tela */
@@ -95652,6 +95655,21 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     if(vale(e)!==vale(atual)) return vale(e);
     return (Number(e._ts)||0)>(Number(atual._ts)||0);
   }
+  // 6.146 — PURA: das hospedagens de UM FILHOt (L: [{id, e}]), a que vale no dia `hoje`. Primeiro quem cobre o dia; só depois a mais recente.
+  function hospEstadiaDoDia(L, hoje){
+    var ts=function(x){ return Number(x.e._ts)||0; }, en=function(x){ return String(x.e.entrada||''); }, st=function(x){ return String(x.e.status||'ativa'); };
+    var ultima=function(M){ return M.reduce(function(a, x){ return hospEstadiaGanha(x.e, a&&a.e)?x:a; }, null); };
+    // a saída registrada em outra tira esta, menos a criada, ou com o formulário do check-in salvo, depois do check-out; a baixa na que não teve check-in não tira a que teve
+    var foi=function(x){ return st(x)==='ativa' && L.some(function(y){
+      if(!/^(finalizada|encerrada)$/.test(st(y)) || (medEstadiaFimDia(y.e)||'9')<en(x)) return false;
+      if(st(y)==='finalizada'){ if((Number((y.e.checkout||{}).ts)||Infinity)<Math.max(hospCriadaEm(x.id, x.e), Number((x.e.checkinFeito||{}).ts)||0)) return false; if(en(x)<=en(y)) return true; }
+      else if(!y.e.saida_antecipada && medEstadiaPassouCheckin(x.e) && !medEstadiaPassouCheckin(y.e)) return false;
+      return ts(y)>=ts(x) && (hospSaidaCombinada(y.e)||'9')>en(x); }); };
+    var V=L.filter(function(x){ return !foi(x); }), cobre=function(x){ return mcrAgoraNaCasa(x.e, hoje); };
+    // a aberta sem data de saída não vale se outra ativa começou depois dela e cobre o dia, ou foi gravada depois (a antiga esquecida)
+    var velha=function(x){ return !x.e.saida && V.some(function(y){ return st(y)==='ativa' && en(y)>en(x) && en(y)<=hoje && (cobre(y) || ts(y)>=ts(x)); }); };
+    return ultima(V.filter(function(x){ return cobre(x) && !velha(x); })) || ultima(V.filter(function(x){ return st(x)==='ativa' && x.e.saida===addDiasISO(hoje, -1); })) || ultima(V);
+  }
   function cfPendente(h){
     var k=(typeof medAgendaKey==='function')?medAgendaKey(h):''; var reg=k?CF_ESTADIAS[k]:null; if(!reg) return null;
     var c=reg.e.conferencia||{};
@@ -98330,6 +98348,13 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function coSanfonaHTML(id, titulo, sub, corpo, aberta){
     return prevSecHTML('saida-'+(coModo==='conferencia'?'rec':'mon')+'-'+id, titulo, '', (sub?'<div class="prev-sec-sub">'+sub+'</div>':'')+corpo, false, aberta);
   }
+  // 6.146: o Check-out de quem tem a hospedagem emendada em outra, gravada depois, continua abrindo a outra (a saída é a dela).
+  function coEstadiaDe(rk){
+    var r=CF_ESTADIAS[rk]; if(!r || (r.e.status||'ativa')!=='ativa' || !r.e.saida) return r;
+    Object.keys(EST_TODAS).forEach(function(id){ var e=EST_TODAS[id]||{};
+      if(e.refKey===rk && (e.status||'ativa')==='ativa' && e.entrada>hojeISO() && e.entrada<=r.e.saida && (!e.saida || e.saida>r.e.saida) && hospEstadiaGanha(e, r.e)) r={id:id, e:e}; });
+    return r;
+  }
   function coRenderLista(){
     var el=document.getElementById('coGrid'); if(!el) return;
     // Não trate uma fonte ainda pendente como ausência de saídas; o ouvinte de estadias redesenha ao concluir.
@@ -98338,7 +98363,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     }
     // Fora do check-out ficam somente moradores da casa. Pernoites formais usam a mesma
     // estadia com ID real e seguem as mesmas etapas de saída.
-    var todas=Object.keys(CF_ESTADIAS||{}).map(function(rk){ return {rk:rk, e:(CF_ESTADIAS[rk]&&CF_ESTADIAS[rk].e)||{}, id:(CF_ESTADIAS[rk]&&CF_ESTADIAS[rk].id)||''}; })
+    var todas=Object.keys(CF_ESTADIAS||{}).map(function(rk){ var r=coEstadiaDe(rk); return {rk:rk, e:(r&&r.e)||{}, id:(r&&r.id)||''}; })
       .filter(function(o){ return (o.e.status||'ativa')==='ativa'; })
       .filter(function(o){ return !ehMoradorDaCasa(o.e.nome,o.rk); })
       .sort(function(a,b){ return jsNorm(a.e.nome||'').localeCompare(jsNorm(b.e.nome||'')); });
@@ -98416,7 +98441,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var r=document.body.dataset.role||''; return r==='consultora'||r==='gestao'||r==='supervisor'||r==='diretoria'; }
   function coEtapaDe(e){ return (e&&e.checkout_etapa1&&e.checkout_etapa1.ts)?2:1; }
   function coAbrirFicha(rk){ CO_FALTOU={};
-    var reg=CF_ESTADIAS[rk]; if(!reg) return; coEstadiaId=reg.id; coEstadia=reg.e||{}; coHosp={nome:coEstadia.nome,tutor:coEstadia.tutor,raca:coEstadia.raca}; coConf={};
+    var reg=coEstadiaDe(rk); if(!reg) return; coEstadiaId=reg.id; coEstadia=reg.e||{}; coHosp={nome:coEstadia.nome,tutor:coEstadia.tutor,raca:coEstadia.raca}; coConf={};
     // Retoma o que o monitor já marcou na etapa 1 — a recepção não remarca tudo do zero.
     try{ if(coEstadia.checkout_etapa1&&coEstadia.checkout_etapa1.conferido) coConf=Object.assign({},coEstadia.checkout_etapa1.conferido); else coConf=coConferidoDaReaberta(coEstadia)||coConf; }catch(e){} /* silencioso de propósito: guarda defensiva — falhar aqui não pode interromper quem chamou */   // 6.67 (AC11.3): a bolsa reaberta volta com as marcas de antes
     document.getElementById('co-lista').style.display='none'; document.getElementById('co-ficha').style.display='block';
