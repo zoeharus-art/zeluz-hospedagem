@@ -36780,7 +36780,7 @@ return { criar };
   function dataKeyAtual(){ const p=x=>String(x).padStart(2,'0'); const d=selectedDate; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
   function carregarManuais(){
     if(!DB) return;
-    try{ if(CF_ESTADIAS_LIDO && CF_DIA && CF_DIA!==zHojeISO()) _cfIndexarEstadias(Object.assign({}, EST_TODAS)); }catch(e){} /* silencioso de propósito: o ouvinte refaz o índice */
+    try{ if(CF_ESTADIAS_LIDO && CF_DIA && CF_DIA!==zHojeISO()){ MCR_ALARME_SIG=null; _cfIndexarEstadias(Object.assign({}, EST_TODAS)); } }catch(e){} /* silencioso de propósito: o ouvinte refaz o índice. Sem a assinatura, a fila do alarme não se refaz aqui, com a lista pela metade: ela se refaz no fim desta leitura */
     const p=x=>String(x).padStart(2,'0'); const keyDe=d=>d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate());
     const hojeK=dataKeyAtual();
     const vesp=new Date(selectedDate); vesp.setDate(vesp.getDate()-1); const vespK=keyDe(vesp);
