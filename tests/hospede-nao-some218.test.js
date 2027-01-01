@@ -774,6 +774,14 @@ prova('AC13', 'o app aberto na virada, sem ninguém gravar: a comida e a ficha p
   assert.ok((await noPlantao(P)).card.includes('JANTAR: 50 gramas'), 'às 23:58, a de agora'); await x.c.ate(as('00:03', AMANHA));
   const v = await noPlantao(P); assert.strictEqual(v.dia, AMANHA, 'a tela passou para o dia novo'); assert.deepStrictEqual(v.lista, [BIA.n]); assert.ok(v.card.includes('JANTAR: 999 gramas'), 'às 00:03: ' + v.card); assert.strictEqual(await indice(P), SEGUE); semErros(x);
 });
+// o índice refeito na virada não pode refazer também a fila do alarme: nessa hora a lista de hóspedes ainda é só a planilha do dia
+for (const [como, porta] of [['presa', 'calar'], ['recusada', 'negar']]) prova('AC13-' + como, 'a virada com a leitura dos lançamentos do dia ' + como + ': o remédio das 00:30 de quem está na casa, fora da planilha, toca como antes', async () => {
+  const de = { [PRIMEIRA]: deAgora({ entrada: ONTEM, _ts: as('10:00', ONTEM) }) }; de[PRIMEIRA].medicacao[0].horarios = ['00:30'];
+  const x = await cena(de, { desde: HOJE }); x.c.S.gravar('auaulandia/medicacao-agenda/' + K + '/itens/' + REM + '/horarios', ['00:30']); x.c.S.gravar('auaulandia/medicacao-log/' + HOJE + '/' + K + '/' + REM + '_00-30', { itemId: REM, horario: '00:30', quem: 'Rui Plantão Teste', ts: as('00:30'), hora: '00:30', dia: HOJE, pelo_alarme: true });
+  const P = await x.plantao('23:50'); await x.c.ate(as('23:58')); x.c.S.aparelho('PLANTAO')[porta].push('auaulandia/manuais'); await x.c.ate(as('00:01', AMANHA));
+  await P.p.waitForFunction((d) => HOSP_ULT_BOM && HOSP_ULT_BOM.dia === d, AMANHA, { timeout: 20000, polling: 50 }); await x.c.ate(as('00:05', AMANHA)); await x.c.ate(as('00:31', AMANHA)); const v = await noPlantao(P);
+  assert.deepStrictEqual([v.dia, v.toca, v.som], [AMANHA, '00:30', true], 'às 00:31: o dia da tela, o alarme e o som'); semErros(x);
+});
 for (const [id, ts] of [['AC14-depois', '07:05'], ['AC14-antes', '06:00']]) prova(id, 'o Plantão aberto no dia em que a reserva começa (02/01), gravada ' + id.slice(5) + ' da de agora: a lista usa a hospedagem daquele dia', async () => {
   const x = await cena({ [AGORA]: deAgora({ saida: '2027-01-01' }), [FUTURA]: futura({ entrada: '2027-01-02', saida: '2027-01-04', _ts: as(ts) }) }), P = await x.plantao('07:20');
   for (let i = 0; i < 3; i += 1) { await tocar(P, '›', '.datenav'); await x.c.anda(P, 2000, 500); }
