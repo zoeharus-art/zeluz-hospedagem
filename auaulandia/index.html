@@ -8757,6 +8757,10 @@ return { criar };
       // 29/out/2026 — economia (Etapa 1): este ouvinte só avisa «mudou» (não usa o dado). Antes ouvia o
       // nó inteiro, com todos os dias; depois, só os últimos 8 (a lista lê 7 noites para trás).
       zDesdeDias(DB.ref('auaulandia/manuais'), 8).on('value', ()=>{ try{ const ls=document.getElementById('loginScreen'); if(ls && ls.style.display==='none' && typeof hospRecarregarAgendar==='function') hospRecarregarAgendar(); }catch(e){} /* silencioso de propósito: função opcional, pode não existir nesta tela */ });
+      // 6.146 (2ª parte): tirado do Plantão ou devolvido, e a pernoite lançada ou cancelada, em outro aparelho.
+      ['auaulandia/removidos','daycare/pernoites'].forEach(function(p){ var ult=null; zDesdeDias(DB.ref(p), 1).on('value', function(s){
+        var v=s.val()||{}, d=dataKeyAtual(), a=JSON.stringify([v[addDiasISO(d,-1)], v[d]]); if(a!==ult){ ult=a; hospListaPedir(); }   // só os dois dias que a lista lê
+      }); });
       // Onda 2 — avisos de estoque de medicação (Recepção), em tempo real em todos os aparelhos.
       DB.ref('auaulandia/avisos-estoque').on('value', s=>{ AVISOS_ESTOQUE_CACHE=s.val()||{};
         try{ vaiFaltarRender(); vaiFaltarLigarRelogio(); }catch(e){} /* silencioso de propósito: a faixa VAI FALTAR é aviso — falhar não pode derrubar o ouvinte */
@@ -8801,7 +8805,7 @@ return { criar };
       });
       // Onda 4 — Conferência Check-in (Wandela). Índice vivo das estadias por refKey (a mais
       // recente de cada hóspede), pra badge no menu e pra lista de quem ainda falta conferir.
-      zMapaVivo('auaulandia/estadias','_est', v=>{ if(typeof _cfIndexarEstadias==='function') _cfIndexarEstadias(Object.assign({},v)); });
+      zMapaVivo('auaulandia/estadias','_est', v=>{ if(typeof _cfIndexarEstadias==='function') _cfIndexarEstadias(Object.assign({},v)); hospListaConferir(); });
       // Onda 4 — avisos de ração (Recepção), em tempo real em todos os aparelhos.
       DB.ref('auaulandia/avisos-racao').on('value', s=>{ AVISOS_RACAO_CACHE=s.val()||{};
         try{ vaiFaltarRender(); vaiFaltarLigarRelogio(); }catch(e){} /* silencioso de propósito: a faixa VAI FALTAR é aviso — falhar não pode derrubar o ouvinte */
@@ -36660,7 +36664,7 @@ return { criar };
   }
   async function carregarHospedes(){
     try{
-      const table=await fetchSheet(TAB_HOSP);
+      const table=await fetchSheet(TAB_HOSP), antes=hospedes;
       const rows=table.rows||[]; const p=x=>String(x).padStart(2,'0');
       function listaDe(dt){ const alvo=`${dt.getFullYear()}-${p(dt.getMonth()+1)}-${p(dt.getDate())}`;
         for(const r of rows){ const c=r.c||[]; const d=cellDate(c[0]); if(d && `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`===alvo){
@@ -36712,7 +36716,8 @@ return { criar };
       // Planilha respondeu: o freio do redisparo volta ao normal e o retrato fica guardado
       // (lista vazia também é retrato válido — dia sem ninguém é informação, não falha).
       HOSP_RECAR_MIN=5000; _planErrN=0;
-      try{ HOSP_ULT_BOM={dia:dataKeyAtual(), lista:hospedes.slice(), quando:Date.now()}; }catch(e2){} /* silencioso de propósito: guarda defensiva — falhar aqui não pode interromper quem chamou */
+      try{ HOSP_ULT_BOM={dia:dataKeyAtual(), lista:hospedes.map(function(h){ return Object.assign({}, h); }), quando:Date.now()}; }catch(e2){} /* silencioso de propósito: guarda defensiva — falhar aqui não pode interromper quem chamou */
+      if(HOSP_LISTA_SIG.slice(0,10)===dataKeyAtual()) hospedes=antes; else HOSP_LISTA_SIG='';   // 6.146 (2ª parte): a lista inteira deste dia fica na tela até carregarManuais trocar por outra inteira
       renderHosp(); carregarManuais(); if(typeof carregarPainelGestora==='function') carregarPainelGestora();
       if(typeof carregarRiscoNaoComer==='function') carregarRiscoNaoComer();
     }catch(e){
@@ -36729,7 +36734,7 @@ return { criar };
       }
       // O último retrato bom do MESMO dia vale mais que uma tela mentindo ausência: quem
       // está na casa não muda porque o gviz engasgou. O aviso de falha continua na tela.
-      if(HOSP_ULT_BOM && HOSP_ULT_BOM.dia===dataKeyAtual() && Array.isArray(HOSP_ULT_BOM.lista)){
+      if(HOSP_ULT_BOM && HOSP_ULT_BOM.dia===dataKeyAtual() && HOSP_LISTA_SIG.slice(0,10)!==dataKeyAtual() && Array.isArray(HOSP_ULT_BOM.lista)){
         hospedes=HOSP_ULT_BOM.lista.slice();
       }
       try{ renderHosp(); }catch(x){} /* silencioso de propósito: redesenho de tela — falhar não pode derrubar quem chamou */
@@ -36778,6 +36783,23 @@ return { criar };
     return {nome:n, tutor:t, raca:'', refKey:'', hospede:false};
   }
   function dataKeyAtual(){ const p=x=>String(x).padStart(2,'0'); const d=selectedDate; return d.getFullYear()+'-'+p(d.getMonth()+1)+'-'+p(d.getDate()); }
+  // 6.146 (2ª parte) — PURA: quem as hospedagens põem no Plantão no dia. A lista (carregarManuais) e a assinatura dela saem daqui.
+  function hospDasEstadias(todas, dia){
+    // 6.53 (4ª rodada, QA R3): entre as NÃO canceladas — a hospedagem excluída não esconde a verdadeira do mesmo FILHOt.
+    var maisRecente={};
+    Object.keys(todas||{}).forEach(function(id){ var e=todas[id]; if(!e||!e.nome) return; var kk=((e.refKey||(e.nome+'__'+(e.tutor||'')))+'').toLowerCase(); (maisRecente[kk]=maisRecente[kk]||[]).push({id:id, e:e}); });
+    // check-out feito, ainda não chegou ou já passou a saída prevista: fora
+    return Object.values(maisRecente).map(function(L){ return hospEstadiaDoDia(L, dia).e; }).filter(function(e){ return (e.status||'ativa')==='ativa' && !(e.entrada && dia<e.entrada) && !(e.saida && dia>e.saida); });
+  }
+  // O Plantão aberto recebe quem entrou ou saiu em OUTRO aparelho: o ouvinte das hospedagens (que já existe) chama hospListaConferir a cada
+  // gravação, e a lista só se refaz quando muda QUEM está na casa. Agrupado em 2 s; não relê a planilha nem o nó das hospedagens.
+  var HOSP_LISTA_SIG='', __hospListaT=null;
+  function hospListaSig(todas){ var dia=dataKeyAtual(); return dia+JSON.stringify(hospDasEstadias(todas, dia).map(function(e){ return [e.refKey||'', e.nome, e.tutor||'', e.saida===dia]; }).sort()); }
+  function hospListaPedir(){
+    if(!HOSP_LISTA_SIG || __hospListaT) return;   // antes da 1ª lista pronta, quem a monta é a abertura do app
+    __hospListaT=setTimeout(function(){ __hospListaT=null; carregarManuais(); }, 2000);
+  }
+  function hospListaConferir(){ if(HOSP_LISTA_SIG.slice(0,10)===dataKeyAtual() && hospListaSig(EST_TODAS)!==HOSP_LISTA_SIG) hospListaPedir(); }
   function carregarManuais(){
     if(!DB) return;
     try{ if(CF_ESTADIAS_LIDO && CF_DIA && CF_DIA!==zHojeISO()){ MCR_ALARME_SIG=null; _cfIndexarEstadias(Object.assign({}, EST_TODAS)); } }catch(e){} /* silencioso de propósito: o ouvinte refaz o índice. Sem a assinatura, a fila do alarme não se refaz aqui, com a lista pela metade: ela se refaz no fim desta leitura */
@@ -36835,6 +36857,9 @@ return { criar };
         return DB.ref('daycare/pernoites/'+d).once('value').then(function(s){ return {dia:d, v:s.val()||{}}; });
       }))
     ]).then(function(r){
+      if(hojeK!==dataKeyAtual()) return;       // a tela mudou de dia no meio: vale a carga do dia novo
+      // 6.146 (2ª parte): de uma vez só, a planilha do dia (sem ela, os nomes dela que já estão na tela) e, por cima, o que vale agora
+      hospedes=(HOSP_ULT_BOM && HOSP_ULT_BOM.dia===hojeK)?HOSP_ULT_BOM.lista.map(function(h){ return Object.assign({}, h); }):hospedes.filter(function(h){ return h.hospede===undefined; });
       (r[0]||[]).forEach(function(o){
         Object.keys(o.v||{}).forEach(function(k){
           const m=o.v[k]; const j=pernJanela(m,o.dia);
@@ -36843,18 +36868,7 @@ return { criar };
           add(m, j.saida, o.dia, k);
         });
       });
-      // Só a estadia mais recente de cada FILHOt (evita reaparecer estadias antigas do mesmo pet)
-      // 6.53 (4ª rodada, QA R3): a mais recente entre as NÃO canceladas — a hospedagem excluída
-      // (lançada em dobro) não esconde a verdadeira do mesmo FILHOt; a cancelada só vale sozinha.
-      var maisRecente={};
-      Object.keys(r[1]||{}).forEach(function(id){ var e=r[1][id]; if(!e||!e.nome) return; var kk=((e.refKey||(e.nome+'__'+(e.tutor||'')))+'').toLowerCase(); (maisRecente[kk]=maisRecente[kk]||[]).push({id:id, e:e}); });
-      var hojeISOk=dataKeyAtual();
-      Object.values(maisRecente).forEach(function(L){
-        var e=hospEstadiaDoDia(L, hojeISOk).e;
-        if((e.status||'ativa')!=='ativa') return; // check-out feito → sai do plantão
-        var ent=e.entrada||'', sai=e.saida||'';
-        if(ent && hojeISOk < ent) return;         // ainda não chegou
-        if(sai && hojeISOk > sai) return;          // já passou a saída prevista
+      hospDasEstadias(r[1], hojeK).forEach(function(e){
         // Anti-duplicação: se o FILHOt JÁ está no Plantão (planilha/manuais/outra estadia),
         // não adiciona de novo (evita Zeus aparecendo 2x). A régua é nome + TUTOR — nunca
         // o nome sozinho (Adriana, 22/ago/2026: "nome sozinho não identifica ninguém").
@@ -36862,7 +36876,7 @@ return { criar };
         // com a comparação por nome, qualquer Maya na planilha do dia engolia, calada, a
         // hóspede Maya que fez check-in — e ela desaparecia de "Hóspedes de hoje".
         if(hospedes.some(function(h){ return hospMesmoFilhot(h, e); })) return;
-        add({nome:e.nome, tutor:e.tutor||'', raca:e.raca||'', refKey:e.refKey||'', hospede:true}, (sai&&hojeISOk===sai), '', '');
+        add({nome:e.nome, tutor:e.tutor||'', raca:e.raca||'', refKey:e.refKey||'', hospede:true}, e.saida===hojeK, '', '');
       });
       // As pernoites lançadas que ainda esperam o check-in (27/nov/2026).
       (r[3]||[]).forEach(function(o){
@@ -36882,6 +36896,7 @@ return { criar };
       }
       hospAvisoFalha('');                       // deu certo: tira qualquer aviso anterior
       __hospTentativas=0;
+      HOSP_LISTA_SIG=hospListaSig(r[1]);
       renderHosp();
       if(typeof carregarAgendaMedTodos==='function') carregarAgendaMedTodos();
     }).catch(function(err){
