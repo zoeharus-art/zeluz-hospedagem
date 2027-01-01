@@ -95676,12 +95676,14 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var ultima=function(M){ return M.reduce(function(a, x){ return hospEstadiaGanha(x.e, a&&a.e)?x:a; }, null); };
     // a saída registrada em outra tira esta, menos a criada, ou com o formulário do check-in salvo, depois do check-out; a baixa na que não teve check-in não tira a que teve
     var depois=function(x, y){ return (Number((y.e.checkout||{}).ts)||Infinity)<Math.max(hospCriadaEm(x.id, x.e), Number((x.e.checkinFeito||{}).ts)||0); };
-    var foi=function(x){ return st(x)==='ativa' && L.some(function(y){
+    var tira=function(x, y){
       if(!/^(finalizada|encerrada)$/.test(st(y))) return false;
-      if((medEstadiaFimDia(y.e)||'9')<en(x)) return st(y)==='finalizada' && en(x)>=en(y) && en(x)<=hospSaidaCombinada(y.e) && !depois(x, y) && !L.some(function(z){ return st(z)!=='cancelada' && medEstadiaPassouCheckin(z.e) && depois(z, y); });
+      // o check-out de antes de esta começar: tira a marcada até a saída combinada dele, ou até a saída da que ele já tirou (a primeira, quando o check-out cai na emendada)
+      if((medEstadiaFimDia(y.e)||'9')<en(x)) return st(y)==='finalizada' && (en(x)>=en(y) && en(x)<=hospSaidaCombinada(y.e) || L.some(function(z){ return st(z)==='ativa' && en(z)<=(medEstadiaFimDia(y.e)||'9') && en(x)<=String(z.e.saida||'') && tira(z, y); })) && !depois(x, y) && !L.some(function(z){ return st(z)!=='cancelada' && medEstadiaPassouCheckin(z.e) && depois(z, y); });
       if(st(y)==='finalizada'){ if(depois(x, y)) return false; if(en(x)<=en(y)) return true; }
       else if(!y.e.saida_antecipada && medEstadiaPassouCheckin(x.e) && !medEstadiaPassouCheckin(y.e)) return false;
-      return ts(y)>=ts(x) && (hospSaidaCombinada(y.e)||'9')>en(x); }); };
+      return ts(y)>=ts(x) && (hospSaidaCombinada(y.e)||'9')>en(x); };
+    var foi=function(x){ return st(x)==='ativa' && L.some(function(y){ return tira(x, y); }); };
     var V=L.filter(function(x){ return !foi(x); }), cobre=function(x){ return mcrAgoraNaCasa(x.e, hoje); };
     // a aberta sem data de saída não vale se outra ativa começou depois dela e cobre o dia, ou foi gravada depois (a antiga esquecida)
     var velha=function(x){ return !x.e.saida && V.some(function(y){ return st(y)==='ativa' && en(y)>en(x) && en(y)<=hoje && (cobre(y) || ts(y)>=ts(x)); }); };
