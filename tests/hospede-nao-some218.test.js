@@ -987,6 +987,9 @@ prova('AC22-virada', 'o check-in que chega logo depois da meia-noite, com o app 
   const x = await cena({}, { hora: '00:30', desde: AMANHA }); await x.plantao('23:50'); await x.c.ate(as('00:02', AMANHA)); grava(x, 'estadias/' + AGORA, deAgora({ entrada: AMANHA, _ts: as('00:02', AMANHA), medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['00:30'] })] })); await umMinuto(x); const a = await noPlantao(x.P); await x.c.ate(as('00:31', AMANHA)); const v = await noPlantao(x.P);
   assert.deepStrictEqual([a.dia, a.lista, v.toca, v.som], [AMANHA, [BIA.n], '00:30', true]); semErros(x);
 });
+prova('AC22-virada-planilha', 'a planilha cai antes da meia-noite: depois da virada, quem ela trouxe continua, e quem tem hospedagem aparece', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }, { planilha: { [HOJE]: ['Lola Teste / Eva Teste / SRD'] }, abre: '23:50' }); await naLista(x, [BIA.n, 'Lola Teste']); x.P.semPlanilha = true; await x.c.ate(as('00:05', AMANHA)); assert.strictEqual((await noPlantao(x.P)).dia, AMANHA); await naLista(x, [BIA.n, 'Lola Teste']); semErros(x);
+});
 prova('AC22-abrindo', 'o check-in que chega com a primeira lista ainda sendo montada: entra e toca', async () => {
   const x = await cena({}, { hora: '10:00' }); x.c.S.aparelho('PLANTAO').lento = (p) => (LENTOS.test(p) ? 20000 : 0); await x.plantao('09:00'); grava(x, 'estadias/' + AGORA, deAgora({ medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['10:00'] })] })); await x.c.anda(x.P, 2000, 500); demora(x, 0); await entrouEToca(x);
 });
