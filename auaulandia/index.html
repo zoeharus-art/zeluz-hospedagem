@@ -98352,7 +98352,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function coEstadiaDe(rk){
     var a=CF_ESTADIAS[rk], r=a; if(!r || (r.e.status||'ativa')!=='ativa' || !r.e.saida) return r;
     Object.keys(EST_TODAS).forEach(function(id){ var e=EST_TODAS[id]||{};
-      if(e.refKey===rk && (e.status||'ativa')==='ativa' && e.entrada>=hojeISO() && e.entrada>a.e.entrada && e.entrada<=r.e.saida && (!e.saida || e.saida>r.e.saida) && (r===a || hospEstadiaGanha(e, r.e))) r={id:id, e:e}; });
+      if(e.refKey===rk && (e.status||'ativa')==='ativa' && e.entrada>=hojeISO() && e.entrada>a.e.entrada && e.entrada<=r.e.saida && (!e.saida || e.saida>a.e.saida) && (r===a || hospEstadiaGanha(e, r.e))) r={id:id, e:e}; });
     return r;
   }
   function coRenderLista(){

@@ -205,6 +205,8 @@ prova('QUADRO4', 'Quadro 4: o Check-out da emendada abre a continuação; cada c
     ['a de agora sem data de saída', () => [A({ saida: '' }), X()], 'A'], ['a outra começa depois da saída', () => [A(), X({ entrada: '2026-10-14' })], 'A'], ['a outra termina no mesmo dia', () => [A(), X({ saida: '2026-10-13' })], 'A'],
     ['a outra foi gravada antes', () => [A(), X({ _ts: em('10-08') })], 'X'], ['no dia da emenda, a outra gravada antes', () => [A(), X({ _ts: em('10-08') })], 'X', '2026-10-13'],
     ['duas continuações: a gravada por último', () => [A({ _ts: em('10-12') }), X(), H('W', '10-13', '10-17', ['10-11'])], 'W'],
+    ['duas continuações: a gravada por último, mesmo terminando antes', () => [A({ _ts: em('10-12') }), X({ _ts: em('10-11', '12:00') }), H('W', '10-13', '10-17', ['10-11'])], 'X'],
+    ['a outra começou ontem, gravada antes: as duas já valem hoje, e fica a de agora', () => [A({ _ts: em('10-12') }), X({ entrada: '2026-10-11' })], 'A'],
     ['as duas começam hoje: a reserva de antes não é continuação do check-in de hoje', () => [H('A', '10-12', '10-14', ['10-12', '08:00']), H('R', '10-12', '10-15', ['10-01'], SEM_CHECKIN)], 'A'], ['a outra foi excluída', () => [A(), X({ status: 'cancelada' })], 'A'],
     ['a outra, sem check-in, teve baixa', () => [A(), X(Object.assign({}, SEM_CHECKIN, baixa('10-13', '10-15'), { saida: '2026-10-15' }))], 'A'], ['a outra é de outro FILHOt', () => [A(), X({ refKey: 'outra teste__ana teste' })], 'A'],
     ['a outra é a antiga esquecida, sem data, que já tinha começado', () => [A(), H('O', '08-01', '', ['08-01'], { _ts: em('10-10') })], 'A'],
