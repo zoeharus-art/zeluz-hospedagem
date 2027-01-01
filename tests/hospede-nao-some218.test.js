@@ -4,12 +4,12 @@
 // Adriana: «remédio antigo não toca e nem de quem não está na hospedagem» (89). Os dois erros que esta prova guarda: o app esconder (e
 // calar) quem está na casa, e o app mostrar (e tocar para) quem já foi embora.
 //
-// TABELA, REGRA e GARANTIA = o Quadro 5, o Quadro 2 e a garantia da story, em função pura (vm do Node, sem navegador). As outras abrem o
-// app INTEIRO no Chromium (375 × 667, toque), em dois aparelhos ligados ao mesmo banco de mentira: na RECEPÇÃO a mudança é feita pelos
-// botões da tela; no PLANTÃO, que ninguém toca, lê-se a lista, a comida do card, a ficha e o alarme. Só dados inventados («Teste»).
+// TABELA, QUADRO1, REGRA, QUADRO4 e GARANTIA = os Quadros 5, 1, 2 e 4 e a garantia da story, em função pura (vm do Node, sem navegador).
+// As outras abrem o app INTEIRO no Chromium (375 × 667, toque), em dois aparelhos ligados ao mesmo banco de mentira: na RECEPÇÃO a mudança
+// é feita pelos botões da tela; no PLANTÃO lê-se a lista, a comida do card, a ficha e o alarme. Só dados inventados («Teste»).
 //
 //   TZ=America/Sao_Paulo node tests/hospede-nao-some218.test.js      (e com TZ=UTC: o aparelho também fica em UTC)
-//   PROVAS=TABELA,REGRA,GARANTIA node tests/…                         (as puras, 20 segundos)
+//   PROVAS=TABELA,QUADRO1,REGRA,QUADRO4,GARANTIA node tests/…   (as puras, 3 segundos)
 //   PROVAS=AC1,AC2 node tests/…                                       (só estas, com as variantes: AC1-futura, AC1-baixa…; rode em partes)
 //   APP218=/outro/index.html node tests/…                             (a mesma prova em outra cópia: o vermelho e os defeitos plantados)
 
@@ -64,12 +64,14 @@ const X = (o) => H('X', '10-13', '10-15', ['10-10', '09:00'], o);
 const X0 = (o) => H('X', '10-13', '', ['10-10', '09:00'], o);
 const checkout = (d, h) => ({ status: 'finalizada', checkout: { ts: em(d, h || '09:00') } });
 const baixa = (d, combinada) => ({ status: 'encerrada', saida: '2026-' + d, encerradaEm: '2026-' + d, encerradaTs: em(d, '09:00'), saida_combinada: '2026-' + combinada });
-// o «Finalizar check-out» tocado na tela que o app abre (coAbrirFicha → coEstadiaDe): a saída cai na hospedagem que ele escolher
-const finalizarNaTela = (L, hoje, c) => {
-  let r = escolha(L, hoje);
-  if (ctx.coEstadiaDe) { L.forEach((x) => { ctx.EST_TODAS[x.id] = x.e; }); ctx.CF_ESTADIAS = { k: r }; L.forEach((x) => { x.e.refKey = 'k'; }); ctx.hojeISO = () => hoje; r = L.find((x) => x.id === ctx.coEstadiaDe('k').id); ctx.EST_TODAS = {}; }
-  Object.assign(r.e, c); return L;
+// a hospedagem que o Check-out abre (coAbrirFicha → coEstadiaDe); na versão de antes, a do índice
+const noCheckoutAbre = (L, hoje) => {
+  const r = escolha(L, hoje); if (!ctx.coEstadiaDe) return r;
+  L.forEach((x) => { x.e.refKey = x.e.refKey || 'k'; }); ctx.EST_TODAS = Object.fromEntries(L.map((x) => [x.id, x.e])); ctx.CF_ESTADIAS = { [r.e.refKey]: r }; ctx.hojeISO = () => hoje;
+  const a = ctx.coEstadiaDe(r.e.refKey); return L.find((x) => x.id === a.id);
 };
+// o «Finalizar check-out» tocado na tela que o app abre: a saída cai na hospedagem que ele escolher
+const finalizarNaTela = (L, hoje, c) => { Object.assign(noCheckoutAbre(L, hoje).e, c); return L; };
 const DIA12 = '2026-10-12';
 
 // [id, situação, as hospedagens, dia, esperado, o que o app mostrava antes (com «!», o erro)]. Um por linha do Quadro 5 da story.
@@ -145,12 +147,26 @@ prova('TABELA-antes', 'a coluna «antes» do Quadro 5 é a da versão sem o cons
   assert.strictEqual(errou.length, 17, errou.join(' '));
 }, false);
 
+prova('QUADRO1', 'Quadro 1: os seis passos, cada um com a beirada que o separa do vizinho', () => {
+  const casos = [   // [passo, as hospedagens, dia, qual vale]
+    ['2 começa hoje', [H('H', '10-12', '10-15', ['10-01']), B()], 'H'], ['2 sai hoje', [A({ saida: '2026-10-12' }), B()], 'A'], ['2 sem data de saída', [A({ saida: '' }), B()], 'A'],
+    ['3 a antiga sem data, com outra que cobre o dia, gravada antes dela', [H('O', '10-01', '', ['10-12']), A()], 'A'], ['3 as duas sem data de saída: a que começou depois', [H('O', '10-01', '', ['10-01']), A({ saida: '' })], 'A'],
+    ['3 a outra começou no mesmo dia: vale a gravada por último', [A({ saida: '', _ts: em('10-11') }), H('D', '10-09', '10-14', ['10-09', '12:00'])], 'A'],
+    ['3 quem tem data de saída não é «a antiga esquecida»', [H('L', '10-01', '10-20', ['10-11']), A()], 'L'],
+    ['4 duas que cobrem o dia: a gravada por último', [A(), H('D', '10-09', '10-14', ['10-09', '12:00'])], 'D'],
+    ['5 a que venceu ontem, antes da reserva', [A({ saida: '2026-10-11' }), B()], 'A'], ['5 a que venceu anteontem não', [A({ saida: '2026-10-10' }), B()], 'B'], ['5 a de ontem, já com baixa, não', [A(baixa('10-11', '10-11')), B()], 'B'],
+    ['6 só reservas: a gravada por último', [B(), H('C', '10-25', '10-27', ['10-11'], SEM_CHECKIN)], 'C'], ['6 a excluída só vale sozinha', [A({ saida: '2026-10-01' }), B({ status: 'cancelada' })], 'A'], ['6 só a excluída', [B({ status: 'cancelada' })], 'B'],
+  ], erradas = [];
+  for (const [nome, L, esperado] of casos) for (const o of ordens(L)) { const veio = escolha(o, DIA12).n; if (veio !== esperado) erradas.push(nome + ': ' + veio); }
+  assert.deepStrictEqual([...new Set(erradas)], []);
+}, false);
+
 // ------------------------------------------------------------------ o Quadro 2, linha por linha (Y fechada tira, ou não, a X aberta)
 // cada linha com a beirada que a separa da vizinha. `fica`: a X continua valendo no dia
 prova('REGRA', 'Quadro 2: cada linha e cada beirada (a saída registrada em outra hospedagem tira a que está aberta, ou não)', () => {
   const x = (o) => H('X', '10-10', '10-16', ['10-10', '08:00'], o), dia = '2026-10-12', casos = [
     // a condição de entrada: o dia em que a saída foi registrada é a entrada de X ou depois
-    ['0 o check-out é de antes de X chegar', x(), H('Y', '10-11', '10-20', ['10-11'], checkout('10-09')), 'fica'],
+    ['0 o check-out é de antes de X chegar', H('X', '10-10', '10-16', ['10-07']), H('Y', '10-05', '10-20', ['10-08'], checkout('10-09')), 'fica'],
     ['0 o check-out é do dia em que X chegou', x(), H('Y', '10-11', '10-20', ['10-11'], checkout('10-10', '12:00')), 'sai'],
     ['0 a outra está aberta', x(), H('Y', '10-20', '10-22', ['10-11']), 'fica'],
     ['0 a outra foi excluída', x(), H('Y', '10-20', '10-22', ['10-11'], { status: 'cancelada', checkout: { ts: em('10-12', '09:00') } }), 'fica'],
@@ -176,6 +192,23 @@ prova('REGRA', 'Quadro 2: cada linha e cada beirada (a saída registrada em outr
     ['4 check-out em Y que começou antes, com a saída combinada depois de X chegar', x(), H('Y', '10-05', '10-14', ['10-11'], checkout('10-12')), 'sai'],
   ], erradas = [];
   for (const [nome, xx, y, esperado] of casos) for (const L of [[xx, y], [y, xx]]) { const r = escolha(L, dia), veio = r === xx ? 'fica' : 'sai'; if (veio !== esperado) erradas.push(nome + ': ' + veio); }
+  assert.deepStrictEqual([...new Set(erradas)], []);
+}, false);
+
+prova('QUADRO4', 'Quadro 4: o Check-out da emendada abre a continuação; cada condição que falta deixa a de agora', () => {
+  const casos = [
+    ['a emendada, gravada depois', () => [A(), X()], 'X'], ['a emendada sem data de saída', () => [A(), X0()], 'X'], ['a continuação começa antes do fim da de agora', () => [A({ saida: '2026-10-14' }), X()], 'X'],
+    ['a de agora sem data de saída', () => [A({ saida: '' }), X()], 'A'], ['a outra começa depois da saída', () => [A(), X({ entrada: '2026-10-14' })], 'A'], ['a outra termina no mesmo dia', () => [A(), X({ saida: '2026-10-13' })], 'A'],
+    ['a outra foi gravada antes', () => [A(), X({ _ts: em('10-08') })], 'A'], ['a outra foi excluída', () => [A(), X({ status: 'cancelada' })], 'A'],
+    ['a outra, sem check-in, teve baixa', () => [A(), X(Object.assign({}, SEM_CHECKIN, baixa('10-13', '10-15'), { saida: '2026-10-15' }))], 'A'], ['a outra é de outro FILHOt', () => [A(), X({ refKey: 'outra teste__ana teste' })], 'A'],
+    ['a outra é a antiga esquecida, sem data, que já tinha começado', () => [A(), H('O', '08-01', '', ['08-01'], { _ts: em('10-10') })], 'A'],
+  ], erradas = [];
+  for (const [nome, monta, esperado] of casos) for (const L of ordens(monta())) {
+    const dela = L.filter((x) => x.e.refKey === 'luna teste__ana teste'), todas = ctx.EST_TODAS; let veio;
+    if (dela.length === L.length) veio = noCheckoutAbre(L, DIA12).n;
+    else { const r = escolha(dela, DIA12); ctx.EST_TODAS = Object.fromEntries(L.map((x) => [x.id, x.e])); ctx.CF_ESTADIAS = { [r.e.refKey]: r }; ctx.hojeISO = () => DIA12; veio = ctx.coEstadiaDe ? L.find((x) => x.id === ctx.coEstadiaDe(r.e.refKey).id).n : r.n; }
+    ctx.EST_TODAS = todas; if (veio !== esperado) erradas.push(nome + ': abre ' + veio);
+  }
   assert.deepStrictEqual([...new Set(erradas)], []);
 }, false);
 
