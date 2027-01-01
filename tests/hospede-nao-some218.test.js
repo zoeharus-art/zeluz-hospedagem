@@ -85,6 +85,10 @@ const QUADRO5 = [
   ['Q3a', 'check-out na X em 12/10, antes de ela começar', () => [A(), X(checkout('10-12'))], '10-12', 'fora', 'fora'],
   ['Q3b', 'o mesmo, dia 13', () => [A(), X(checkout('10-12'))], '10-13', 'fora', 'fora'],
   ['Q4a', 'saída antecipada em 12/10 pelo botão Finalizar', () => finalizarNaTela([A(), X()], DIA12, checkout('10-12')), '10-13', 'fora', 'fora'],
+  ['Q4b', 'a mesma saída, com a A mexida depois da X', () => finalizarNaTela([A({ _ts: em('10-11', '15:00') }), X()], DIA12, checkout('10-12')), '10-13', 'fora', 'fora'],
+  ['Q4c', 'o mesmo, com a X sem check-in', () => finalizarNaTela([A({ _ts: em('10-11', '15:00') }), X(SEM_CHECKIN)], DIA12, checkout('10-12')), '10-13', 'fora', 'fora'],
+  ['Q4d', 'Finalizar no dia da emenda, com a A mexida depois da X', () => finalizarNaTela([A({ _ts: em('10-11', '15:00') }), X()], '2026-10-13', checkout('10-13')), '10-13', 'fora', 'fora'],
+  ['Q4e', 'o mesmo, dia 14', () => finalizarNaTela([A({ _ts: em('10-11', '15:00') }), X()], '2026-10-13', checkout('10-13')), '10-14', 'fora', 'fora'],
   ['Q5', 'a mesma saída, com a X sem check-in', () => finalizarNaTela([A(), X(SEM_CHECKIN)], DIA12, checkout('10-12')), '10-13', 'fora', 'fora'],
   ['Q6', 'baixa na X em 12/10', () => [A(), X(baixa('10-12', '10-15'))], '10-13', 'fora', 'fora'],
   ['Q7a', 'uma só, aberta', () => [A()], '10-11', 'A', 'A'],
@@ -126,21 +130,21 @@ const QUADRO5 = [
 ];
 const mostra = (esc, L, dia, abre) => { const r = esc(L, dia); return abre ? 'abre ' + r.n : (naCasa(r, dia) ? r.n : 'fora'); };
 
-prova('TABELA', 'Quadro 5: as 46 linhas, em todas as ordens de leitura, com o resultado esperado', () => {
-  assert.strictEqual(QUADRO5.length, 46); assert.strictEqual(new Set(QUADRO5.map((l) => l[0])).size, 46);
+prova('TABELA', 'Quadro 5: as 50 linhas, em todas as ordens de leitura, com o resultado esperado', () => {
+  assert.strictEqual(QUADRO5.length, 50); assert.strictEqual(new Set(QUADRO5.map((l) => l[0])).size, 50);
   const erradas = [];
   for (const [id, texto, monta, dia, esperado] of QUADRO5) {
     const L = monta(), vistos = [...new Set(ordens(L).map((o) => mostra(escolha, o, '2026-' + dia, /^abre/.test(esperado))))].join(' ou ');
     if (process.env.LINHAS) console.log('      ' + id.padEnd(9) + (vistos === esperado ? 'certo  ' : 'ERRADO ') + dia + ' · ' + texto + ': esperado ' + esperado + ', veio ' + vistos);
     if (vistos !== esperado) erradas.push(id + ' (esperado ' + esperado + ', veio ' + vistos + ')');
   }
-  assert.deepStrictEqual(erradas, [], erradas.length + ' de 46 linhas erradas: ' + erradas.join('; '));
+  assert.deepStrictEqual(erradas, [], erradas.length + ' de 50 linhas erradas: ' + erradas.join('; '));
 }, false);
 
-prova('TABELA-antes', 'a coluna «antes» do Quadro 5 é a da versão sem o conserto: 17 linhas erradas, e nas outras 29 nada muda', () => {
+prova('TABELA-antes', 'a coluna «antes» do Quadro 5 é a da versão sem o conserto: 17 linhas erradas, e nas outras 33 nada muda', () => {
   const errou = [];
   for (const [id, , monta, dia, esperado, antes] of QUADRO5) {
-    if (['Q4a', 'Q5', 'REQ-001b', 'REQ-001c', 'REL-002'].includes(id)) { assert.strictEqual(antes, esperado, id); continue; }   // a tela de antes escolhia por outra régua
+    if (['Q4a', 'Q4b', 'Q4c', 'Q4d', 'Q4e', 'Q5', 'REQ-001b', 'REQ-001c', 'REL-002'].includes(id)) { assert.strictEqual(antes, esperado, id); continue; }   // a tela de antes escolhia por outra régua
     assert.strictEqual(mostra(escolhaAntiga, monta(), '2026-' + dia, /^abre/.test(esperado)), antes.replace('!', ''), id);
     assert.strictEqual(antes[0] === '!', antes.replace('!', '') !== esperado, id); if (antes[0] === '!') errou.push(id);
   }
@@ -196,16 +200,18 @@ prova('REGRA', 'Quadro 2: cada linha e cada beirada (a saída registrada em outr
 }, false);
 
 prova('QUADRO4', 'Quadro 4: o Check-out da emendada abre a continuação; cada condição que falta deixa a de agora', () => {
-  const casos = [
+  const casos = [   // [situação, as hospedagens, qual o Check-out abre, o dia (sem ele, 12/10)]
     ['a emendada, gravada depois', () => [A(), X()], 'X'], ['a emendada sem data de saída', () => [A(), X0()], 'X'], ['a continuação começa antes do fim da de agora', () => [A({ saida: '2026-10-14' }), X()], 'X'],
     ['a de agora sem data de saída', () => [A({ saida: '' }), X()], 'A'], ['a outra começa depois da saída', () => [A(), X({ entrada: '2026-10-14' })], 'A'], ['a outra termina no mesmo dia', () => [A(), X({ saida: '2026-10-13' })], 'A'],
-    ['a outra foi gravada antes', () => [A(), X({ _ts: em('10-08') })], 'A'], ['a outra foi excluída', () => [A(), X({ status: 'cancelada' })], 'A'],
+    ['a outra foi gravada antes', () => [A(), X({ _ts: em('10-08') })], 'X'], ['no dia da emenda, a outra gravada antes', () => [A(), X({ _ts: em('10-08') })], 'X', '2026-10-13'],
+    ['duas continuações: a gravada por último', () => [A({ _ts: em('10-12') }), X(), H('W', '10-13', '10-17', ['10-11'])], 'W'],
+    ['as duas começam hoje: a reserva de antes não é continuação do check-in de hoje', () => [H('A', '10-12', '10-14', ['10-12', '08:00']), H('R', '10-12', '10-15', ['10-01'], SEM_CHECKIN)], 'A'], ['a outra foi excluída', () => [A(), X({ status: 'cancelada' })], 'A'],
     ['a outra, sem check-in, teve baixa', () => [A(), X(Object.assign({}, SEM_CHECKIN, baixa('10-13', '10-15'), { saida: '2026-10-15' }))], 'A'], ['a outra é de outro FILHOt', () => [A(), X({ refKey: 'outra teste__ana teste' })], 'A'],
     ['a outra é a antiga esquecida, sem data, que já tinha começado', () => [A(), H('O', '08-01', '', ['08-01'], { _ts: em('10-10') })], 'A'],
   ], erradas = [];
-  for (const [nome, monta, esperado] of casos) for (const L of ordens(monta())) {
+  for (const [nome, monta, esperado, dia = DIA12] of casos) for (const L of ordens(monta())) {
     const dela = L.filter((x) => x.e.refKey === 'luna teste__ana teste'), todas = ctx.EST_TODAS; let veio;
-    if (dela.length === L.length) veio = noCheckoutAbre(L, DIA12).n;
+    if (dela.length === L.length) veio = noCheckoutAbre(L, dia).n;
     else { const r = escolha(dela, DIA12); ctx.EST_TODAS = Object.fromEntries(L.map((x) => [x.id, x.e])); ctx.CF_ESTADIAS = { [r.e.refKey]: r }; ctx.hojeISO = () => DIA12; veio = ctx.coEstadiaDe ? L.find((x) => x.id === ctx.coEstadiaDe(r.e.refKey).id).n : r.n; }
     ctx.EST_TODAS = todas; if (veio !== esperado) erradas.push(nome + ': abre ' + veio);
   }
@@ -741,6 +747,14 @@ prova('AC6-antecipada', 'emendada: a saída antecipada pelo «Finalizar check-ou
   const x = await cena({ [PRIMEIRA]: ateAmanha(), [SEGUE]: segue() }, { desde: ONTEM }), R = await x.recepcao(); await juntarTudo(R); await abrirParaFinalizar(R); await finalizar(R);
   assert.strictEqual(x.estadia(SEGUE).status, 'finalizada', 'o check-out caiu na continuação'); assert.strictEqual(x.estadia(PRIMEIRA).status, 'ativa');
   await foraESemTocar(x); await x.guardar(R); await x.guardar(x.P); x.P = null; await x.plantao('07:20', AMANHA); await foraESemTocar(x, AMANHA);
+});
+// QA146-01: a comida da PRIMEIRA mudada por último; o check-out tem de cair na seguinte mesmo assim, na véspera e no dia da emenda
+for (const [qual, o] of [['com', {}], ['sem', { origem: 'aba-hospedes', assinatura: null, assinado_por: null, gate_conferido: null }]]) for (const quando of ['vespera', 'dia']) prova('AC6-mexida-' + quando + '-' + qual, 'emendada, a seguinte ' + qual + ' check-in, a primeira mexida por último, e ele vai embora ' + (quando === 'dia' ? 'no dia da emenda' : 'na véspera') + ' pelo «Finalizar check-out»: não volta nem toca no dia seguinte', async () => {
+  const dia = quando === 'dia', x = await cena({ [PRIMEIRA]: ateAmanha(dia ? { entrada: ANTEONTEM, saida: HOJE, _ts: as('08:00') } : {}), [SEGUE]: segue(Object.assign({ _ts: as('15:00', ONTEM) }, o, dia ? { entrada: HOJE } : {})) }, { desde: ONTEM, dada: true }), R = await x.recepcao('08:20');
+  if (!dia) await mudarComida(R, PRIMEIRA); assert.ok(x.estadia(PRIMEIRA)._ts > x.estadia(SEGUE)._ts, 'a primeira foi gravada por último');
+  await juntarTudo(R); await abrirParaFinalizar(R); await finalizar(R); await x.guardar(R);
+  const P = await x.plantao('20:00'), hoje = await noPlantao(P); await x.guardar(P); x.P = null; await x.plantao('07:20', AMANHA); await foraESemTocar(x, AMANHA);
+  assert.deepStrictEqual([hoje.lista, x.estadia(SEGUE).status, x.estadia(PRIMEIRA).status], [[], 'finalizada', 'ativa'], 'às 20:00 do dia em que ele foi: a lista, a seguinte e a primeira');
 });
 prova('AC6-meia-noite', 'a ficha do Check-out aberta às 23:58 e «Finalizar» tocado às 00:03: no dia seguinte ele não volta', async () => {
   const x = await cena({ [PRIMEIRA]: ateAmanha(), [SEGUE]: segue() }, { desde: ONTEM, dada: true }), R = await x.recepcao('23:55'); await juntarTudo(R); await abrirParaFinalizar(R);
