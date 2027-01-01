@@ -79,6 +79,7 @@ const voltouPela = (L, n, ts) => { const x = L.find((y) => y.n === n); if (x.e.s
 const DIA12 = '2026-10-12', DIA11 = '2026-10-11';
 const T = (o) => H('T', '10-15', '10-18', ['10-10', '10:00'], o);                                 // a terceira da fila
 const AL = (o) => A(Object.assign({ saida: '2026-10-14' }, o)), D = (o) => H('X', '10-12', '10-14', ['10-10', '09:00'], o);   // uma inteira dentro da outra
+const misto = (o, a) => [A(a), H('X', '10-11', '10-12', ['10-09', '11:00'], o), H('Y', '10-13', '10-16', ['10-09', '12:00'], o)], DIA10 = '2026-10-10';   // uma dentro da primeira E outra emendada depois dela
 
 // [id, situação, as hospedagens, dia, esperado, o que o app mostrava antes (com «!», o erro)]. Um por linha do Quadro 5 da story.
 // 'fora' = não aparece no Plantão. Em `abre`, o que se confere é a hospedagem que a ficha e o Check-out abrem. '—' = não se compara.
@@ -147,29 +148,38 @@ const QUADRO5 = [
   ['D6', 'a D1, e ele volta em 12/10 num check-in novo (12 a 13); no dia 14 segue pela X', () => finalizarNaTela([AL(), D()], DIA11, checkout('10-11')).concat(H('V', '10-12', '10-13', ['10-12', '09:00'])), '10-14', 'X', '—'],
   ['D7', 'Finalizar em 11/10 na A (até 13), e uma reserva de 14 a 16: é outra vinda', () => finalizarNaTela([A(), H('R', '10-14', '10-16', ['10-10', '09:00'], SEM_CHECKIN)], DIA11, checkout('10-11')), '10-14', 'R', '!fora'],
   ['D8', 'check-out gravado na A em 12/10, a véspera; X emendada aberta, sem novo check-in', () => [A(checkout('10-12')), X()], '10-13', 'fora', '!X'],
+  ['M1', 'uma dentro da primeira E outra emendada depois dela, Finalizar em 10/10: cai na emendada', () => finalizarNaTela(misto(), DIA10, checkout('10-10')), '10-11', 'fora', 'fora'],
+  ['M2', 'a M1, com as duas seguintes sem check-in', () => finalizarNaTela(misto(SEM_CHECKIN), DIA10, checkout('10-10')), '10-12', 'fora', 'fora'],
+  ['M3', 'a M1, com a A mexida por último', () => finalizarNaTela(misto({}, { _ts: em('10-10', '08:00') }), DIA10, checkout('10-10')), '10-11', 'fora', 'fora'],
+  ['M4', 'a M1, com a de dentro terminando junto com a primeira', () => finalizarNaTela(misto().map((x) => (x.n === 'X' ? H('X', '10-11', '10-13', ['10-09', '11:00']) : x)), DIA10, checkout('10-10')), '10-12', 'fora', 'fora'],
+  ['M5', 'as três, e ele fica', () => misto(), '10-11', 'X', '!fora'],
+  ['M6', 'a M1, e ele volta em 11/10 pelo formulário do check-in na de dentro', () => voltouPela(finalizarNaTela(misto(), DIA10, checkout('10-10')), 'X', em('10-11', '09:00')), '10-11', 'X', '—'],
+  ['M7a', 'check-out gravado na A no dia da emenda; ele segue na X e na T', () => [A(checkout('10-13')), X(), T()], '10-15', 'T', 'T'],
+  ['M7b', 'o mesmo, dia 16', () => [A(checkout('10-13')), X(), T()], '10-16', 'T', 'T'],
+  ['M8', 'check-out caiu na B em 11/10; X emendada com a A, sem novo check-in', () => [A(), B(checkout('10-11')), X()], '10-14', 'fora', '!X'],
 ];
 const mostra = (esc, L, dia, abre) => { const r = esc(L, dia); return abre ? 'abre ' + r.n : (naCasa(r, dia) ? r.n : 'fora'); };
 
-prova('TABELA', 'Quadro 5: as 64 linhas, em todas as ordens de leitura, com o resultado esperado', () => {
-  assert.strictEqual(QUADRO5.length, 64); assert.strictEqual(new Set(QUADRO5.map((l) => l[0])).size, 64);
+prova('TABELA', 'Quadro 5: as 73 linhas, em todas as ordens de leitura, com o resultado esperado', () => {
+  assert.strictEqual(QUADRO5.length, 73); assert.strictEqual(new Set(QUADRO5.map((l) => l[0])).size, 73);
   const erradas = [];
   for (const [id, texto, monta, dia, esperado] of QUADRO5) {
     const vistos = [...new Set([0, 1, 2, 3, 4, 5].flatMap((n) => { LEITURA = n; return ordens(monta()).map((o) => mostra(escolha, o, '2026-' + dia, /^abre/.test(esperado))); }))].join(' ou '); LEITURA = 0;
     if (process.env.LINHAS) console.log('      ' + id.padEnd(9) + (vistos === esperado ? 'certo  ' : 'ERRADO ') + dia + ' · ' + texto + ': esperado ' + esperado + ', veio ' + vistos);
     if (vistos !== esperado) erradas.push(id + ' (esperado ' + esperado + ', veio ' + vistos + ')');
   }
-  assert.deepStrictEqual(erradas, [], erradas.length + ' de 64 linhas erradas: ' + erradas.join('; '));
+  assert.deepStrictEqual(erradas, [], erradas.length + ' de 73 linhas erradas: ' + erradas.join('; '));
 }, false);
 
-prova('TABELA-antes', 'a coluna «antes» do Quadro 5 é a da versão sem o conserto: 18 linhas erradas, e nas outras que se comparam nada muda', () => {
+prova('TABELA-antes', 'a coluna «antes» do Quadro 5 é a da versão sem o conserto: 20 linhas erradas, e nas outras que se comparam nada muda', () => {
   const errou = [];
   for (const [id, , monta, dia, esperado, antes] of QUADRO5) {
-    if (['Q4a', 'Q4b', 'Q4c', 'Q4d', 'Q4e', 'Q5', 'REQ-001b', 'REQ-001c', 'REL-002', 'F1a', 'F1b', 'F1c', 'D1', 'D2', 'D3'].includes(id)) { assert.strictEqual(antes, esperado, id); continue; }   // a tela de antes escolhia por outra régua
-    if (['F3', 'D5', 'D6', 'D7'].includes(id)) continue;   // idem; a coluna é a da story, e aqui não se compara
+    if (['Q4a', 'Q4b', 'Q4c', 'Q4d', 'Q4e', 'Q5', 'REQ-001b', 'REQ-001c', 'REL-002', 'F1a', 'F1b', 'F1c', 'D1', 'D2', 'D3', 'M1', 'M2', 'M3', 'M4'].includes(id)) { assert.strictEqual(antes, esperado, id); continue; }   // a tela de antes escolhia por outra régua
+    if (['F3', 'D5', 'D6', 'D7', 'M6'].includes(id)) continue;   // idem; a coluna é a da story, e aqui não se compara
     assert.strictEqual(mostra(escolhaAntiga, monta(), '2026-' + dia, /^abre/.test(esperado)), antes.replace('!', ''), id);
     assert.strictEqual(antes[0] === '!', antes.replace('!', '') !== esperado, id); if (antes[0] === '!') errou.push(id);
   }
-  assert.strictEqual(errou.length, 18, errou.join(' '));
+  assert.strictEqual(errou.length, 20, errou.join(' '));
 }, false);
 
 prova('QUADRO1', 'Quadro 1: os seis passos, cada um com a beirada que o separa do vizinho', () => {
@@ -192,6 +202,7 @@ prova('QUADRO1', 'Quadro 1: os seis passos, cada um com a beirada que o separa d
 prova('REGRA', 'Quadro 2: cada linha e cada beirada (a saída registrada em outra hospedagem tira a que está aberta, ou não)', () => {
   const x = (o) => H('X', '10-10', '10-16', ['10-10', '08:00'], o), dia = '2026-10-12';
   const x5 = (o) => H('X', '10-10', '10-16', ['10-07'], o), y5 = (a, b) => H('Y', a, b, ['10-05'], checkout('10-09')), z5 = (h, o) => H('Z', '10-09', '10-10', ['10-09', h], o);   // linha 5: o check-out é de 09/10, às 09:00
+  const p5 = (b, o) => H('P', '10-05', b, ['10-04'], o);   // a hospedagem em que ele estava, e que ficou aberta
   const casos = [
     // a condição de entrada: o dia em que a saída foi registrada é a entrada de X ou depois
     ['0 o check-out é de antes de X chegar', H('X', '10-10', '10-16', ['10-07']), H('Y', '10-05', '10-09', ['10-08'], checkout('10-09')), 'fica'],
@@ -232,6 +243,13 @@ prova('REGRA', 'Quadro 2: cada linha e cada beirada (a saída registrada em outr
     ['5 o formulário de X salvo antes', x5({ checkinFeito: { ts: em('10-09', '08:59') } }), y5('10-05', '10-20'), 'sai'], ['5 X mexida depois do check-out, sem check-in', x5({ _ts: em('10-10', '20:00') }), y5('10-05', '10-20'), 'sai'],
     ['5 check-in dele em outra, depois', x5(), y5('10-05', '10-20'), 'fica', z5('18:00')], ['5 o mesmo check-in, e ele já saiu dessa outra no dia dela', x5(), y5('10-05', '10-20'), 'fica', z5('18:00', { status: 'encerrada', saida: '2026-10-10', encerradaEm: '2026-10-10' })],
     ['5 check-in dele em outra, antes', x5(), y5('10-05', '10-20'), 'sai', z5('08:00')], ['5 check-in de depois, excluído', x5(), y5('10-05', '10-20'), 'sai', z5('18:00', { status: 'cancelada' })], ['5 reserva lançada depois, sem check-in', x5(), y5('10-05', '10-20'), 'sai', z5('18:00', SEM_CHECKIN)],
+    // 5, a segunda metade: o check-out caiu na emendada (Y); X estava marcada até a saída da que ele deixou (P), e cai com ela
+    ['5 X começa dentro da que ele deixou', x5(), y5('10-12', '10-20'), 'sai', p5('10-13')], ['5 X começa no dia da saída dela', x5(), y5('10-12', '10-20'), 'sai', p5('10-10')], ['5 X começa no dia seguinte a ela', x5(), y5('10-12', '10-20'), 'fica', p5('10-09')],
+    ['5 a que ele deixou, sem data de saída', x5(), y5('10-12', '10-20'), 'fica', p5('', { _ts: 1 })], ['5 a outra só começa depois do check-out', x5(), y5('10-12', '10-20'), 'fica', H('P', '10-10', '10-11', ['10-04'])],
+    ['5 a outra foi excluída', x5(), y5('10-12', '10-20'), 'fica', p5('10-13', { status: 'cancelada' })], ['5 limite: a que ele deixou teve baixa depois', x5(), y5('10-12', '10-20'), 'fica', p5('10-09', baixa('10-09', '10-13'))],
+    ['5 a outra ficou: o check-out foi na de antes, no dia da emenda', x5(), y5('10-05', '10-09'), 'fica', H('P', '10-09', '10-11', ['10-06'])], ['5 o mesmo, mas esse check-out tirou a outra (linha 4)', x5(), y5('10-05', '10-09'), 'sai', H('P', '10-08', '10-11', ['10-04'])],
+    ['5 a outra foi lançada à mão depois do check-out', x5(), y5('10-12', '10-20'), 'fica', H('P', '10-09', '10-11', ['10-09', '18:00'], SEM_CHECKIN)],
+    ['5 dentro da que ele deixou, mas foi baixa', x5(), H('Y', '10-12', '10-20', ['10-08'], baixa('10-09', '10-20')), 'fica', p5('10-11')], ['5 dentro da que ele deixou, e o check-in de X salvo depois', x5({ checkinFeito: { ts: em('10-12', '08:00') } }), y5('10-12', '10-20'), 'fica', p5('10-13')],
   ], erradas = [];
   for (const [nome, xx, y, esperado, z] of casos) for (const L of ordens([xx, y].concat(z || []))) { const r = escolha(L, dia), veio = r === xx ? 'fica' : 'sai'; if (veio !== esperado) erradas.push(nome + ': ' + veio); }
   assert.deepStrictEqual([...new Set(erradas)], []);
@@ -884,6 +902,17 @@ for (const [id, texto, monta, mexe] of [['fila', 'três em fila', () => emFila()
   const x = await cena(monta(), { desde: ONTEM, dada: true }), R = await x.recepcao('08:20'); if (mexe) await mudarComida(R, PRIMEIRA); await darEntrega(R); await x.guardar(R);
   assert.strictEqual(Object.keys(x.c.S.ler('auaulandia/estadias')).filter((k) => x.estadia(k).status === 'finalizada').length, 1, 'um check-out só');
   for (const dia of id.startsWith('fila') ? [AMANHA, DOIS] : [AMANHA]) { await x.plantao('07:20', dia); await foraESemTocar(x, dia); await x.guardar(x.P); x.P = null; }
+});
+// o check-out cai na emendada, e a de dentro começa antes dela: não pode trazer de volta quem já foi
+const mista = (o) => ({ [PRIMEIRA]: ateAmanha({ saida: DOIS }), [SEGUE]: segue(Object.assign({ saida: '2027-01-01', _ts: as('15:00', ONTEM) }, o)), [TERCEIRA]: terceira(o) });
+for (const [id, texto, o] of [['mista', 'uma dentro da primeira e outra emendada depois dela', {}], ['mista-sem', 'o mesmo, as duas sem check-in', SO_RESERVA]]) prova('AC16-' + id, texto + ': ele vai embora hoje, pelo «Finalizar check-out»; não aparece nem toca em nenhum dia das seguintes, também no Plantão aberto desde antes', async () => {
+  const x = await cena(mista(o), { desde: ONTEM, dada: true }); await x.plantao('08:05'); await naLista(x); const R = await x.recepcao('08:20'); await darEntrega(R); await x.guardar(R);
+  assert.deepStrictEqual([PRIMEIRA, SEGUE, TERCEIRA].map((k) => x.estadia(k).status), ['ativa', 'ativa', 'finalizada'], 'o check-out cai na emendada'); await umMinuto(x); await naLista(x, []);
+  for (const dia of [AMANHA, '2027-01-01', DOIS]) { await x.guardar(x.P); x.P = null; await x.plantao('07:20', dia); await foraESemTocar(x, dia); }
+});
+prova('AC8-fila', 'o check-out foi gravado na primeira, no dia da emenda, e ele segue na segunda: quando a terceira da fila começa, aparece e toca, e no outro dia também', async () => {
+  const id = (h, f) => idDe(as(h, '2026-12-27'), f), x = await cena({ [id('10:00', 'P')]: ateAmanha({ entrada: '2026-12-27', saida: ONTEM, _ts: as('10:00', '2026-12-27'), status: 'finalizada', checkout: { ts: as('09:00', ONTEM) } }), [id('11:00', 'S')]: deAgora(Object.assign({ entrada: ONTEM, saida: HOJE }, nasceu('2026-12-27', '11:00'))), [id('12:00', 'T')]: deAgora(Object.assign({ entrada: HOJE, saida: DOIS }, nasceu('2026-12-27', '12:00'))) }, { desde: ONTEM });
+  for (const dia of [HOJE, AMANHA]) { await x.plantao('07:20', dia); await x.c.ate(as('08:01', dia)); const v = await noPlantao(x.P); assert.deepStrictEqual([v.lista, v.toca, v.som], [[BIA.n], '08:00', true], dia); semErros(x); await x.guardar(x.P); x.P = null; }
 });
 const porqueSubstituir = (R) => R.p.locator('#zAlertaoBox :is(input[type=text], textarea):visible').first().fill('a tutora ligou e mudou');
 for (const [id, botao] of [['acrescentar', 'ACRESCENTAR ao check-in que já existe'], ['substituir', 'SUBSTITUIR'], ['segundo', 'Criar mesmo assim um 2º check-in']]) prova('AC17-' + id, 'ele foi embora, e volta no dia seguinte pelo check-in («' + botao + '»), com o Plantão já aberto: aparece, toca, e segue aparecendo no outro dia', async () => {
