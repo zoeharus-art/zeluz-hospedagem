@@ -978,6 +978,11 @@ prova('AC22-dia', 'a tela muda de dia com a lista de hoje ainda chegando: a list
   const x = await aberto({ [AGORA]: deAgora({ entrada: ONTEM, saida: HOJE }) }); await naLista(x); demora(x, 20000); chega(x, '15:00', '09:10', { saida: HOJE }); await x.c.anda(x.P, 4000, 500); demora(x, 0); await tocar(x.P, '›', '.datenav'); await x.c.anda(x.P, 5000, 500); const a = await noPlantao(x.P);
   await x.c.anda(x.P, 30000, 1000); const v = await noPlantao(x.P); assert.deepStrictEqual([a.dia, a.lista, v.dia, v.lista], [AMANHA, [], AMANHA, []], 'amanhã, antes e depois de a lista de hoje chegar'); semErros(x);
 });
+prova('AC22-vaivem', 'com o banco lento, a tela vai a amanhã e volta a hoje: quem é só de amanhã não fica na lista de hoje', async () => {
+  const x = await aberto({ [AGORA]: deAgora({ entrada: ONTEM, saida: HOJE }) }, { planilha: { [HOJE]: ['Lola Teste / Eva Teste / SRD'], [AMANHA]: ['Cacau Teste / Eva Teste / SRD'] } }); await naLista(x, [BIA.n, 'Lola Teste']); demora(x, 20000);
+  await tocar(x.P, '›', '.datenav'); await x.c.anda(x.P, 3000, 500); await naLista(x, ['Cacau Teste']); await tocar(x.P, '‹', '.datenav'); await x.c.anda(x.P, 3000, 500); const a = await noPlantao(x.P); await x.c.ate(as('10:01')); const v = await noPlantao(x.P);
+  assert.deepStrictEqual([a.dia, a.lista.includes('Cacau Teste'), v.lista.sort(), v.toca], [HOJE, false, [BIA.n, 'Lola Teste'], '10:00']); semErros(x);
+});
 prova('AC22-virada', 'o check-in que chega logo depois da meia-noite, com o app aberto desde antes: aparece e toca às 00:30', async () => {
   const x = await cena({}, { hora: '00:30', desde: AMANHA }); await x.plantao('23:50'); await x.c.ate(as('00:02', AMANHA)); grava(x, 'estadias/' + AGORA, deAgora({ entrada: AMANHA, _ts: as('00:02', AMANHA), medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['00:30'] })] })); await umMinuto(x); const a = await noPlantao(x.P); await x.c.ate(as('00:31', AMANHA)); const v = await noPlantao(x.P);
   assert.deepStrictEqual([a.dia, a.lista, v.toca, v.som], [AMANHA, [BIA.n], '00:30', true]); semErros(x);
@@ -999,6 +1004,10 @@ prova('AC23', 'quem entra, sai ou é tirado: uma carga da lista, sem reler a pla
   for (const k of Object.keys(v)) assert.deepStrictEqual(v[k], NADA, k); const g = {};
   g.entra = await mede(x, () => { N = chega(x, '15:00', '09:10'); }); g.sai = await mede(x, () => muda(x, N, saiuPela(as('09:11')))); g['sai hoje'] = await mede(x, () => muda(x, AGORA, { saida: HOJE })); g.tirado = await mede(x, () => grava(x, 'removidos/' + HOJE + '/' + K, removido())); g.pernoite = await mede(x, () => x.c.S.gravar('daycare/pernoites/' + HOJE + '/' + KN, { nome: NINA.n, chave: KN, dia: HOJE, status: 'aguardando', ts: 1 }));
   for (const k of Object.keys(g)) assert.deepStrictEqual(g[k], UMA, k); await naLista(x, [NINA.n]); semErros(x);
+});
+prova('AC23-abrir', 'abrir o app e mudar o dia da tela carregam a lista as mesmas vezes de antes', async () => {
+  const x = await cena({ [AGORA]: deAgora() }, { hora: '10:00' }), v = []; grava(x, 'removidos/' + ONTEM + '/' + KN, removido({ nome: NINA.n, tutor: NINA.tutor })); await x.plantao('09:00'); await x.c.ate(as('09:05')); v.push(leu(x, 0, /^auaulandia\/removidos\/\d/));
+  v.push((await mede(x, () => tocar(x.P, '›', '.datenav'))).cargas); assert.deepStrictEqual(v, [3, 1], 'ao abrir; ao mudar o dia'); semErros(x);
 });
 prova('AC23-rajada', 'cinco check-ins em 7,5 segundos: no máximo 3 cargas da lista, e os cinco aparecem', async () => {
   const x = await aberto({}); await x.c.ate(as('09:05')); const v = await mede(x, async () => { for (let i = 0; i < 5; i += 1) { const n = 'Novo' + i + ' Teste'; grava(x, 'estadias/' + idDe(as('09:05') + i, 'R' + i), est(Object.assign({ nome: n, refKey: (n + '__' + BIA.tutor).toLowerCase(), entrada: HOJE, saida: DOIS, medicacao: null }, nasceu(HOJE, '09:05')))); await x.c.anda(x.P, 1500, 500); } });
