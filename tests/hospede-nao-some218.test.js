@@ -7,6 +7,7 @@
 // TABELA, QUADRO1, REGRA, QUADRO4 e GARANTIA = os Quadros 5, 1, 2 e 4 e a garantia da story, em função pura (vm do Node, sem navegador).
 // As outras abrem o app INTEIRO no Chromium (375 × 667, toque), em dois aparelhos ligados ao mesmo banco de mentira: na RECEPÇÃO a mudança
 // é feita pelos botões da tela; no PLANTÃO lê-se a lista, a comida do card, a ficha e o alarme. Só dados inventados («Teste»).
+// AC16 a AC24 (2ª parte): o Plantão JÁ ABERTO recebe quem entrou e quem saiu em outro aparelho.
 //
 //   TZ=America/Sao_Paulo node tests/hospede-nao-some218.test.js      (e com TZ=UTC: o aparelho também fica em UTC)
 //   PROVAS=TABELA,QUADRO1,REGRA,QUADRO4,GARANTIA node tests/…   (as puras, 3 segundos)
@@ -71,11 +72,16 @@ const noCheckoutAbre = (L, hoje) => {
   const a = ctx.coEstadiaDe(r.e.refKey); return L.find((x) => x.id === a.id);
 };
 // o «Finalizar check-out» tocado na tela que o app abre: a saída cai na hospedagem que ele escolher
-const finalizarNaTela = (L, hoje, c) => { Object.assign(noCheckoutAbre(L, hoje).e, c); return L; };
-const DIA12 = '2026-10-12';
+let LEITURA = 0;   // em que ordem a tela leu as hospedagens ao abrir o Check-out: a TABELA passa por todas
+const finalizarNaTela = (L, hoje, c) => { const o = ordens(L); Object.assign(noCheckoutAbre(o[LEITURA % o.length], hoje).e, c); return L; };
+// ele voltou: a recepção salvou o formulário do check-in («ACRESCENTAR») da hospedagem `n`, que tinha ficado aberta
+const voltouPela = (L, n, ts) => { const x = L.find((y) => y.n === n); if (x.e.status === 'ativa') Object.assign(x.e, { _ts: ts, checkinFeito: { ts, via: 'acrescentar' } }); return L; };
+const DIA12 = '2026-10-12', DIA11 = '2026-10-11';
+const T = (o) => H('T', '10-15', '10-18', ['10-10', '10:00'], o);                                 // a terceira da fila
+const AL = (o) => A(Object.assign({ saida: '2026-10-14' }, o)), D = (o) => H('X', '10-12', '10-14', ['10-10', '09:00'], o);   // uma inteira dentro da outra
 
 // [id, situação, as hospedagens, dia, esperado, o que o app mostrava antes (com «!», o erro)]. Um por linha do Quadro 5 da story.
-// 'fora' = não aparece no Plantão. Em `abre`, o que se confere é a hospedagem que a ficha e o Check-out abrem.
+// 'fora' = não aparece no Plantão. Em `abre`, o que se confere é a hospedagem que a ficha e o Check-out abrem. '—' = não se compara.
 const QUADRO5 = [
   ['Q1a', 'check-out caiu na B em 11/10', () => [A(), B(checkout('10-11'))], '10-11', 'fora', 'fora'],
   ['Q1b', 'o mesmo, dia 12', () => [A(), B(checkout('10-11'))], '10-12', 'fora', 'fora'],
@@ -127,28 +133,43 @@ const QUADRO5 = [
   ['E9', 'A sem data de saída, e a X, sem check-in, com baixa em 13/10', () => [A({ saida: '' }), X(Object.assign({}, SEM_CHECKIN, baixa('10-13', '10-15')))], '10-13', 'A', '!fora'],
   ['E10', 'A que venceu ontem, com o check-out caído na B e mexida depois', () => [A({ _ts: em('10-11', '15:00') }), B(checkout('10-11'))], '10-14', 'abre B', '!abre A'],
   ['L1', 'limite, igual a antes: em dobro, as duas com check-in, baixa na gravada por último', () => [A(), H('D', '10-09', '10-13', ['10-09', '12:00'], baixa('10-11', '10-13'))], '10-11', 'fora', 'fora'],
+  ['L2', 'o mesmo limite, com as duas sem check-in', () => [A(SEM_CHECKIN), H('D', '10-09', '10-13', ['10-09', '12:00'], Object.assign({}, SEM_CHECKIN, baixa('10-11', '10-13')))], '10-11', 'fora', 'fora'],
+  ['F1a', 'três em fila, Finalizar em 12/10', () => finalizarNaTela([A(), X(), T()], DIA12, checkout('10-12')), '10-13', 'fora', 'fora'],
+  ['F1b', 'o mesmo, quando a terceira começa', () => finalizarNaTela([A(), X(), T()], DIA12, checkout('10-12')), '10-15', 'fora', 'fora'],
+  ['F1c', 'a F1a, com X e T sem check-in', () => finalizarNaTela([A(), X(SEM_CHECKIN), T(SEM_CHECKIN)], DIA12, checkout('10-12')), '10-13', 'fora', 'fora'],
+  ['F2', 'três em fila, e ele fica', () => [A(), X(), T()], '10-15', 'T', 'T'],
+  ['F3', 'a F1, e ele volta em 15/10 pelo formulário do check-in na T', () => voltouPela(finalizarNaTela([A(), X(), T()], DIA12, checkout('10-12')), 'T', em('10-15', '09:00')), '10-15', 'T', '—'],
+  ['D1', 'uma dentro da outra, Finalizar em 11/10', () => finalizarNaTela([AL(), D()], DIA11, checkout('10-11')), '10-12', 'fora', 'fora'],
+  ['D2', 'a D1, com a A mexida por último', () => finalizarNaTela([AL({ _ts: em('10-10', '20:00') }), D()], DIA11, checkout('10-11')), '10-12', 'fora', 'fora'],
+  ['D3', 'a D1, com a X sem check-in', () => finalizarNaTela([AL(), D(SEM_CHECKIN)], DIA11, checkout('10-11')), '10-12', 'fora', 'fora'],
+  ['D4', 'uma dentro da outra, e ele fica', () => [AL(), D()], '10-12', 'X', 'X'],
+  ['D5', 'a D1, e ele volta em 12/10 pelo formulário do check-in na X', () => voltouPela(finalizarNaTela([AL(), D()], DIA11, checkout('10-11')), 'X', em('10-12', '09:00')), '10-12', 'X', '—'],
+  ['D6', 'a D1, e ele volta em 12/10 num check-in novo (12 a 13); no dia 14 segue pela X', () => finalizarNaTela([AL(), D()], DIA11, checkout('10-11')).concat(H('V', '10-12', '10-13', ['10-12', '09:00'])), '10-14', 'X', '—'],
+  ['D7', 'Finalizar em 11/10 na A (até 13), e uma reserva de 14 a 16: é outra vinda', () => finalizarNaTela([A(), H('R', '10-14', '10-16', ['10-10', '09:00'], SEM_CHECKIN)], DIA11, checkout('10-11')), '10-14', 'R', '!fora'],
+  ['D8', 'check-out gravado na A em 12/10, a véspera; X emendada aberta, sem novo check-in', () => [A(checkout('10-12')), X()], '10-13', 'fora', '!X'],
 ];
 const mostra = (esc, L, dia, abre) => { const r = esc(L, dia); return abre ? 'abre ' + r.n : (naCasa(r, dia) ? r.n : 'fora'); };
 
-prova('TABELA', 'Quadro 5: as 50 linhas, em todas as ordens de leitura, com o resultado esperado', () => {
-  assert.strictEqual(QUADRO5.length, 50); assert.strictEqual(new Set(QUADRO5.map((l) => l[0])).size, 50);
+prova('TABELA', 'Quadro 5: as 64 linhas, em todas as ordens de leitura, com o resultado esperado', () => {
+  assert.strictEqual(QUADRO5.length, 64); assert.strictEqual(new Set(QUADRO5.map((l) => l[0])).size, 64);
   const erradas = [];
   for (const [id, texto, monta, dia, esperado] of QUADRO5) {
-    const L = monta(), vistos = [...new Set(ordens(L).map((o) => mostra(escolha, o, '2026-' + dia, /^abre/.test(esperado))))].join(' ou ');
+    const vistos = [...new Set([0, 1, 2, 3, 4, 5].flatMap((n) => { LEITURA = n; return ordens(monta()).map((o) => mostra(escolha, o, '2026-' + dia, /^abre/.test(esperado))); }))].join(' ou '); LEITURA = 0;
     if (process.env.LINHAS) console.log('      ' + id.padEnd(9) + (vistos === esperado ? 'certo  ' : 'ERRADO ') + dia + ' · ' + texto + ': esperado ' + esperado + ', veio ' + vistos);
     if (vistos !== esperado) erradas.push(id + ' (esperado ' + esperado + ', veio ' + vistos + ')');
   }
-  assert.deepStrictEqual(erradas, [], erradas.length + ' de 50 linhas erradas: ' + erradas.join('; '));
+  assert.deepStrictEqual(erradas, [], erradas.length + ' de 64 linhas erradas: ' + erradas.join('; '));
 }, false);
 
-prova('TABELA-antes', 'a coluna «antes» do Quadro 5 é a da versão sem o conserto: 17 linhas erradas, e nas outras 33 nada muda', () => {
+prova('TABELA-antes', 'a coluna «antes» do Quadro 5 é a da versão sem o conserto: 18 linhas erradas, e nas outras que se comparam nada muda', () => {
   const errou = [];
   for (const [id, , monta, dia, esperado, antes] of QUADRO5) {
-    if (['Q4a', 'Q4b', 'Q4c', 'Q4d', 'Q4e', 'Q5', 'REQ-001b', 'REQ-001c', 'REL-002'].includes(id)) { assert.strictEqual(antes, esperado, id); continue; }   // a tela de antes escolhia por outra régua
+    if (['Q4a', 'Q4b', 'Q4c', 'Q4d', 'Q4e', 'Q5', 'REQ-001b', 'REQ-001c', 'REL-002', 'F1a', 'F1b', 'F1c', 'D1', 'D2', 'D3'].includes(id)) { assert.strictEqual(antes, esperado, id); continue; }   // a tela de antes escolhia por outra régua
+    if (['F3', 'D5', 'D6', 'D7'].includes(id)) continue;   // idem; a coluna é a da story, e aqui não se compara
     assert.strictEqual(mostra(escolhaAntiga, monta(), '2026-' + dia, /^abre/.test(esperado)), antes.replace('!', ''), id);
     assert.strictEqual(antes[0] === '!', antes.replace('!', '') !== esperado, id); if (antes[0] === '!') errou.push(id);
   }
-  assert.strictEqual(errou.length, 17, errou.join(' '));
+  assert.strictEqual(errou.length, 18, errou.join(' '));
 }, false);
 
 prova('QUADRO1', 'Quadro 1: os seis passos, cada um com a beirada que o separa do vizinho', () => {
@@ -156,6 +177,7 @@ prova('QUADRO1', 'Quadro 1: os seis passos, cada um com a beirada que o separa d
     ['2 começa hoje', [H('H', '10-12', '10-15', ['10-01']), B()], 'H'], ['2 sai hoje', [A({ saida: '2026-10-12' }), B()], 'A'], ['2 sem data de saída', [A({ saida: '' }), B()], 'A'],
     ['3 a antiga sem data, com outra que cobre o dia, gravada antes dela', [H('O', '10-01', '', ['10-12']), A()], 'A'], ['3 as duas sem data de saída: a que começou depois', [H('O', '10-01', '', ['10-01']), A({ saida: '' })], 'A'],
     ['3 a outra começou no mesmo dia: vale a gravada por último', [A({ saida: '', _ts: em('10-11') }), H('D', '10-09', '10-14', ['10-09', '12:00'])], 'A'],
+    ['3 quem já saiu por outra não derruba a aberta sem data', [H('O', '10-01', '', ['10-11', '12:00'], { checkinFeito: { ts: em('10-11', '12:00') } }), H('X', '10-10', '10-16', ['10-09']), H('Y', '10-10', '10-11', ['10-10'], checkout('10-11'))], 'O'],
     ['3 quem tem data de saída não é «a antiga esquecida»', [H('L', '10-01', '10-20', ['10-11']), A()], 'L'],
     ['4 duas que cobrem o dia: a gravada por último', [A(), H('D', '10-09', '10-14', ['10-09', '12:00'])], 'D'],
     ['5 a que venceu ontem, antes da reserva', [A({ saida: '2026-10-11' }), B()], 'A'], ['5 a que venceu anteontem não', [A({ saida: '2026-10-10' }), B()], 'B'], ['5 a de ontem, já com baixa, não', [A(baixa('10-11', '10-11')), B()], 'B'],
@@ -168,9 +190,11 @@ prova('QUADRO1', 'Quadro 1: os seis passos, cada um com a beirada que o separa d
 // ------------------------------------------------------------------ o Quadro 2, linha por linha (Y fechada tira, ou não, a X aberta)
 // cada linha com a beirada que a separa da vizinha. `fica`: a X continua valendo no dia
 prova('REGRA', 'Quadro 2: cada linha e cada beirada (a saída registrada em outra hospedagem tira a que está aberta, ou não)', () => {
-  const x = (o) => H('X', '10-10', '10-16', ['10-10', '08:00'], o), dia = '2026-10-12', casos = [
+  const x = (o) => H('X', '10-10', '10-16', ['10-10', '08:00'], o), dia = '2026-10-12';
+  const x5 = (o) => H('X', '10-10', '10-16', ['10-07'], o), y5 = (a, b) => H('Y', a, b, ['10-05'], checkout('10-09')), z5 = (h, o) => H('Z', '10-09', '10-10', ['10-09', h], o);   // linha 5: o check-out é de 09/10, às 09:00
+  const casos = [
     // a condição de entrada: o dia em que a saída foi registrada é a entrada de X ou depois
-    ['0 o check-out é de antes de X chegar', H('X', '10-10', '10-16', ['10-07']), H('Y', '10-05', '10-20', ['10-08'], checkout('10-09')), 'fica'],
+    ['0 o check-out é de antes de X chegar', H('X', '10-10', '10-16', ['10-07']), H('Y', '10-05', '10-09', ['10-08'], checkout('10-09')), 'fica'],
     ['0 o check-out é do dia em que X chegou', x(), H('Y', '10-11', '10-20', ['10-11'], checkout('10-10', '12:00')), 'sai'],
     ['0 a outra está aberta', x(), H('Y', '10-20', '10-22', ['10-11']), 'fica'],
     ['0 a outra foi excluída', x(), H('Y', '10-20', '10-22', ['10-11'], { status: 'cancelada', checkout: { ts: em('10-12', '09:00') } }), 'fica'],
@@ -194,8 +218,22 @@ prova('REGRA', 'Quadro 2: cada linha e cada beirada (a saída registrada em outr
     ['4 a saída combinada de Y é o dia em que X chega (emenda)', x(), H('Y', '10-05', '10-10', ['10-11'], baixa('10-10', '10-10')), 'fica'],
     ['4 a saída combinada de Y é depois de X chegar', x(), H('Y', '10-05', '10-11', ['10-11'], baixa('10-11', '10-11')), 'sai'],
     ['4 check-out em Y que começou antes, com a saída combinada depois de X chegar', x(), H('Y', '10-05', '10-14', ['10-11'], checkout('10-12')), 'sai'],
+    // a hospedagem sem o campo `status` é ativa; a fechada sem data de fim vale como saída registrada depois; a saída combinada manda, e não a data em que saiu
+    ['4 X sem o campo status', x({ status: undefined }), H('Y', '10-20', '10-22', ['10-11'], checkout('10-12')), 'sai'],
+    ['4 a outra sem o campo status está aberta', x(), H('Y', '10-20', '10-22', ['10-11'], { status: undefined }), 'fica'],
+    ['2 check-out sem hora e sem data de saída: não se sabe o dia, vale como depois', x(), H('Y', '10-11', '', ['10-09'], { status: 'finalizada', checkout: {} }), 'sai'],
+    ['4 baixa em Y no dia em que X chega, com a saída combinada depois', x(), H('Y', '10-05', '10-14', ['10-11'], baixa('10-10', '10-14')), 'sai'],
+    // 5: o check-out ANTES de X começar. X estava marcada até a saída combinada de Y: sai; volta com o check-in, em qualquer hospedagem dele
+    ['5 X começa dentro de Y', x5(), y5('10-05', '10-20'), 'sai'], ['5 X começa no dia da saída combinada', x5(), y5('10-05', '10-10'), 'sai'], ['5 X começa no dia seguinte a ela', x5(), y5('10-05', '10-09'), 'fica'],
+    ['5 Y sem data de saída', x5(), y5('10-05', ''), 'fica'], ['5 X começa no mesmo dia de Y', x5(), y5('10-10', '10-20'), 'sai'], ['5 X começa antes de Y', x5(), y5('10-11', '10-20'), 'fica'],
+    ['5 baixa, e não check-out', x5(), H('Y', '10-05', '10-20', ['10-08'], baixa('10-09', '10-20')), 'fica'],
+    ['5 saída antecipada, e não check-out', x5(), H('Y', '10-05', '10-20', ['10-08'], Object.assign(baixa('10-09', '10-20'), { saida_antecipada: { em: '2026-10-09', noites: 11, ts: em('10-09') } })), 'fica'],
+    ['5 X nasceu depois do check-out', H('X', '10-10', '10-16', ['10-09', '12:00'], SEM_CHECKIN), y5('10-05', '10-20'), 'fica'], ['5 o formulário do check-in de X salvo depois', x5({ checkinFeito: { ts: em('10-12', '08:00') } }), y5('10-05', '10-20'), 'fica'],
+    ['5 o formulário de X salvo antes', x5({ checkinFeito: { ts: em('10-09', '08:59') } }), y5('10-05', '10-20'), 'sai'], ['5 X mexida depois do check-out, sem check-in', x5({ _ts: em('10-10', '20:00') }), y5('10-05', '10-20'), 'sai'],
+    ['5 check-in dele em outra, depois', x5(), y5('10-05', '10-20'), 'fica', z5('18:00')], ['5 o mesmo check-in, e ele já saiu dessa outra no dia dela', x5(), y5('10-05', '10-20'), 'fica', z5('18:00', { status: 'encerrada', saida: '2026-10-10', encerradaEm: '2026-10-10' })],
+    ['5 check-in dele em outra, antes', x5(), y5('10-05', '10-20'), 'sai', z5('08:00')], ['5 check-in de depois, excluído', x5(), y5('10-05', '10-20'), 'sai', z5('18:00', { status: 'cancelada' })], ['5 reserva lançada depois, sem check-in', x5(), y5('10-05', '10-20'), 'sai', z5('18:00', SEM_CHECKIN)],
   ], erradas = [];
-  for (const [nome, xx, y, esperado] of casos) for (const L of [[xx, y], [y, xx]]) { const r = escolha(L, dia), veio = r === xx ? 'fica' : 'sai'; if (veio !== esperado) erradas.push(nome + ': ' + veio); }
+  for (const [nome, xx, y, esperado, z] of casos) for (const L of ordens([xx, y].concat(z || []))) { const r = escolha(L, dia), veio = r === xx ? 'fica' : 'sai'; if (veio !== esperado) erradas.push(nome + ': ' + veio); }
   assert.deepStrictEqual([...new Set(erradas)], []);
 }, false);
 
@@ -209,6 +247,9 @@ prova('QUADRO4', 'Quadro 4: o Check-out da emendada abre a continuação; cada c
     ['a outra começou ontem, gravada antes: as duas já valem hoje, e fica a de agora', () => [A({ _ts: em('10-12') }), X({ entrada: '2026-10-11' })], 'A'],
     ['as duas começam hoje: a reserva de antes não é continuação do check-in de hoje', () => [H('A', '10-12', '10-14', ['10-12', '08:00']), H('R', '10-12', '10-15', ['10-01'], SEM_CHECKIN)], 'A'], ['a outra foi excluída', () => [A(), X({ status: 'cancelada' })], 'A'],
     ['a outra, sem check-in, teve baixa', () => [A(), X(Object.assign({}, SEM_CHECKIN, baixa('10-13', '10-15'), { saida: '2026-10-15' }))], 'A'], ['a outra é de outro FILHOt', () => [A(), X({ refKey: 'outra teste__ana teste' })], 'A'],
+    ['três em fila: a segunda, e não a terceira', () => [A(), X(), T()], 'X'], ['três em fila, a primeira mexida por último', () => [A({ _ts: em('10-12') }), X(), T()], 'X'], ['três em fila, a segunda gravada por último', () => [A(), X({ _ts: em('10-11') }), T()], 'X'],
+    ['três em fila, a terceira sem data de saída', () => [A(), X(), T({ saida: '' })], 'X'], ['três em fila, no dia da primeira emenda', () => [A({ _ts: em('10-12') }), X(), T()], 'X', '2026-10-13'],
+    ['a de agora já está fechada, e a seguinte saiu com ela: fica a fechada', () => [A(checkout('10-12')), X()], 'A'],
     ['a outra é a antiga esquecida, sem data, que já tinha começado', () => [A(), H('O', '08-01', '', ['08-01'], { _ts: em('10-10') })], 'A'],
   ], erradas = [];
   for (const [nome, monta, esperado, dia = DIA12] of casos) for (const L of ordens(monta())) {
@@ -252,8 +293,8 @@ prova('GARANTIA', 'quem aparece com a escolha antiga só some se houver check-ou
 
 // ================================================================== o banco de mentira de dois aparelhos
 // Cópia da 6.144 (tests/banco-sem-internet.js), que ainda não está nesta versão: um servidor só, aqui no Node, e um cliente dentro da
-// página de cada aparelho, com a memória e a fila da biblioteca de verdade. Nesta prova a internet não cai; a única mudança é a chave do
-// push, no formato do banco de verdade.
+// página de cada aparelho, com a memória e a fila da biblioteca de verdade. Nesta prova a internet não cai; as mudanças são a chave do
+// push, no formato do banco de verdade, e o banco lento (`lento`: quantos ms demora a resposta de cada caminho).
 // ------------------------------------------------------------------ o cliente (roda na página: só ES5, sem nada de fora)
 function criarClienteBanco(envia, op) {
   op = op || {};
@@ -488,7 +529,7 @@ class Servidor {
 // ================================================================== a casa: o app inteiro, aberto em dois aparelhos
 function antesDoApp(nome, quem) {
   window.__cli = criarClienteBanco(function (m) { window.__sai(JSON.stringify(m)); }, { nome: nome });
-  window.__chega = function (l) { l.forEach(function (m) { __cli.receber(m); }); };
+  window.__chega = function (l) { l.forEach(function (m) { if (m.ms) setTimeout(function () { __cli.receber(m); }, m.ms); else __cli.receber(m); }); };   // ms: o banco lento, no relógio da página
   var usuario = { uid: 'uid-' + nome, isAnonymous: true };
   var auth = { currentUser: usuario, signInAnonymously: function () { return Promise.resolve({ user: usuario }); }, onAuthStateChanged: function (f) { Promise.resolve().then(function () { f(usuario); }); return function () {}; }, setPersistence: function () { return Promise.resolve(); } };
   var database = function () { return __cli.db; }; database.ServerValue = { TIMESTAMP: __cli.SV, increment: function (n) { return { '.sv': { increment: n } }; } };
@@ -512,11 +553,12 @@ function criarCasa(dados) {
     if (!NAV || !NAV.isConnected()) NAV = await chromium.launch({ args: ['--autoplay-policy=no-user-gesture-required'] });
     hora = Math.max(hora, quando);
     const c = await NAV.newContext({ viewport: { width: 375, height: 667 }, deviceScaleFactor: 1, isMobile: true, hasTouch: true, timezoneId: FUSO, locale: 'pt-BR' }), p = await c.newPage();
-    const D = { nome, c, p, casa, caixa: [], erros: [], agora: quando }; ds[nome] = D;
+    const D = { nome, c, p, casa, caixa: [], erros: [], agora: quando, planilha: 0, semPlanilha: false }; ds[nome] = D;
     p.on('pageerror', (e) => { const t = String((e && e.message) || e).slice(0, 220); if (!/prevSecVirar is not defined/.test(t)) D.erros.push(t); });   // este já existe na versão no ar
     await p.exposeFunction('__sai', (m) => { S.chegou(nome, JSON.parse(m)); });
     await p.route(/^https?:/, (r) => {
       const m = /responseHandler:([^&;]+)&sheet=([^&]*)/.exec(r.request().url()); if (!m) return r.abort();
+      if (/Hospedagem/.test(decodeURIComponent(m[2]))) D.planilha += 1; if (D.semPlanilha) return r.abort();
       const cel = (d) => { const [a, b, x] = d.split('-').map(Number); return { v: 'Date(' + a + ',' + (b - 1) + ',' + x + ')' }; }, dias = Object.assign({ [ANTEONTEM]: [], [ONTEM]: [], [HOJE]: [], [AMANHA]: [] }, dados.planilha || {});
       return r.fulfill({ contentType: 'text/javascript', body: m[1] + '(' + JSON.stringify({ table: { cols: [], rows: /Hospedagem/.test(decodeURIComponent(m[2])) ? Object.keys(dias).map((d) => ({ c: [cel(d)].concat(dias[d].map((x) => ({ v: x }))) })) : [] } }) + ')' });
     });
@@ -625,7 +667,7 @@ const noPlantao = (D) => D.p.evaluate(() => {
   const t = (e) => (e ? e.innerText || e.textContent : '').replace(/\s+/g, ' ').trim(), el = document.getElementById('despMed'), aberto = el.style.display !== 'none' && !!despMedNaTela;
   const card = [...document.querySelectorAll('#hospGrid .pet')].find((c) => /Bia Teste/.test(c.textContent));
   return { lista: [...document.querySelectorAll('#hospGrid .pet:not(.add) .nm')].map((n) => n.textContent.trim()), card: card ? card.textContent.replace(/\s+/g, ' ').trim() : '', saiHoje: !!card && [...card.querySelectorAll('.saida-hoje')].some((e) => /sai hoje/.test(e.textContent)), dia: dataKeyAtual(),
-    fila: MED_AGENDA_TODOS.map((x) => x.hospNome + ' ' + x.horario), toca: aberto ? String(despMedNaTela).slice(-5).replace('-', ':') : '', som: aberto && !!despMedLoopTimer, alarme: aberto ? t(el) : '' };
+    fila: MED_AGENDA_TODOS.map((x) => x.hospNome + ' ' + x.horario), toca: aberto ? String(despMedNaTela).slice(-5).replace('-', ':') : '', som: aberto && !!despMedLoopTimer, alarme: aberto ? t(el) : '', quem: aberto ? String(despMedNaTela).split('__')[0] : '' };
 });
 // a ficha do Plantão, aberta pelo card
 async function fichaDoPlantao(D) {
@@ -651,12 +693,13 @@ const nasceu = (dia, hora) => ({ _ts: as(hora || '10:00', dia), criado_ts: as(ho
 const AGORA = idDe(as('07:00'), 'A'), deAgora = (o) => est(Object.assign({ entrada: HOJE, saida: '2027-01-05' }, nasceu(HOJE, '07:00'), o || {}));
 const VELHA = idDe(as('10:00', '2026-12-10'), 'V'), velha = (o) => est(Object.assign({ entrada: '2026-12-10', saida: '2026-12-14', ficha: comida(999) }, nasceu('2026-12-10'), o || {}));
 const FUTURA = idDe(as('15:00', ONTEM), 'F'), futura = (o) => est(Object.assign({ entrada: '2027-01-15', saida: '2027-01-20', origem: 'aba-hospedes', assinatura: null, assinado_por: null, gate_conferido: null, medicacao: null, pertences: null, ficha: comida(999) }, nasceu(HOJE, '07:05'), o || {}));
-// A recepção abre o app às 07:20 e mexe; a plantonista abre o dela DEPOIS (x.plantao), como quem chega para o turno. O Plantão que já está
-// aberto só refaz a lista quando o app abre ou muda de dia; a comida e a ficha dele mudam na hora (AC3, com o aparelho aberto antes)
+// A recepção abre o app às 07:20 e mexe; a plantonista abre o dela DEPOIS (x.plantao), como quem chega para o turno. O Plantão que já estava
+// aberto é a 2ª parte (AC17 a AC24, com `aberto`); a comida e a ficha dele mudam na hora (AC3)
 async function cena(estadias, o) {
   o = o || {}; const desde = o.desde || HOJE, log = {};
   for (const d of [ANTEONTEM, ONTEM, HOJE]) if (d >= desde && (d < HOJE || o.dada)) log[d] = { [K]: { [REM + '_08-00']: { itemId: REM, horario: '08:00', quem: 'Rui Plantão Teste', ts: as('08:00', d), hora: '08:00', dia: d, pelo_alarme: true } } };
-  const c = criarCasa({ estadias, log, agenda: { [K]: { nome: BIA.n, tutor: BIA.tutor, itens: { [REM]: { nome: 'Remédio Teste', q: '1', u: 'comprimido', horarios: ['08:00'], tipo: 'medicamento', continuo: true, dataInicio: desde, historico: [{ quem: 'Recepção Teste', quando: '28/12 10:00', acao: 'Lançou' }] } } } } });
+  if (o.hora) Object.values(estadias).forEach((e) => (e.medicacao || []).forEach((m) => { m.horarios = [o.hora]; }));
+  const c = criarCasa({ estadias, log: o.hora ? {} : log, planilha: o.planilha, agenda: { [K]: { nome: BIA.n, tutor: BIA.tutor, itens: { [REM]: { nome: 'Remédio Teste', q: '1', u: 'comprimido', horarios: [o.hora || '08:00'], tipo: 'medicamento', continuo: true, dataInicio: desde, historico: [{ quem: 'Recepção Teste', quando: '28/12 10:00', acao: 'Lançou' }] } } } } });
   const x = { c, R: null, P: null, estadia: (id) => c.S.ler('auaulandia/estadias/' + id), ids: () => Object.keys(c.S.ler('auaulandia/estadias') || {}) };
   x.recepcao = async (hora, dia) => { x.R = await c.aparelho('RECEPCAO', as(hora || '07:20', dia), DONO); return x.R; };
   x.plantao = async (hora, dia) => { x.P = await c.aparelho('PLANTAO', hora ? as(hora, dia) : x.R.agora, PLANTONISTA); await menu(x.P, 'hospedagem'); return x.P; };
@@ -802,6 +845,167 @@ for (const [id, ts] of [['AC14-depois', '07:05'], ['AC14-antes', '06:00']]) prov
   const x = await cena({ [AGORA]: deAgora({ saida: '2027-01-01' }), [FUTURA]: futura({ entrada: '2027-01-02', saida: '2027-01-04', _ts: as(ts) }) }), P = await x.plantao('07:20');
   for (let i = 0; i < 3; i += 1) { await tocar(P, '›', '.datenav'); await x.c.anda(P, 2000, 500); }
   const v = await noPlantao(P); assert.deepStrictEqual([v.dia, v.lista], ['2027-01-02', [BIA.n]]); semErros(x);
+});
+
+// ================================================================== a 2ª parte: o Plantão JÁ ABERTO, e a mudança feita em outro aparelho
+// O Plantão abre às 09:00; às 09:10 outro aparelho muda alguma coisa; o remédio da Bia é das 10:00. Ninguém toca no Plantão.
+const DOIS = '2027-01-02', NINA = { n: 'Nina Teste', tutor: 'Lia Teste' }, KN = (NINA.n + '__' + NINA.tutor).toLowerCase();
+const aberto = async (estadias, o) => { o = o || {}; const x = await cena(estadias, Object.assign({ hora: '10:00' }, o)); await x.plantao(o.abre || '09:00'); return x; };
+const grava = (x, p, v) => x.c.S.gravar('auaulandia/' + p, v);
+const muda = (x, id, o) => grava(x, 'estadias/' + id, Object.assign(x.estadia(id), o));
+// um minuto depois da última coisa que aconteceu na casa
+const umMinuto = (x, D) => x.c.ate((D || x.P).agora + 60000);
+const removido = (o) => Object.assign({ nome: BIA.n, tutor: BIA.tutor, quem: 'Gestão Teste', ts: as('09:10'), motivo: 'lancei a ficha da tutora errada', origem: 'override' }, o);
+// outro FILHOt chega, com remédio, em outro aparelho
+const chega = (x, hora, criada, o) => { const id = idDe(as(criada), 'N'); grava(x, 'medicacao-agenda/' + KN, { nome: NINA.n, tutor: NINA.tutor, itens: { rem_n: { nome: 'Outro Remédio Teste', q: '1', u: 'comprimido', horarios: [hora], tipo: 'medicamento', continuo: true, dataInicio: HOJE, historico: [{ quem: 'Recepção Teste', quando: '30/12 09:10', acao: 'Lançou' }] } } });
+  grava(x, 'estadias/' + id, est(Object.assign({ nome: NINA.n, tutor: NINA.tutor, refKey: KN, entrada: HOJE, saida: DOIS, medicacao: [{ nome: 'Outro Remédio Teste', q: '1', u: 'comprimido', horarios: [hora], tipo: 'medicamento', continuo: true, origem: 'tutor', agendaId: 'rem_n' }] }, nasceu(HOJE, criada), o || {}))); return id; };
+async function entrouEToca(x, quemMudou) {
+  await umMinuto(x, quemMudou); const a = await noPlantao(x.P); await x.c.ate(as('10:01')); const v = await noPlantao(x.P);
+  assert.deepStrictEqual([a.lista, a.fila, v.lista, v.toca, v.som], [[BIA.n], [BIA.n + ' 10:00'], [BIA.n], '10:00', true], 'um minuto depois: a lista e a fila; às 10:01: a lista, o alarme e o som'); semErros(x); return a;
+}
+// `cartao`: com o nome na planilha do dia, o cartão pode ficar
+async function saiuESemTocar(x, quemMudou, cartao) {
+  await umMinuto(x, quemMudou); const a = await noPlantao(x.P); await x.c.ate(as('10:01')); const v = await noPlantao(x.P), lista = cartao ? [BIA.n] : [];
+  assert.deepStrictEqual([a.lista, a.fila, v.lista, v.toca], [lista, [], lista, ''], 'um minuto depois: a lista e a fila; às 10:01: a lista e o alarme'); semErros(x);
+}
+const naLista = async (x, lista) => assert.deepStrictEqual((await noPlantao(x.P)).lista.sort(), lista === undefined ? [BIA.n] : lista, 'a lista');
+const PLAN = { [ONTEM]: ['Bia Teste / Ana Teste / SRD'], [HOJE]: ['Bia Teste / Ana Teste / SRD'] };
+const darEntrega = async (R) => { await juntarTudo(R); await abrirParaFinalizar(R); await finalizar(R); await R.casa.anda(R, 2000, 500); };
+async function tirarDoPlantao(R) {
+  await menu(R, 'hospedagem'); await tocar(R, '✕', '#hospGrid .pet:has-text("Bia Teste")'); await escreve(R, 'hospRemMotivo', 'lancei a ficha da tutora errada'); await tocar(R, 'Confirmar — tirar', '#zAlertaoBox'); await R.casa.anda(R, 2000, 500);
+}
+
+// ------------------------------------------------------------------ AC16 e AC17: foi embora antes de a seguinte começar
+const TERCEIRA = idDe(as('16:00', ONTEM), 'T'), terceira = (o) => est(Object.assign({ entrada: DOIS, saida: '2027-01-05', ficha: comida(999) }, nasceu(ONTEM, '16:00'), o || {})), SO_RESERVA = { origem: 'aba-hospedes', assinatura: null, assinado_por: null, gate_conferido: null };
+const emFila = (o) => ({ [PRIMEIRA]: ateAmanha(), [SEGUE]: segue(Object.assign({ saida: DOIS, _ts: as('15:00', ONTEM) }, o)), [TERCEIRA]: terceira(o) });
+const dentro = (o) => ({ [PRIMEIRA]: ateAmanha({ saida: DOIS }), [SEGUE]: segue(Object.assign({ saida: DOIS, _ts: as('15:00', ONTEM) }, o)) });
+for (const [id, texto, monta, mexe] of [['fila', 'três em fila', () => emFila()], ['fila-sem', 'três em fila, as seguintes sem check-in', () => emFila(SO_RESERVA)], ['fila-mexida', 'três em fila, a primeira mexida por último', () => emFila(), true],
+  ['dentro', 'uma inteira dentro da outra', () => dentro()], ['dentro-sem', 'uma dentro da outra, sem check-in, a primeira mexida por último', () => dentro(SO_RESERVA), true]]) prova('AC16-' + id, texto + ': ele vai embora hoje, pelo «Finalizar check-out»; não aparece nem toca em nenhum dia das seguintes', async () => {
+  const x = await cena(monta(), { desde: ONTEM, dada: true }), R = await x.recepcao('08:20'); if (mexe) await mudarComida(R, PRIMEIRA); await darEntrega(R); await x.guardar(R);
+  assert.strictEqual(Object.keys(x.c.S.ler('auaulandia/estadias')).filter((k) => x.estadia(k).status === 'finalizada').length, 1, 'um check-out só');
+  for (const dia of id.startsWith('fila') ? [AMANHA, DOIS] : [AMANHA]) { await x.plantao('07:20', dia); await foraESemTocar(x, dia); await x.guardar(x.P); x.P = null; }
+});
+const porqueSubstituir = (R) => R.p.locator('#zAlertaoBox :is(input[type=text], textarea):visible').first().fill('a tutora ligou e mudou');
+for (const [id, botao] of [['acrescentar', 'ACRESCENTAR ao check-in que já existe'], ['substituir', 'SUBSTITUIR'], ['segundo', 'Criar mesmo assim um 2º check-in']]) prova('AC17-' + id, 'ele foi embora, e volta no dia seguinte pelo check-in («' + botao + '»), com o Plantão já aberto: aparece, toca, e segue aparecendo no outro dia', async () => {
+  const x = await cena(dentro(id === 'segundo' ? {} : SO_RESERVA), { desde: ONTEM, hora: '10:00' }); let R = await x.recepcao('12:00'); await darEntrega(R); await x.guardar(R);
+  const P = await x.plantao('09:00', AMANHA), antes = await noPlantao(P); R = await x.recepcao('09:10', AMANHA); await checkin(R, { entrada: AMANHA, saida: id === 'segundo' ? '2027-01-01' : DOIS }, [[/JÁ ESTÁ HOSPEDADO/, botao], [/Por que o check-in que já existe está errado/, /^Substituir$/, () => porqueSubstituir(R)]]);
+  await umMinuto(x, R); const a = await noPlantao(P); await x.c.ate(as('10:01', AMANHA)); const v = await noPlantao(P);
+  assert.deepStrictEqual([antes.lista, a.lista, v.toca, v.som], [[], [BIA.n], '10:00', true], 'antes do check-in, um minuto depois dele, e às 10:01'); semErros(x); await x.guardar(R); await x.guardar(P);
+  const Q = await x.plantao('09:30', DOIS); await x.c.ate(as('10:01', DOIS)); const d = await noPlantao(Q); assert.deepStrictEqual([d.lista, d.toca], [[BIA.n], '10:00'], 'no dia 02/01, na hospedagem que já estava marcada'); semErros(x);
+});
+
+// ------------------------------------------------------------------ AC18: quem entra
+prova('AC18-checkin', 'a recepção faz o check-in, por toque, em outro aparelho: em 1 minuto ele está no Plantão aberto, e às 10:00 toca', async () => {
+  const x = await aberto({ [VELHA]: velha({ status: 'finalizada', checkout: { ts: as('17:00', '2026-12-14') } }) }); await naLista(x, []); const R = await x.recepcao('09:10');
+  await checkin(R, { entrada: HOJE, saida: DOIS }); assert.strictEqual(x.ids().length, 2, 'o check-in foi salvo'); await entrouEToca(x, R);
+});
+prova('AC18-corrigir', '«✎ Corrigir», por toque, com a entrada passando de amanhã para hoje', async () => {
+  const x = await aberto({ [AGORA]: deAgora({ entrada: AMANHA }) }); await naLista(x, []); const R = await x.recepcao('09:10'); await corrigir(R, AGORA, { entrada: HOJE });
+  assert.strictEqual(x.estadia(AGORA).entrada, HOJE); await entrouEToca(x, R);
+});
+prova('AC18-reabrir', 'a hospedagem excluída é reaberta', async () => { const x = await aberto({ [AGORA]: deAgora({ status: 'cancelada' }) }); await naLista(x, []); await x.c.ate(as('09:10')); muda(x, AGORA, { status: 'ativa' }); await entrouEToca(x); });
+prova('AC18-planilha', 'com o nome na planilha do dia, o check-in não faz um cartão em dobro, e toca', async () => { const x = await aberto({}, { planilha: PLAN }); await naLista(x); await x.c.ate(as('09:10')); grava(x, 'estadias/' + AGORA, deAgora({ medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['10:00'] })] })); await entrouEToca(x); });
+
+// ------------------------------------------------------------------ AC19: quem sai
+prova('AC19-checkout', 'o check-out feito por toque em outro aparelho: o cartão some e às 10:00 não toca', async () => { const x = await aberto({ [AGORA]: deAgora({ entrada: ONTEM, saida: HOJE }) }); await naLista(x); const R = await x.recepcao('09:10'); await darEntrega(R); assert.strictEqual(x.estadia(AGORA).status, 'finalizada'); await saiuESemTocar(x, R); });
+prova('AC19-checkout-planilha', 'o mesmo, com o nome na planilha do dia: o cartão fica e não toca', async () => { const x = await aberto({ [AGORA]: deAgora({ entrada: ONTEM }) }, { planilha: PLAN }); await naLista(x); await x.c.ate(as('09:10')); muda(x, AGORA, saiuPela(as('09:10'))); await saiuESemTocar(x, null, true); });
+prova('AC19-baixa', 'a baixa dada por toque em outro aparelho', async () => { const x = await aberto({ [AGORA]: deAgora() }); await naLista(x); const R = await x.recepcao('09:10'); await darBaixa(R, AGORA, HOJE); assert.strictEqual(x.estadia(AGORA).status, 'encerrada'); await saiuESemTocar(x, R); });
+for (const [id, texto, o] of [['antecipada', 'a saída antecipada', { status: 'encerrada', saida: HOJE, saida_real: HOJE, encerradaEm: HOJE, encerradaTs: as('09:10'), credito_noites: 6, saida_antecipada: { em: HOJE, noites: 6, ts: as('09:10') } }], ['excluida', 'a hospedagem excluída', { status: 'cancelada' }], ['ontem', 'a data de saída corrigida para ontem', { saida: ONTEM }]]) prova('AC19-' + id, texto + ', em outro aparelho: o cartão some e às 10:00 não toca', async () => {
+  const x = await aberto({ [AGORA]: deAgora({ entrada: ANTEONTEM }) }); await naLista(x); await x.c.ate(as('09:10')); muda(x, AGORA, o); await saiuESemTocar(x);
+});
+prova('AC19-hoje', 'a data de saída corrigida para hoje: ele fica, com «sai hoje», e toca', async () => { const x = await aberto({ [AGORA]: deAgora({ entrada: ONTEM }) }); assert.strictEqual((await noPlantao(x.P)).saiHoje, false); await x.c.ate(as('09:10')); muda(x, AGORA, { saida: HOJE }); assert.strictEqual((await entrouEToca(x)).saiHoje, true, '«sai hoje» no cartão'); });
+
+// ------------------------------------------------------------------ AC20: tirado do Plantão, devolvido, e a pernoite
+for (const plan of [false, true]) prova('AC20-tirado' + (plan ? '-planilha' : ''), 'a Gestão o tira do Plantão, por toque, em outro aparelho' + (plan ? ', com o nome na planilha do dia' : '') + ': some e não toca', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }, { planilha: plan ? PLAN : undefined }); await naLista(x); const R = await x.recepcao('09:10'); await tirarDoPlantao(R); assert.strictEqual(Object.keys(x.c.S.ler('auaulandia/removidos/' + HOJE) || {}).length, 1, 'o tirado foi gravado'); await saiuESemTocar(x, R);
+});
+// a faixa «Tirados do Plantão hoje», com o botão «Trazer de volta», não se desenha sozinha (o app pede a leitura antes de ligar o banco, e não
+// repete; é assim também na versão no ar). Aqui a prova chama a leitura do próprio app, e o botão é tocado de verdade
+prova('AC20-devolvido', 'a Gestão toca em «Trazer de volta», em outro aparelho: ele volta e toca', async () => {
+  const x = await cena({ [AGORA]: deAgora() }, { hora: '10:00' }); grava(x, 'removidos/' + HOJE + '/' + K, removido({ ts: as('08:00') })); await x.plantao('09:00'); await naLista(x, []); const R = await x.recepcao('09:10'); await menu(R, 'hospedagem');
+  await R.p.evaluate(() => carregarRemovidosHoje()); await x.c.anda(R, 1000, 500); await tocar(R, 'Trazer de volta', '#hospRemovidos'); await tocar(R, 'Trazer de volta', '#zAlertaoBox'); await x.c.anda(R, 2000, 500);
+  assert.ok((x.c.S.ler('auaulandia/removidos/' + HOJE + '/' + K) || {}).devolvido, 'o devolvido foi gravado'); await entrouEToca(x, R);
+});
+prova('AC20-pernoite', 'a pernoite de hoje lançada em outro aparelho aparece; cancelada, some', async () => {
+  const x = await aberto({}); await naLista(x, []); await x.c.ate(as('09:10')); x.c.S.gravar('daycare/pernoites/' + HOJE + '/' + K, { nome: BIA.n, chave: K, dia: HOJE, status: 'aguardando', quem: 'Recepção Teste', ts: as('09:10') }); await umMinuto(x); await naLista(x);
+  x.c.S.gravar('daycare/pernoites/' + HOJE + '/' + K + '/status', 'cancelado'); await umMinuto(x); await naLista(x, []); semErros(x);
+});
+
+// ------------------------------------------------------------------ AC21: nada se perde na tela
+prova('AC21-ficha', 'com a ficha da Bia aberta e um texto pela metade, outro FILHOt entra: a ficha, o texto e a rolagem ficam; o remédio toca por cima', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }); await fichaDoPlantao(x.P);
+  const ve = () => x.P.p.evaluate(() => ({ ficha: fichaAberta(), de: (currentHosp || {}).nome, texto: (document.querySelector('[data-prova]') || {}).value, rolagem: Math.round(scrollY) }));
+  await abrirSanfonas(x.P); await x.P.p.evaluate(() => { const i = [...document.querySelectorAll('.view.active textarea, .view.active input')].find((e) => e.offsetParent && /^text/.test(e.type)); i.setAttribute('data-prova', '1'); i.value = 'escrevendo Teste'; }); await x.c.anda(x.P, 3000, 1000); await x.P.p.evaluate(() => scrollTo({ top: 500, behavior: 'instant' })); await x.c.anda(x.P, 1000, 500); const antes = await ve();
+  await x.c.ate(as('09:10')); chega(x, '15:00', '09:10'); await umMinuto(x); assert.deepStrictEqual(antes, { ficha: true, de: BIA.n, texto: 'escrevendo Teste', rolagem: 500 }); assert.deepStrictEqual(await ve(), antes);
+  assert.deepStrictEqual((await noPlantao(x.P)).fila.sort(), [BIA.n + ' 10:00', NINA.n + ' 15:00'], 'quem entrou está na fila'); await x.c.ate(as('10:01')); const v = await noPlantao(x.P); assert.deepStrictEqual([v.toca, (await ve()).texto], ['10:00', 'escrevendo Teste']); semErros(x);
+});
+prova('AC21-alarme', 'com o alarme da Bia na tela, entra outro FILHOt com remédio na mesma hora: o dela fica; respondido, abre o do outro', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }); await x.c.ate(as('10:01')); assert.strictEqual((await noPlantao(x.P)).quem, 'bia teste'); chega(x, '10:00', '10:01'); await umMinuto(x); const a = await noPlantao(x.P); assert.deepStrictEqual([a.quem, a.som], ['bia teste', true], 'o alarme da Bia continua');
+  grava(x, 'medicacao-log/' + HOJE + '/' + K + '/' + REM + '_10-00', { itemId: REM, horario: '10:00', quem: 'Rui Plantão Teste', ts: as('10:02'), hora: '10:02', dia: HOJE, pelo_alarme: true }); await x.c.ate(as('10:05')); const v = await noPlantao(x.P); assert.deepStrictEqual([v.quem, v.toca, v.som], ['nina teste', '10:00', true], 'depois da resposta, o do outro'); semErros(x);
+});
+const adiar = async (x) => { await x.P.p.locator('#despMedB2').tap(); await x.c.anda(x.P, 1000, 500); assert.strictEqual((await noPlantao(x.P)).toca, '', 'adiado'); };
+prova('AC21-adiado', 'com o alarme da Bia adiado 5 minutos, entra outro FILHOt: o adiado volta na hora marcada, sem cartaz', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }); await x.c.ate(as('10:01')); await adiar(x); chega(x, '15:00', '10:02'); await x.c.ate(as('10:05')); assert.strictEqual((await noPlantao(x.P)).toca, ''); await x.c.ate(as('10:07')); const v = await noPlantao(x.P); assert.deepStrictEqual([v.quem, v.toca, v.som, await cartaz(x.P)], ['bia teste', '10:00', true, '']); semErros(x);
+});
+// o cartaz do ✕ guardava o lugar do FILHOt na lista; com a lista se refazendo sozinha, o lugar muda entre abrir o cartaz e confirmar
+prova('AC21-tirar', 'a Gestão abre o ✕ da Bia e escreve o motivo; no meio, outro FILHOt entra em outro aparelho e toma o lugar dela na lista: quem sai é a Bia, e ninguém no lugar dela', async () => {
+  const x = await cena({ [AGORA]: deAgora() }, { hora: '10:00' }), R = await x.recepcao('09:10'), nomes = () => R.p.evaluate(() => hospedes.map((h) => h.nome)); await menu(R, 'hospedagem'); assert.deepStrictEqual(await nomes(), [BIA.n]);
+  await tocar(R, '✕', '#hospGrid .pet:has-text("Bia Teste")'); await escreve(R, 'hospRemMotivo', 'lancei a ficha da tutora errada');
+  grava(x, 'estadias/' + idDe(as('09:11'), 'M'), est(Object.assign({ nome: 'Amora Teste', tutor: 'Eva Teste', refKey: 'amora teste__eva teste', entrada: HOJE, saida: DOIS, medicacao: null }, nasceu(HOJE, '09:11')))); await x.c.anda(R, 6000, 500); assert.deepStrictEqual(await nomes(), ['Amora Teste', BIA.n], 'a lista se refez com o cartaz aberto');
+  await tocar(R, 'Confirmar — tirar', '#zAlertaoBox'); await R.casa.anda(R, 3000, 500); assert.deepStrictEqual([Object.values(x.c.S.ler('auaulandia/removidos/' + HOJE) || {}).map((v) => v.nome), await nomes()], [[BIA.n], ['Amora Teste']], 'quem foi tirado, e quem ficou'); semErros(x);
+});
+
+// ------------------------------------------------------------------ AC22: a lista nunca fica pela metade
+const LENTOS = /manuais\/|pernoites\/|removidos\//, demora = (x, ms, re) => { x.c.S.aparelho('PLANTAO').lento = ms ? (p) => ((re || LENTOS).test(p) ? ms : 0) : 0; };
+const outraCoisaMuda = (x) => grava(x, 'medicacao-agenda/outro teste__ana teste', { nome: 'Outro Teste', itens: { o1: { nome: 'Remédio do Outro Teste', q: '1', u: 'comprimido', horarios: ['18:00'], tipo: 'medicamento', continuo: true, dataInicio: HOJE } } });
+const lanca = (x) => grava(x, 'manuais/' + HOJE + '/m9', { nome: 'Lola Teste', tutor: 'Eva Teste', raca: 'SRD' });   // o lançamento à mão faz o app reler tudo
+for (const caiu of [false, true]) prova('AC22-lento' + (caiu ? '-planilha' : ''), 'banco lento' + (caiu ? ' e planilha caída' : '') + ': enquanto a lista se refaz, e um remédio muda no meio, ninguém some da lista nem da fila, e toca', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }); await x.c.ate(as('09:58')); x.P.semPlanilha = caiu; demora(x, 90000); lanca(x); await x.c.anda(x.P, 8000, 1000); outraCoisaMuda(x); await x.c.anda(x.P, 8000, 1000); const a = await noPlantao(x.P); await x.c.ate(as('10:01')); const v = await noPlantao(x.P);
+  assert.deepStrictEqual([a.lista, a.fila, v.toca, v.som], [[BIA.n], [BIA.n + ' 10:00'], '10:00', true], 'relendo: a lista e a fila; às 10:01: o alarme'); await x.c.ate(as('10:03')); assert.deepStrictEqual((await noPlantao(x.P)).lista.sort(), [BIA.n, 'Lola Teste'], 'a lista final'); semErros(x);
+});
+prova('AC22-adiado', 'banco lento com um remédio adiado: ele não é descartado e volta na hora, sem o cartaz «ALARME ADIADO QUE NÃO VOLTA»', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }); await x.c.ate(as('10:01')); await adiar(x); demora(x, 90000); lanca(x); await x.c.anda(x.P, 6000, 1000); outraCoisaMuda(x); await x.c.ate(as('10:04')); const a = await noPlantao(x.P), c = await cartaz(x.P); await x.c.ate(as('10:07')); const v = await noPlantao(x.P);
+  assert.deepStrictEqual([a.toca, c, v.quem, v.toca, await cartaz(x.P)], ['', '', 'bia teste', '10:00', '']); semErros(x);
+});
+prova('AC22-planilha', 'a planilha cai depois de lida: quem ela trouxe continua, e quem entra em outro aparelho aparece e toca', async () => {
+  const x = await aberto({}, { planilha: { [HOJE]: ['Lola Teste / Eva Teste / SRD'] } }); await naLista(x, ['Lola Teste']); x.P.semPlanilha = true; await x.c.ate(as('09:10')); grava(x, 'estadias/' + AGORA, deAgora({ medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['10:00'] })] }));
+  await umMinuto(x); const a = await noPlantao(x.P); await x.c.ate(as('10:01')); const v = await noPlantao(x.P); assert.deepStrictEqual([a.lista.sort(), v.lista.sort(), v.toca], [[BIA.n, 'Lola Teste'], [BIA.n, 'Lola Teste'], '10:00']); semErros(x);
+});
+prova('AC22-dia', 'a tela muda de dia com a lista de hoje ainda chegando: a lista de amanhã não recebe quem sai hoje', async () => {
+  const x = await aberto({ [AGORA]: deAgora({ entrada: ONTEM, saida: HOJE }) }); await naLista(x); demora(x, 20000); chega(x, '15:00', '09:10', { saida: HOJE }); await x.c.anda(x.P, 4000, 500); demora(x, 0); await tocar(x.P, '›', '.datenav'); await x.c.anda(x.P, 5000, 500); const a = await noPlantao(x.P);
+  await x.c.anda(x.P, 30000, 1000); const v = await noPlantao(x.P); assert.deepStrictEqual([a.dia, a.lista, v.dia, v.lista], [AMANHA, [], AMANHA, []], 'amanhã, antes e depois de a lista de hoje chegar'); semErros(x);
+});
+prova('AC22-virada', 'o check-in que chega logo depois da meia-noite, com o app aberto desde antes: aparece e toca às 00:30', async () => {
+  const x = await cena({}, { hora: '00:30', desde: AMANHA }); await x.plantao('23:50'); await x.c.ate(as('00:02', AMANHA)); grava(x, 'estadias/' + AGORA, deAgora({ entrada: AMANHA, _ts: as('00:02', AMANHA), medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['00:30'] })] })); await umMinuto(x); const a = await noPlantao(x.P); await x.c.ate(as('00:31', AMANHA)); const v = await noPlantao(x.P);
+  assert.deepStrictEqual([a.dia, a.lista, v.toca, v.som], [AMANHA, [BIA.n], '00:30', true]); semErros(x);
+});
+prova('AC22-abrindo', 'o check-in que chega com a primeira lista ainda sendo montada: entra e toca', async () => {
+  const x = await cena({}, { hora: '10:00' }); x.c.S.aparelho('PLANTAO').lento = (p) => (LENTOS.test(p) ? 20000 : 0); await x.plantao('09:00'); grava(x, 'estadias/' + AGORA, deAgora({ medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['10:00'] })] })); await x.c.anda(x.P, 2000, 500); demora(x, 0); await entrouEToca(x);
+});
+
+// ------------------------------------------------------------------ AC23: quanto se lê do banco
+// uma carga da lista = uma leitura de auaulandia/removidos/{dia}
+const leu = (x, de, re) => x.c.S.log.filter((l) => l.quem === 'PLANTAO' && l.em >= de && /^(ouve|pega)$/.test(l.op) && re.test(l.path)).length;
+const mede = async (x, faz, ms) => { const de = x.P.agora + 1, pl = x.P.planilha; await x.c.anda(x.P, 1, 1); await faz(); await x.c.anda(x.P, ms || 40000, 1000); return { cargas: leu(x, de, /^auaulandia\/removidos\/\d/), estadias: leu(x, de, /^auaulandia\/estadias/), planilha: x.P.planilha - pl }; };
+const NADA = { cargas: 0, estadias: 0, planilha: 0 }, UMA = { cargas: 1, estadias: 0, planilha: 0 };
+prova('AC23', 'quem entra, sai ou é tirado: uma carga da lista, sem reler a planilha nem o nó das hospedagens; conferência, comida, reserva e pernoite de outro dia: nenhuma', async () => {
+  const x = await aberto({ [AGORA]: deAgora() }); await x.c.ate(as('09:05')); let N; const v = {};
+  v.conferencia = await mede(x, async () => { for (let i = 0; i < 20; i += 1) { grava(x, 'estadias/' + AGORA + '/conferencia/item' + i, { ok: true, ts: x.P.agora }); await x.c.anda(x.P, 1000, 500); } });
+  v.comida = await mede(x, () => grava(x, 'estadias/' + AGORA + '/ficha/obsGeral', 'outra comida')); v.bolsa = await mede(x, () => grava(x, 'estadias/' + AGORA + '/checkout_etapa1', { ts: x.P.agora })); v.reserva = await mede(x, () => grava(x, 'estadias/' + FUTURA, futura()));
+  v['pernoite de outro dia'] = await mede(x, () => x.c.S.gravar('daycare/pernoites/2027-01-20/' + K, { nome: BIA.n, chave: K, dia: '2027-01-20', status: 'aguardando', ts: 1 }));
+  for (const k of Object.keys(v)) assert.deepStrictEqual(v[k], NADA, k); const g = {};
+  g.entra = await mede(x, () => { N = chega(x, '15:00', '09:10'); }); g.sai = await mede(x, () => muda(x, N, saiuPela(as('09:11')))); g['sai hoje'] = await mede(x, () => muda(x, AGORA, { saida: HOJE })); g.tirado = await mede(x, () => grava(x, 'removidos/' + HOJE + '/' + K, removido())); g.pernoite = await mede(x, () => x.c.S.gravar('daycare/pernoites/' + HOJE + '/' + KN, { nome: NINA.n, chave: KN, dia: HOJE, status: 'aguardando', ts: 1 }));
+  for (const k of Object.keys(g)) assert.deepStrictEqual(g[k], UMA, k); await naLista(x, [NINA.n]); semErros(x);
+});
+prova('AC23-rajada', 'cinco check-ins em 7,5 segundos: no máximo 3 cargas da lista, e os cinco aparecem', async () => {
+  const x = await aberto({}); await x.c.ate(as('09:05')); const v = await mede(x, async () => { for (let i = 0; i < 5; i += 1) { const n = 'Novo' + i + ' Teste'; grava(x, 'estadias/' + idDe(as('09:05') + i, 'R' + i), est(Object.assign({ nome: n, refKey: (n + '__' + BIA.tutor).toLowerCase(), entrada: HOJE, saida: DOIS, medicacao: null }, nasceu(HOJE, '09:05')))); await x.c.anda(x.P, 1500, 500); } });
+  assert.ok(v.cargas >= 1 && v.cargas <= 3, 'cargas: ' + v.cargas); assert.deepStrictEqual([v.estadias, v.planilha, (await noPlantao(x.P)).lista.length], [0, 0, 5]); semErros(x);
+});
+
+// ------------------------------------------------------------------ AC24: todo aparelho aberto
+prova('AC24', 'na Gestão, o check-in feito em outro aparelho acerta a lista e entra no retrato da vigia; o alarme não toca ali', async () => {
+  const x = await cena({}, { hora: '10:00' }); x.P = await x.c.aparelho('PLANTAO', as('09:00'), DONO); await menu(x.P, 'hospedagem'); await naLista(x, []); await x.c.ate(as('09:10')); grava(x, 'estadias/' + AGORA, deAgora({ medicacao: [Object.assign({}, est().medicacao[0], { horarios: ['10:00'] })] })); await umMinuto(x); const a = await noPlantao(x.P);
+  assert.deepStrictEqual([a.lista, a.fila], [[BIA.n], [BIA.n + ' 10:00']]); assert.deepStrictEqual(Object.values((x.c.S.ler('auaulandia/med-vigia/' + HOJE) || {}).esperadas || {}).map((d) => d.hospNome + ' ' + d.horario), [BIA.n + ' 10:00'], 'o retrato da vigia'); await x.c.ate(as('10:01')); assert.strictEqual((await noPlantao(x.P)).toca, ''); semErros(x);
 });
 
 // ================================================================== rodar
