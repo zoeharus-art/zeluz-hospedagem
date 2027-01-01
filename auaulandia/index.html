@@ -95660,9 +95660,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
     var ts=function(x){ return Number(x.e._ts)||0; }, en=function(x){ return String(x.e.entrada||''); }, st=function(x){ return String(x.e.status||'ativa'); };
     var ultima=function(M){ return M.reduce(function(a, x){ return hospEstadiaGanha(x.e, a&&a.e)?x:a; }, null); };
     // a saída registrada em outra tira esta, menos a criada, ou com o formulário do check-in salvo, depois do check-out; a baixa na que não teve check-in não tira a que teve
+    var depois=function(x, y){ return (Number((y.e.checkout||{}).ts)||Infinity)<Math.max(hospCriadaEm(x.id, x.e), Number((x.e.checkinFeito||{}).ts)||0); };
     var foi=function(x){ return st(x)==='ativa' && L.some(function(y){
-      if(!/^(finalizada|encerrada)$/.test(st(y)) || (medEstadiaFimDia(y.e)||'9')<en(x)) return false;
-      if(st(y)==='finalizada'){ if((Number((y.e.checkout||{}).ts)||Infinity)<Math.max(hospCriadaEm(x.id, x.e), Number((x.e.checkinFeito||{}).ts)||0)) return false; if(en(x)<=en(y)) return true; }
+      if(!/^(finalizada|encerrada)$/.test(st(y))) return false;
+      if((medEstadiaFimDia(y.e)||'9')<en(x)) return st(y)==='finalizada' && en(x)>=en(y) && en(x)<=hospSaidaCombinada(y.e) && !depois(x, y) && !L.some(function(z){ return st(z)!=='cancelada' && medEstadiaPassouCheckin(z.e) && depois(z, y); });
+      if(st(y)==='finalizada'){ if(depois(x, y)) return false; if(en(x)<=en(y)) return true; }
       else if(!y.e.saida_antecipada && medEstadiaPassouCheckin(x.e) && !medEstadiaPassouCheckin(y.e)) return false;
       return ts(y)>=ts(x) && (hospSaidaCombinada(y.e)||'9')>en(x); }); };
     var V=L.filter(function(x){ return !foi(x); }), cobre=function(x){ return mcrAgoraNaCasa(x.e, hoje); };
@@ -98352,7 +98354,7 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function coEstadiaDe(rk){
     var a=CF_ESTADIAS[rk], r=a; if(!r || (r.e.status||'ativa')!=='ativa' || !r.e.saida) return r;
     Object.keys(EST_TODAS).forEach(function(id){ var e=EST_TODAS[id]||{};
-      if(e.refKey===rk && (e.status||'ativa')==='ativa' && e.entrada>=hojeISO() && e.entrada>a.e.entrada && e.entrada<=r.e.saida && (!e.saida || e.saida>a.e.saida) && (r===a || hospEstadiaGanha(e, r.e))) r={id:id, e:e}; });
+      if(e.refKey===rk && (e.status||'ativa')==='ativa' && e.entrada>=hojeISO() && e.entrada>a.e.entrada && e.entrada<=a.e.saida && (!e.saida || e.saida>a.e.saida) && (r===a || hospEstadiaGanha(e, r.e))) r={id:id, e:e}; });
     return r;
   }
   function coRenderLista(){
