@@ -98348,11 +98348,11 @@ ${a.semRacao?alimSemRacaoHTML(a):''}
   function coSanfonaHTML(id, titulo, sub, corpo, aberta){
     return prevSecHTML('saida-'+(coModo==='conferencia'?'rec':'mon')+'-'+id, titulo, '', (sub?'<div class="prev-sec-sub">'+sub+'</div>':'')+corpo, false, aberta);
   }
-  // 6.146: o Check-out de quem tem a hospedagem emendada em outra, gravada depois, continua abrindo a outra (a saída é a dela).
+  // 6.146: o Check-out de quem tem a hospedagem emendada em outra abre a outra (a saída é a dela), qualquer que tenha sido gravada por último: fechada só a primeira, ele voltaria ao Plantão.
   function coEstadiaDe(rk){
-    var r=CF_ESTADIAS[rk]; if(!r || (r.e.status||'ativa')!=='ativa' || !r.e.saida) return r;
+    var a=CF_ESTADIAS[rk], r=a; if(!r || (r.e.status||'ativa')!=='ativa' || !r.e.saida) return r;
     Object.keys(EST_TODAS).forEach(function(id){ var e=EST_TODAS[id]||{};
-      if(e.refKey===rk && (e.status||'ativa')==='ativa' && e.entrada>hojeISO() && e.entrada<=r.e.saida && (!e.saida || e.saida>r.e.saida) && hospEstadiaGanha(e, r.e)) r={id:id, e:e}; });
+      if(e.refKey===rk && (e.status||'ativa')==='ativa' && e.entrada>=hojeISO() && e.entrada>a.e.entrada && e.entrada<=r.e.saida && (!e.saida || e.saida>r.e.saida) && (r===a || hospEstadiaGanha(e, r.e))) r={id:id, e:e}; });
     return r;
   }
   function coRenderLista(){
