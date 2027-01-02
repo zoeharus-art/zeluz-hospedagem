@@ -365,7 +365,8 @@
     try {
       return mod.listarHospedesAtivos({
         pronto: true, dia: dia, estadias: objeto(cad.estadias), peludinhos: lista(cad.peludinhos),
-        dcKey: deps.helpers.dcKey, pelKey: function (p) { return pelKeyCompativel(deps, p); }
+        dcKey: deps.helpers.dcKey, pelKey: function (p) { return pelKeyCompativel(deps, p); },
+        pelNome: function (p) { return nomePet(deps, p); }
       });
     } catch (_) { return { pronto: false, itens: [] }; }
   }
@@ -518,14 +519,20 @@
     });
     return { estado: 'pronto', itens: itens };
   }
+  /* Story 6.130: o app marca o hóspede na chave da ficha (nome e tutor da lista). No dia da virada a marca pode estar na chave
+     da estadia (chaveEstadia); a regra de qual vale é a do módulo dos hóspedes, uma só para todas as telas. */
+  function marcaDoHospede(deps, o) {
+    var mod = deps.ZeluzHospedesAtividades || deps.hospedesAtividades, k = texto(deps.helpers.dcKey(o.p.n, o.p.tutor)), antiga = texto(o.chaveEstadia);
+    return function (mapa) { return antiga && mod && mod.marcaQueVale ? mod.marcaQueVale(mapa[k], mapa[antiga]) : mapa[k]; };
+  }
   function montarComida(deps, fontes, parts, hosp) {
     if (!parts.pronto || !hosp.pronto || !pronto(fontes.almoco) || !pronto(fontes.almoco2) || !pronto(fontes.avisosComida)) return { estado: 'falha', itens: [] };
-    var hospPorChave = {}, vistos = {}, todos = [];
+    var hospPorChave = {}, vistos = {}, todos = [], marcaDe = {};
     hosp.itens.forEach(function (o) {
       if (!o || !o.p) return;
       var b = basePet(deps, o.p);
       /* Só muda uma linha da turma para hóspede quando o módulo ligou a estadia à ficha. */
-      if (b.chave && typeof o.i === 'number') hospPorChave[b.chave] = true;
+      if (b.chave && typeof o.i === 'number') { hospPorChave[b.chave] = true; marcaDe[b.chave] = marcaDoHospede(deps, o); }
     });
     parts.itens.forEach(function (x) {
       if (!x || !x.chave || vistos[x.chave]) return;
@@ -542,7 +549,8 @@
     });
     var a1 = valor(fontes.almoco), a2 = valor(fontes.almoco2), av = valor(fontes.avisosComida), out = [];
     todos.forEach(function (x) {
-      var m1 = estadoRefeicao(a1[x.chave]), m2 = estadoRefeicao(a2[x.chave]);
+      var ler = marcaDe[x.chave] || function (mapa) { return mapa[x.chave]; };
+      var m1 = estadoRefeicao(ler(a1)), m2 = estadoRefeicao(ler(a2));
       if (m1 === 'na' || m2 === 'na' || m2 === 'comeu' || (m1 === 'comeu' && !m2) || m1 === 'tudo' || m2 === 'tudo') return;
       var situacao = '', refeicao = '', detalhe = '';
       if (m2 === 'nao') { situacao = 'Não comeu'; refeicao = '2º horário'; detalhe = 'Não comeu nem no 2º horário.'; }
@@ -550,7 +558,7 @@
       else if (m1 === 'nao' && !m2) { situacao = 'Aguardando'; refeicao = '1º horário'; detalhe = 'Não comeu no 1º horário; aguarda o 2º horário, por volta de 15h30.'; }
       else if (m1 === 'metade') { situacao = 'Comeu metade'; refeicao = '1º horário'; detalhe = 'Comeu metade; não vai ao 2º horário.'; }
       if (!situacao) return;
-      if (av[x.chave]) detalhe += ' Aviso registrado.';
+      if (ler(av)) detalhe += ' Aviso registrado.';
       out.push({ id: 'comida-' + hash(x.chave), nome: x.nome, raca: x.raca, tutor: x.tutor, situacao: situacao, refeicao: refeicao, detalhe: detalhe, chave: x.chave, grupo: x.grupo });
     });
     return { estado: 'pronto', itens: out };
